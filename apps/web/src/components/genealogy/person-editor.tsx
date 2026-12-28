@@ -16,6 +16,7 @@ const fields = [
 function PersonForm({ person, close, saved }: { person?: Person; close: () => void; saved?: (id: string) => void }) {
   const { project } = useProject()
   const navigate = useNavigate()
+  const eventDates = new Set(project.events.filter(({ personId }) => personId === person?.id).map(({ kind }) => kind))
   const [dirty, setDirty] = useState(false)
   const [validation, setValidation] = useState('')
   const save = useWorkspaceMutation((data: Parameters<typeof commands.savePerson>[1]) =>
@@ -32,14 +33,15 @@ function PersonForm({ person, close, saved }: { person?: Person; close: () => vo
         onSubmit={(event) => {
           event.preventDefault()
           const data = new FormData(event.currentTarget)
-          const values = Object.fromEntries(fields.map(([key]) => [key, String(data.get(key)).trim()]))
+          const values = Object.fromEntries(fields.map(([key]) => [key, String(data.get(key) ?? person?.[key] ?? '').trim()]))
           if (!values.name) {
             setValidation('Bitte einen Anzeigenamen eingeben.')
             event.currentTarget.querySelector<HTMLInputElement>('[name="name"]')?.focus()
             return
           }
+          const placeId = String(data.get('placeId') ?? '') || undefined
           const alternativeNames = String(data.get('alternativeNames')).split('\n').map((name) => name.trim()).filter(Boolean)
-          save.mutate({ ...values, name: values.name, alternativeNames }, {
+          save.mutate({ ...values, name: values.name, alternativeNames, placeId }, {
             onSuccess: (updated) => {
               close()
               if (!person) {
@@ -54,11 +56,17 @@ function PersonForm({ person, close, saved }: { person?: Person; close: () => vo
           {fields.map(([name, label]) => (
             <label key={name}>
               {label}
-              <input name={name} defaultValue={person?.[name]} required={name === 'name'} maxLength={100}
+              <input name={name} defaultValue={person?.[name]} disabled={(name === "birth" || name === "death") && eventDates.has(name)} required={name === 'name'} maxLength={100}
                 aria-invalid={name === 'name' && !!validation}
                 placeholder={name === 'birth' ? 'z. B. um 1850' : undefined} />
             </label>
           ))}
+          <label>Geburtsort aus Ortsliste
+            <select name="placeId" aria-label="Geburtsort aus Ortsliste" defaultValue={person?.placeId ?? ''}>
+              <option value="">Freitext verwenden</option>
+              {project.places.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
+            </select>
+          </label>
           <label>
             Alternative Namen
             <textarea name="alternativeNames" rows={2} maxLength={1010}
@@ -66,6 +74,7 @@ function PersonForm({ person, close, saved }: { person?: Person; close: () => vo
             <small id="names-hint" className="muted">Eine Namensform pro Zeile.</small>
           </label>
         </fieldset>
+        {(eventDates.has('birth') || eventDates.has('death')) && <p className="muted">Daten aus erfassten Ereignissen bearbeitest du in der Lebenszeitleiste.</p>}
         <p id="date-hint" className="muted">Historische Angaben wie „vor 1885“ sind möglich. Unbekannte Daten bleiben leer.</p>
         {validation && <p role="alert" className="text-destructive">{validation}</p>}
         <SaveError error={save.error} />

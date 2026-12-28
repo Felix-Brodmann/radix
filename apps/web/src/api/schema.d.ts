@@ -160,6 +160,191 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/trees/{treeId}/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                treeId: components["parameters"]["TreeId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["createEvent"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/trees/{treeId}/events/{recordId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                treeId: components["parameters"]["TreeId"];
+                recordId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["updateEvent"];
+        post?: never;
+        delete: operations["deleteEvent"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/trees/{treeId}/places": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                treeId: components["parameters"]["TreeId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["createPlace"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/trees/{treeId}/places/{recordId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                treeId: components["parameters"]["TreeId"];
+                recordId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["updatePlace"];
+        post?: never;
+        delete: operations["deletePlace"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/trees/{treeId}/sources": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                treeId: components["parameters"]["TreeId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["createSource"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/trees/{treeId}/sources/{recordId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                treeId: components["parameters"]["TreeId"];
+                recordId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["updateSource"];
+        post?: never;
+        delete: operations["deleteSource"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/trees/{treeId}/citations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                treeId: components["parameters"]["TreeId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["createCitation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/trees/{treeId}/citations/{recordId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                treeId: components["parameters"]["TreeId"];
+                recordId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["updateCitation"];
+        post?: never;
+        delete: operations["deleteCitation"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/trees/{treeId}/notes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                treeId: components["parameters"]["TreeId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["createNote"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/trees/{treeId}/notes/{recordId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                treeId: components["parameters"]["TreeId"];
+                recordId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["updateNote"];
+        post?: never;
+        delete: operations["deleteNote"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/demo/reset": {
         parameters: {
             query?: never;
@@ -198,7 +383,10 @@ export interface components {
             focus: string;
             people: components["schemas"]["Person"][];
             families: components["schemas"]["Family"][];
-            sources: components["schemas"]["Citation"][];
+            events: components["schemas"]["Event"][];
+            places: components["schemas"]["Place"][];
+            sources: components["schemas"]["Source"][];
+            citations: components["schemas"]["Citation"][];
             notes: components["schemas"]["Note"][];
         };
         Person: {
@@ -213,15 +401,7 @@ export interface components {
             place?: string;
             occupation?: string;
             updated: string;
-            events?: components["schemas"]["Event"][];
-        };
-        Event: {
-            date: string;
-            title: string;
-            detail: string;
-            source?: string;
-            /** @description Optionaler Bezug eines vorhandenen Ereignisses zum Familienverband */
-            familyId?: string;
+            placeId?: string;
         };
         Family: components["schemas"]["FamilyMembers"] & {
             id: string;
@@ -248,19 +428,89 @@ export interface components {
             /** @enum {string} */
             kind: "biological" | "adoptive" | "social";
         };
-        Citation: {
+        Event: components["schemas"]["EventInput"] & {
             id: string;
-            person: string;
-            title: string;
-            reference: string;
-            excerpt: string;
-            date: string;
         };
-        Note: {
-            person: string;
+        EventInput: {
+            /** @enum {string} */
+            kind: "birth" | "death" | "baptism" | "burial" | "marriage" | "divorce" | "residence" | "move" | "occupation" | "education" | "custom";
+            title?: string;
+            date?: string;
+            /** @enum {string} */
+            precision?: "exact" | "partial" | "approximate" | "range" | "unknown";
+            detail?: string;
+            personId?: string;
+            familyId?: string;
+            placeId?: string;
+        };
+        Place: components["schemas"]["PlaceInput"] & {
+            id: string;
+        };
+        PlaceInput: {
+            name: string;
+            aliases?: string[];
+            region?: string;
+            latitude?: number;
+            longitude?: number;
+        };
+        Source: components["schemas"]["SourceInput"] & {
+            id: string;
+        };
+        SourceInput: {
+            title: string;
+            /** @enum {string} */
+            kind: "church" | "certificate" | "civil" | "census" | "newspaper" | "chronicle" | "book" | "website" | "other";
+            author?: string;
+            archive?: string;
+            signature?: string;
+            period?: string;
+            url?: string;
+            description?: string;
+        };
+        Citation: components["schemas"]["CitationInput"] & {
+            id: string;
+        };
+        CitationInput: {
+            sourceId: string;
+            reference: string;
+            target: components["schemas"]["EvidenceTarget"];
+            claim: string;
+            value?: string;
+            transcription?: string;
+            note?: string;
+            /** @enum {string} */
+            status: "unassessed" | "preferred" | "alternative" | "conflicting";
+            /** @enum {string} */
+            confidence?: "low" | "medium" | "high";
+        };
+        Note: components["schemas"]["NoteInput"] & {
+            id: string;
+            /** Format: date-time */
+            createdAt?: string;
+            /** Format: date-time */
+            updatedAt?: string;
+            legacyDate?: string;
+        };
+        NoteInput: {
             title: string;
             text: string;
-            date: string;
+            links: components["schemas"]["NoteTarget"][];
+            /** @enum {string} */
+            status?: "open" | "in_progress" | "closed";
+        };
+        EvidenceTarget: {
+            id: string;
+            /** @enum {string} */
+            kind: "person" | "event" | "relationship";
+            /** @description Eltern-ID bei relationship */
+            parent?: string;
+            /** @description Kind-ID bei relationship */
+            child?: string;
+        };
+        NoteTarget: {
+            id: string;
+            /** @enum {string} */
+            kind: "person" | "family" | "event" | "source";
         };
         GraphRow: {
             generation: number;
@@ -279,6 +529,7 @@ export interface components {
             birth?: string;
             death?: string;
             place?: string;
+            placeId?: string;
             occupation?: string;
         };
     };
@@ -608,6 +859,446 @@ export interface operations {
             path: {
                 treeId: components["parameters"]["TreeId"];
                 familyId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Gespeicherter Arbeitsbereich */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Workspace"];
+                };
+            };
+            400: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            500: components["responses"]["Error"];
+        };
+    };
+    createEvent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                treeId: components["parameters"]["TreeId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EventInput"];
+            };
+        };
+        responses: {
+            /** @description Gespeicherter Arbeitsbereich */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Workspace"];
+                };
+            };
+            400: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            500: components["responses"]["Error"];
+        };
+    };
+    updateEvent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                treeId: components["parameters"]["TreeId"];
+                recordId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EventInput"];
+            };
+        };
+        responses: {
+            /** @description Gespeicherter Arbeitsbereich */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Workspace"];
+                };
+            };
+            400: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            500: components["responses"]["Error"];
+        };
+    };
+    deleteEvent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                treeId: components["parameters"]["TreeId"];
+                recordId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Gespeicherter Arbeitsbereich */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Workspace"];
+                };
+            };
+            400: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            500: components["responses"]["Error"];
+        };
+    };
+    createPlace: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                treeId: components["parameters"]["TreeId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlaceInput"];
+            };
+        };
+        responses: {
+            /** @description Gespeicherter Arbeitsbereich */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Workspace"];
+                };
+            };
+            400: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            500: components["responses"]["Error"];
+        };
+    };
+    updatePlace: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                treeId: components["parameters"]["TreeId"];
+                recordId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlaceInput"];
+            };
+        };
+        responses: {
+            /** @description Gespeicherter Arbeitsbereich */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Workspace"];
+                };
+            };
+            400: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            500: components["responses"]["Error"];
+        };
+    };
+    deletePlace: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                treeId: components["parameters"]["TreeId"];
+                recordId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Gespeicherter Arbeitsbereich */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Workspace"];
+                };
+            };
+            400: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            500: components["responses"]["Error"];
+        };
+    };
+    createSource: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                treeId: components["parameters"]["TreeId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SourceInput"];
+            };
+        };
+        responses: {
+            /** @description Gespeicherter Arbeitsbereich */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Workspace"];
+                };
+            };
+            400: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            500: components["responses"]["Error"];
+        };
+    };
+    updateSource: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                treeId: components["parameters"]["TreeId"];
+                recordId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SourceInput"];
+            };
+        };
+        responses: {
+            /** @description Gespeicherter Arbeitsbereich */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Workspace"];
+                };
+            };
+            400: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            500: components["responses"]["Error"];
+        };
+    };
+    deleteSource: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                treeId: components["parameters"]["TreeId"];
+                recordId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Gespeicherter Arbeitsbereich */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Workspace"];
+                };
+            };
+            400: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            500: components["responses"]["Error"];
+        };
+    };
+    createCitation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                treeId: components["parameters"]["TreeId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CitationInput"];
+            };
+        };
+        responses: {
+            /** @description Gespeicherter Arbeitsbereich */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Workspace"];
+                };
+            };
+            400: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            500: components["responses"]["Error"];
+        };
+    };
+    updateCitation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                treeId: components["parameters"]["TreeId"];
+                recordId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CitationInput"];
+            };
+        };
+        responses: {
+            /** @description Gespeicherter Arbeitsbereich */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Workspace"];
+                };
+            };
+            400: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            500: components["responses"]["Error"];
+        };
+    };
+    deleteCitation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                treeId: components["parameters"]["TreeId"];
+                recordId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Gespeicherter Arbeitsbereich */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Workspace"];
+                };
+            };
+            400: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            500: components["responses"]["Error"];
+        };
+    };
+    createNote: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                treeId: components["parameters"]["TreeId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NoteInput"];
+            };
+        };
+        responses: {
+            /** @description Gespeicherter Arbeitsbereich */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Workspace"];
+                };
+            };
+            400: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            500: components["responses"]["Error"];
+        };
+    };
+    updateNote: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                treeId: components["parameters"]["TreeId"];
+                recordId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NoteInput"];
+            };
+        };
+        responses: {
+            /** @description Gespeicherter Arbeitsbereich */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Workspace"];
+                };
+            };
+            400: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            500: components["responses"]["Error"];
+        };
+    };
+    deleteNote: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                treeId: components["parameters"]["TreeId"];
+                recordId: string;
             };
             cookie?: never;
         };

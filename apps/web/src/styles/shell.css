@@ -408,3 +408,13 @@ kbd {
   right: -4px;
   top: 10px;
 }
+
+.research-fields textarea {
+  width: 100%; padding: 8px 10px;
+  resize: vertical; border: 1px solid var(--input); border-radius: 8px;
+  background: var(--background);
+}
+.research-fields select { width: 100%; min-width: 0; }
+.research-links details { padding: 8px 0; border-top: 1px solid var(--border); }
+.research-links label { display: flex; flex-direction: row; align-items: baseline; gap: 8px; margin-top: 4px; }
+.research-links input[type='checkbox'] { width: auto; min-height: auto; accent-color: var(--primary); }

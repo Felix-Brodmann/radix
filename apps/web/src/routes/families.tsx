@@ -10,12 +10,13 @@ import { PersonRow } from '@/components/genealogy/person'
 import { Button } from '@/components/ui/button'
 import { familyName, parentageLabels, unionLabels } from '@/features/families/relationships'
 import { matches } from '@/features/people/presentation'
+import { AddCitation, AddEvent, CitationCard, EventEntry } from './archive'
 import { NotFoundPage } from './not-found'
 
 export function matchesFamily(project: Project, family: Family, query: string) {
   const term = query.trim().toLowerCase()
   return familyName(project, family).toLowerCase().includes(term) || project.people.some((person) =>
-    (family.adults.includes(person.id) || family.children.includes(person.id)) && matches(person, query),
+    (family.adults.includes(person.id) || family.children.includes(person.id)) && matches(person, query, project),
   )
 }
 
@@ -81,9 +82,7 @@ export function FamilyProfile() {
   const family = project.families.find((entry) => entry.id === id)
   if (!family) return <NotFoundPage />
   const named = (personId: string) => project.people.find((person) => person.id === personId)!
-  const events = project.people.flatMap((person) => (person.events ?? [])
-    .filter((event) => event.familyId === id)
-    .map((event) => ({ person, event })))
+  const events = project.events.filter((event) => event.familyId === id)
   return (
     <div className="page stack">
       <Link to="/familien" className="muted">Alle Familien</Link>
@@ -110,7 +109,13 @@ export function FamilyProfile() {
               return <div key={child} className="family-child">
                 <PersonRow person={named(child)} />
                 <ul className="family-roles">
-                  {edges.map(({ parent, kind }) => <li key={parent}><strong>{parentageLabels[kind]}</strong> · {named(parent).name}</li>)}
+                  {edges.map(({ parent, kind }) => <li key={parent}><strong>{parentageLabels[kind]}</strong> · {named(parent).name}
+                    <details className="relationship-research"><summary>Belege zur Beziehung</summary>
+                      {project.citations.filter(({ target }) => target.kind === 'relationship' && target.id === id && target.parent === parent && target.child === child)
+                        .map((citation) => <CitationCard citation={citation} key={citation.id} />)}
+                      <AddCitation target={{ kind: 'relationship', id, parent, child }} />
+                    </details>
+                  </li>)}
                   {edges.filter(({ kind }) => kind === 'biological').length < 2 && <li className="muted">Biologische Elternschaft teilweise oder ganz unbekannt</li>}
                 </ul>
               </div>
@@ -119,13 +124,8 @@ export function FamilyProfile() {
           </section>
         </div>
         <section className="panel">
-          <h2>Vorhandene Ereignisse</h2>
-          {events.map(({ person, event }, index) => (
-            <article className="family-event" key={index}>
-              <small>{event.date}</small><h3>{event.title}</h3><p>{event.detail}</p>
-              <Link to="/personen/$id" params={{ id: person.id }}>{person.name}</Link>
-            </article>
-          ))}
+          <div className="section-head research-heading"><h2>Vorhandene Ereignisse</h2><AddEvent initial={{ familyId: id, kind: 'marriage' }} /></div>
+          {events.map((event) => <div className="family-event" key={event.id}><EventEntry compact event={event} /></div>)}
           {!events.length && <p className="muted">Keine Familienereignisse zugeordnet.</p>}
         </section>
       </div>

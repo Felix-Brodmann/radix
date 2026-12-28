@@ -2,7 +2,9 @@ import { useEffect, useState } from 'react'
 import { Link, Outlet, useLocation, useNavigate } from '@tanstack/react-router'
 import {
   BookOpen,
+  CalendarDays,
   ChevronRight,
+  MapPin,
   ChevronsUpDown,
   FolderOpen,
   GitFork,
@@ -34,6 +36,8 @@ const navigation = [
   { path: '/stammbaum', name: 'Stammbaum', icon: Network },
   { path: '/personen', name: 'Personen', icon: UsersRound },
   { path: '/familien', name: 'Familien', icon: House },
+  { path: '/ereignisse', name: 'Ereignisse', icon: CalendarDays },
+  { path: '/orte', name: 'Orte', icon: MapPin },
   { path: '/quellen', name: 'Quellen', icon: BookOpen },
   { path: '/notizen', name: 'Forschungsnotizen', icon: NotebookPen },
 ] as const
@@ -48,10 +52,10 @@ type DialogName = 'navigation' | 'search' | 'projects' | 'settings' | 'reset'
 function SearchDialog({ close }: { close: () => void }) {
   const { project } = useProject()
   const [query, setQuery] = useState('')
-  const people = project.people.filter((p) => matches(p, query))
+  const people = project.people.filter((p) => matches(p, query, project))
   const families = query.trim() ? project.families.filter((family) => matchesFamily(project, family, query)) : []
   const sources = project.sources.filter((source) =>
-    [source.title, source.reference, source.excerpt]
+    [source.title, source.archive, source.signature, source.description]
       .join(' ')
       .toLowerCase()
       .includes(query.trim().toLowerCase()),

@@ -27,12 +27,13 @@ import { familiesFor, familyName, hasUnknownParent, parentages } from '@/feature
 type CardNode = Node<{ person: Person; selected: boolean; shared: boolean; open: () => void }, 'person'>
 
 function PersonNode({ data }: NodeProps<CardNode>) {
+  const { project } = useProject()
   return (
-    <button className="tree-node nodrag nopan" aria-pressed={data.selected} data-person-id={data.person.id} title={data.person.name + ' · ' + years(data.person)} onClick={data.open}>
+    <button className="tree-node nodrag nopan" aria-pressed={data.selected} data-person-id={data.person.id} title={data.person.name + ' · ' + years(data.person, project)} onClick={data.open}>
       <Avatar person={data.person} size={46} />
       <span>
         <strong>{data.person.name}</strong>
-        <small>{years(data.person)}</small>
+        <small>{years(data.person, project)}</small>
         {data.shared && <small className="shared-ancestor">Gemeinsamer Vorfahr</small>}
       </span>
     </button>
@@ -253,7 +254,7 @@ function PopulatedTree() {
             </button>
             <Avatar person={selected} size={72} />
             <h2>{selected.name}</h2>
-            <p className="muted">{years(selected)}</p>
+            <p className="muted">{years(selected, project)}</p>
             <Button asChild>
               <Link to="/personen/$id" params={{ id: selected.id }}>
                 Profil öffnen <ArrowRight />

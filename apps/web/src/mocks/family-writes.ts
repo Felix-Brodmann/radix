@@ -82,11 +82,15 @@ function buildFamily(project: Project, data: Record<string, unknown>, id: string
   const family: Family = { id, title: field(data.title, 'Familienname'), union, adults, children, parentages }
   const otherFamilies = project.families.filter((entry) => entry.id !== id)
   validateRelationships([...otherFamilies, family])
-  for (const person of project.people) {
-    if (person.events?.some((event) => event.familyId === id)
-      && !adults.includes(person.id) && !children.includes(person.id)) {
-      throw new Rejected(409, 'Diese Zuordnung ist mit einem Familienereignis verbunden. Der Verband kann mit Erhalt der Ereignisse aufgelöst werden.')
-    }
+  if (project.events.some((event) => event.familyId === id && event.personId
+    && !adults.includes(event.personId) && !children.includes(event.personId))) {
+    throw new Rejected(409, 'Diese Zuordnung ist mit einem Familienereignis verbunden.')
+  }
+  if (project.citations.some(({ target }) => target.kind === 'relationship' && target.id === id &&
+    !parentages.some(({ parent, child, kind }) => target.parent === parent && target.child === child &&
+      project.families.find((entry) => entry.id === id)?.parentages.some((previous) =>
+        previous.parent === parent && previous.child === child && previous.kind === kind)))) {
+    throw new Rejected(409, 'Eine betroffene Elternschaft ist durch einen Beleg referenziert.')
   }
   if (pending.size !== used.size) throw new Rejected(400, 'Neue Personen müssen dem Verband zugeordnet sein.')
   project.people.unshift(...pending.values())
@@ -147,11 +151,14 @@ export const familyWrites = [
   http.delete<{ treeId: string; familyId: string }>(route + '/:familyId', ({ params }) =>
     respond(() => mockStore.change((projects) => {
       const project = tree(projects, params.treeId)
+      if (project.citations.some(({ target }) => target.kind === 'relationship' && target.id === params.familyId)
+        || project.notes.some(({ links }) => links.some((link) => link.kind === 'family' && link.id === params.familyId))
+        || project.events.some((event) => event.familyId === params.familyId && !event.personId)) {
+        throw new Rejected(409, 'Dieser Verband ist mit Belegen, Notizen oder eigenständigen Familienereignissen verknüpft.')
+      }
       project.families.splice(familyIndex(project, params.familyId), 1)
-      for (const person of project.people) {
-        for (const event of person.events ?? []) {
-          if (event.familyId === params.familyId) delete event.familyId
-        }
+      for (const event of project.events) {
+        if (event.familyId === params.familyId) delete event.familyId
       }
       return project
     })),

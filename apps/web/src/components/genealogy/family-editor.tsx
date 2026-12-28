@@ -22,7 +22,7 @@ function PersonPicker({ label, value, drafts, choose, add }: {
   const { project } = useProject()
   const [query, setQuery] = useState('')
   const [newName, setNewName] = useState<string>()
-  const results = project.people.filter((person) => person.id === value || matches(person, query))
+  const results = project.people.filter((person) => person.id === value || matches(person, query, project))
   return (
     <div className="person-picker stack">
       <label>{label}

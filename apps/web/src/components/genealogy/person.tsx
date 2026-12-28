@@ -1,5 +1,6 @@
 import { Link } from '@tanstack/react-router'
 import { ChevronRight } from 'lucide-react'
+import { useProject } from '@/app/project'
 import { years } from '@/features/people/presentation'
 import type { Person } from '@/api/types'
 
@@ -37,12 +38,13 @@ export function PersonRow({
   meta?: string
   close?: () => void
 }) {
+  const { project } = useProject()
   return (
     <Link className="person-row" to="/personen/$id" params={{ id: person.id }} onClick={close}>
       <Avatar person={person} />
       <span className="grow">
         <strong>{person.name}</strong>
-        <small>{years(person)}</small>
+        <small>{years(person, project)}</small>
       </span>
       {meta && <span className="meta">{meta}</span>}
       <ChevronRight className="muted" size={16} />

@@ -1,6 +1,7 @@
 import type { Family, Project } from '@/api/types'
+import { migrateResearch, type ResearchV2 } from './research-migration'
 
-type LegacyProject = Omit<Project, 'families'> & {
+type LegacyProject = Omit<ResearchV2, 'families'> & {
   families: { partners: string[]; child: string }[]
   adoptions: { parent: string; child: string }[]
 }
@@ -200,7 +201,7 @@ const legacySeed: LegacyProject[] = [
   },
 ]
 
-export function migrateProject({ families: previous, adoptions, ...project }: LegacyProject): Project {
+export function migrateProject({ families: previous, adoptions, ...project }: LegacyProject): ResearchV2 {
   const families: Family[] = previous.map(({ partners, child }, index) => ({
     id: 'familie-' + (index + 1),
     union: project.id === 'ahrens' && child === 'emil' ? 'marriage' : 'unknown',
@@ -232,18 +233,20 @@ export function migrateProject({ families: previous, adoptions, ...project }: Le
   return { ...project, families }
 }
 
-const key = 'radix-demo-v2'
+const key = 'radix-demo-v3'
 const legacyKey = 'radix-demo-v1'
 
 function seed() {
-  return structuredClone(legacySeed).map(migrateProject)
+  return structuredClone(legacySeed).map(migrateProject).map(migrateResearch)
 }
 
 function read(): Project[] {
   const snapshot = localStorage.getItem(key)
   if (snapshot !== null) return JSON.parse(snapshot) as Project[]
+  const v2 = localStorage.getItem('radix-demo-v2')
+  if (v2 !== null) return (JSON.parse(v2) as ResearchV2[]).map(migrateResearch)
   const legacy = localStorage.getItem(legacyKey)
-  return legacy === null ? seed() : (JSON.parse(legacy) as LegacyProject[]).map(migrateProject)
+  return legacy === null ? seed() : (JSON.parse(legacy) as LegacyProject[]).map(migrateProject).map(migrateResearch)
 }
 
 function save(projects: Project[]) {

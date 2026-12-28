@@ -6,7 +6,10 @@ import { mockStore } from './store'
 import { writes } from './writes'
 import { familyWrites } from './family-writes'
 
+import { researchWrites } from './research-writes'
+
 export const handlers = [
+  ...researchWrites,
   ...writes,
   ...familyWrites,
   http.get(apiPath + '/trees', () => HttpResponse.json(mockStore.listTrees())),

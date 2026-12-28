@@ -1,7 +1,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { client, readResponse } from './client'
 import { treesQuery, workspaceQuery } from './queries'
-import type { FamilyInput, PersonInput, Project, TreeSummary } from './types'
+import type { EventInput, PlaceInput, SourceInput, CitationInput, NoteInput, FamilyInput, PersonInput, Project, TreeSummary } from './types'
 
 export const commands = {
   async createTree(name: string) {
@@ -39,6 +39,46 @@ export const commands = {
     return readResponse(await client.DELETE('/trees/{treeId}/families/{familyId}', {
       params: { path: { treeId, familyId } },
     }))
+  },
+  async saveEvent(treeId: string, body: EventInput, recordId?: string) {
+    return recordId
+      ? readResponse(await client.PUT('/trees/{treeId}/events/{recordId}', { params: { path: { treeId, recordId } }, body }))
+      : readResponse(await client.POST('/trees/{treeId}/events', { params: { path: { treeId } }, body }))
+  },
+  async deleteEvent(treeId: string, recordId: string) {
+    return readResponse(await client.DELETE('/trees/{treeId}/events/{recordId}', { params: { path: { treeId, recordId } } }))
+  },
+  async savePlace(treeId: string, body: PlaceInput, recordId?: string) {
+    return recordId
+      ? readResponse(await client.PUT('/trees/{treeId}/places/{recordId}', { params: { path: { treeId, recordId } }, body }))
+      : readResponse(await client.POST('/trees/{treeId}/places', { params: { path: { treeId } }, body }))
+  },
+  async deletePlace(treeId: string, recordId: string) {
+    return readResponse(await client.DELETE('/trees/{treeId}/places/{recordId}', { params: { path: { treeId, recordId } } }))
+  },
+  async saveSource(treeId: string, body: SourceInput, recordId?: string) {
+    return recordId
+      ? readResponse(await client.PUT('/trees/{treeId}/sources/{recordId}', { params: { path: { treeId, recordId } }, body }))
+      : readResponse(await client.POST('/trees/{treeId}/sources', { params: { path: { treeId } }, body }))
+  },
+  async deleteSource(treeId: string, recordId: string) {
+    return readResponse(await client.DELETE('/trees/{treeId}/sources/{recordId}', { params: { path: { treeId, recordId } } }))
+  },
+  async saveCitation(treeId: string, body: CitationInput, recordId?: string) {
+    return recordId
+      ? readResponse(await client.PUT('/trees/{treeId}/citations/{recordId}', { params: { path: { treeId, recordId } }, body }))
+      : readResponse(await client.POST('/trees/{treeId}/citations', { params: { path: { treeId } }, body }))
+  },
+  async deleteCitation(treeId: string, recordId: string) {
+    return readResponse(await client.DELETE('/trees/{treeId}/citations/{recordId}', { params: { path: { treeId, recordId } } }))
+  },
+  async saveNote(treeId: string, body: NoteInput, recordId?: string) {
+    return recordId
+      ? readResponse(await client.PUT('/trees/{treeId}/notes/{recordId}', { params: { path: { treeId, recordId } }, body }))
+      : readResponse(await client.POST('/trees/{treeId}/notes', { params: { path: { treeId } }, body }))
+  },
+  async deleteNote(treeId: string, recordId: string) {
+    return readResponse(await client.DELETE('/trees/{treeId}/notes/{recordId}', { params: { path: { treeId, recordId } } }))
   },
 }
 

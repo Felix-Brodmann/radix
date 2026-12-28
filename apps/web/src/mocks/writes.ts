@@ -19,12 +19,15 @@ function date(value: unknown, label: string) {
   return text
 }
 
-function personInput(data: Record<string, unknown>): PersonInput {
+function personInput(data: Record<string, unknown>, project: Project): PersonInput {
   const name = field(data.name, 'Anzeigename', true)
   const aliases = data.alternativeNames ?? []
   if (!Array.isArray(aliases) || aliases.length > 10) {
     throw new Rejected(400, 'Bitte höchstens zehn alternative Namen eingeben.')
   }
+  const placeId = field(data.placeId, 'Ort')
+  const linkedPlace = project.places.find(({ id }) => id === placeId)
+  if (placeId && !linkedPlace) throw new Rejected(400, 'Der Ort gehört nicht zu diesem Projekt.')
   const birth = date(data.birth, 'Geburt')
   const death = date(data.death, 'Tod')
   if (birth && death && /^\d{3,4}$/.test(birth) && /^\d{3,4}$/.test(death) && Number(birth) > Number(death)) {
@@ -35,7 +38,7 @@ function personInput(data: Record<string, unknown>): PersonInput {
     birthName: field(data.birthName, 'Geburtsname'),
     marriedName: field(data.marriedName, 'Ehename'),
     alternativeNames: [...new Set(aliases.map((value: unknown) => field(value, 'Alternativer Name', true)))],
-    place: field(data.place, 'Geburtsort'),
+    place: linkedPlace ? undefined : field(data.place, 'Geburtsort'), placeId,
     occupation: field(data.occupation, 'Beruf'),
   }
 }
@@ -52,7 +55,7 @@ export const writes = [
     return respond(() => mockStore.change((projects) => {
       const project: Project = {
         id: crypto.randomUUID(), name: field(input.name, 'Projektname', true), place: '',
-        focus: '', people: [], families: [], sources: [], notes: [],
+        focus: '', people: [], families: [], events: [], places: [], sources: [], citations: [], notes: [],
       }
       projects.push(project)
       return project
@@ -77,7 +80,7 @@ export const writes = [
     const input = await body(request)
     return respond(() => mockStore.change((projects) => {
       const project = tree(projects, params.treeId)
-      const person = { ...personInput(input), id: crypto.randomUUID(), updated: 'Gerade eben' }
+      const person = { ...personInput(input, project), id: crypto.randomUUID(), updated: 'Gerade eben' }
       project.people.unshift(person)
       project.focus ||= person.id
       return project
@@ -90,7 +93,7 @@ export const writes = [
         const project = tree(projects, params.treeId)
         const index = personIndex(project, params.personId)
         const [previous] = project.people.splice(index, 1)
-        project.people.unshift({ ...previous, ...personInput(input), updated: 'Gerade eben' })
+        project.people.unshift({ ...previous, ...personInput(input, project), updated: 'Gerade eben' })
         return project
       }))
     },
@@ -101,9 +104,9 @@ export const writes = [
         const project = tree(projects, treeId)
         const index = personIndex(project, personId)
         const linked = project.families.some(({ adults, children }) => adults.includes(personId) || children.includes(personId))
-          || project.sources.some(({ person }) => person === personId)
-          || project.notes.some(({ person }) => person === personId)
-          || project.people[index].events?.some(({ source }) => source)
+          || project.events.some(({ personId: id }) => id === personId)
+          || project.citations.some(({ target }) => target.kind === 'person' && target.id === personId)
+          || project.notes.some(({ links }) => links.some((link) => link.kind === 'person' && link.id === personId))
         if (linked) throw new Rejected(409, 'Diese Person ist mit Familienbeziehungen, Belegen oder Notizen verknüpft und kann deshalb nicht gelöscht werden.')
         project.people.splice(index, 1)
         if (project.focus === personId) project.focus = project.people[0]?.id ?? ''

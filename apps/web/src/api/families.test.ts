@@ -110,7 +110,7 @@ test('migriert einen gespeicherten Stand aus Etappe 2.2 einschließlich Adoption
   expect(migrated.families[0].children).toEqual(['c', 'd'])
   expect(migrated.families[0].parentages).toContainEqual({ parent: 'a', child: 'd', kind: 'adoptive' })
   await commands.renameTree('vorher', 'Migriert Fiktiv')
-  expect(JSON.parse(localStorage.getItem('radix-demo-v2') ?? '[]')[0].name).toBe('Migriert Fiktiv')
+  expect(JSON.parse(localStorage.getItem('radix-demo-v3') ?? '[]')[0].name).toBe('Migriert Fiktiv')
 })
 
 test('kinderlose Partnerschaft und vorhandene Ereignisse bleiben unabhängige Informationen', async () => {
@@ -120,8 +120,7 @@ test('kinderlose Partnerschaft und vorhandene Ereignisse bleiben unabhängige In
   expect(withPartner.families.at(-1)).toMatchObject({ union: 'partnership', children: [], parentages: [] })
   const marriage = withPartner.families.find((family) => family.union === 'marriage')!
   const changed = await commands.deleteFamily('ahrens', marriage.id)
-  const clara = changed.people.find(({ id }) => id === 'clara')!
-  const event = clara.events?.find(({ title }) => title.startsWith('Heirat'))
+  const event = changed.events.find(({ title, personId }) => personId === 'clara' && title?.startsWith('Heirat'))
   expect(event).toMatchObject({ title: 'Heirat mit Paul Heller', date: '1909' })
   expect(event?.familyId).toBeUndefined()
   expect(changed.sources).toEqual(withPartner.sources)

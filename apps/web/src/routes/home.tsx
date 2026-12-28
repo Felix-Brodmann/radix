@@ -72,7 +72,7 @@ export function HomePage() {
             </Link>
           </div>
           {project.notes.map((note) => (
-            <NoteRow note={note} key={note.title} />
+            <NoteRow note={note} key={note.id} />
           ))}
         </section>
       </div>}

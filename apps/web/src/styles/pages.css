@@ -528,3 +528,28 @@
 .family-columns {
   align-items: start;
 }
+
+.research-heading { flex-wrap: wrap; gap: 12px; }
+.research-heading h1, .research-heading h2, .research-text, .citation-card { overflow-wrap: anywhere; }
+.research-heading svg { display: inline-block; vertical-align: middle; }
+.research-list { max-width: 1030px; }
+.research-entry { scroll-margin-top: 20px; }
+.research-entry .research-actions { gap: 6px; }
+.research-actions [data-slot='button'] { min-height: 36px; padding-inline: 8px; }
+.research-text { white-space: pre-wrap; }
+.research-meta { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr)); }
+.research-meta dt, .research-references { color: var(--muted-foreground); }
+.research-meta dt { font-size: .875rem; }
+.research-references { display: flex; flex-wrap: wrap; gap: 8px 18px; margin-block: 4px; }
+.research-references a { text-decoration: underline; text-underline-offset: 3px; }
+.relationship-research { margin: 4px 0 10px; }
+.relationship-research summary, .research-list summary { cursor: pointer; }
+
+.timeline-actions summary {
+  width: fit-content;
+  cursor: pointer;
+  font-size: .8125rem;
+  color: var(--muted-foreground);
+}
+.timeline-actions .actions { margin-top: 8px; }
+.research-list h2:has(svg) { display: flex; align-items: center; gap: 8px; }

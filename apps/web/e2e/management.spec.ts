@@ -52,7 +52,7 @@ for (const theme of ['light', 'dark'] as const) {
     await page.evaluate(() => {
       const original = Storage.prototype.setItem
       Storage.prototype.setItem = function (key, value) {
-        if (key === 'radix-demo-v2') {
+        if (key === 'radix-demo-v3') {
           Storage.prototype.setItem = original
           throw new DOMException('Simulierter Speicherfehler', 'QuotaExceededError')
         }
