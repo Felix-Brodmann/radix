@@ -1,18 +1,20 @@
 import { Link } from '@tanstack/react-router'
 import { ArrowRight, BookOpen, HeartHandshake, Layers3, MapPin, Network, UsersRound } from 'lucide-react'
 import { useProject } from '@/app/project'
-import { AddPerson, PersonRow } from '@/components/genealogy/person'
+import { PersonRow } from '@/components/genealogy/person'
+import { AddPerson } from '@/components/genealogy/person-editor'
 import { Button } from '@/components/ui/button'
 import { NoteRow } from './archive'
 import { generations } from '@/features/tree/layout'
 
 export function HomePage() {
   const { project } = useProject()
+  const generationCount = generations(project).size
   const stats = [
-    { label: 'Personen', value: project.people.length, icon: UsersRound, to: '/personen' },
+    { label: project.people.length === 1 ? 'Person' : 'Personen', value: project.people.length, icon: UsersRound, to: '/personen' },
     { label: 'Familien', value: project.families.length, icon: HeartHandshake, to: '/familien' },
-    { label: 'Generationen', value: generations(project).size, icon: Layers3, to: '/stammbaum' },
-    { label: 'Quellen', value: project.sources.length, icon: BookOpen, to: '/quellen' },
+    { label: generationCount === 1 ? 'Generation' : 'Generationen', value: generationCount, icon: Layers3, to: '/stammbaum' },
+    { label: project.sources.length === 1 ? 'Quelle' : 'Quellen', value: project.sources.length, icon: BookOpen, to: '/quellen' },
   ] as const
   return (
     <div className="page overview">
@@ -22,10 +24,7 @@ export function HomePage() {
         )}
         <div>
           <h1>{project.name}</h1>
-          <p>
-            <MapPin size={16} />
-            {project.place}
-          </p>
+          {project.place && <p><MapPin size={16} />{project.place}</p>}
           <div className="actions">
             <AddPerson />
             <Button asChild variant="outline">
@@ -49,7 +48,12 @@ export function HomePage() {
           </Link>
         ))}
       </section>
-      <div className="columns">
+      {!project.people.length ? (
+        <section className="panel">
+          <h2>Die erste Person erfassen</h2>
+          <p className="muted">Beginne mit einem Namen. Lebensdaten kannst du später ergänzen.</p>
+        </section>
+      ) : <div className="columns">
         <section className="panel">
           <div className="section-head">
             <h2>Zuletzt bearbeitet</h2>
@@ -69,10 +73,10 @@ export function HomePage() {
             </Link>
           </div>
           {project.notes.map((note) => (
-            <NoteRow note={note} key={note.title} />
+            <NoteRow note={note} key={note.id} />
           ))}
         </section>
-      </div>
+      </div>}
     </div>
   )
 }

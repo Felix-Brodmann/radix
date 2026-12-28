@@ -1,0 +1,808 @@
+openapi: 3.1.0
+info:
+  title: Radix API
+  version: 0.4.1
+  description: Vorläufiger Vertrag für den Frontend-Prototyp.
+servers:
+  - url: /api/v1
+paths:
+  /trees:
+    get:
+      operationId: listTrees
+      summary: Verfügbare Familienprojekte auflisten
+      responses:
+        '200':
+          description: Projektauswahl
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Tree' }
+        '500': { $ref: '#/components/responses/Error' }
+    post:
+      operationId: createTree
+      summary: Projekt erstellen
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/TreeInput' }
+      responses:
+        '201':
+          description: Gespeicherter Stand
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Workspace' }
+        '400': { $ref: '#/components/responses/Error' }
+        '500': { $ref: '#/components/responses/Error' }
+  /trees/{treeId}/workspace:
+    parameters:
+      - $ref: '#/components/parameters/TreeId'
+    get:
+      operationId: getWorkspace
+      summary: Lesedaten des kleinen Demo-Projekts abrufen
+      description: Zusammenhängender Stand für Übersicht, Personenliste, Profile, globale Suche und Archiv.
+      responses:
+        '200':
+          description: Projektdaten mit Beziehungen, Belegen und Notizen
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Workspace' }
+        '404': { $ref: '#/components/responses/Error' }
+        '500': { $ref: '#/components/responses/Error' }
+  /trees/{treeId}/graph:
+    parameters:
+      - $ref: '#/components/parameters/TreeId'
+    get:
+      operationId: getGraph
+      summary: Sichtbare Personen nach Generation abrufen
+      parameters:
+        - name: focus
+          in: query
+          required: true
+          schema: { type: string, minLength: 1 }
+        - name: direction
+          in: query
+          required: true
+          schema:
+            type: string
+            enum: [family, ancestors, descendants]
+        - name: depth
+          in: query
+          required: true
+          schema:
+            type: integer
+            enum: [1, 2]
+      responses:
+        '200':
+          description: Sichtbare Personen-IDs je Generation und gemeinsame Vorfahren der Fokusperson
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/GraphRow' }
+        '400': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '500': { $ref: '#/components/responses/Error' }
+  /trees/{treeId}:
+    parameters:
+      - $ref: '#/components/parameters/TreeId'
+    patch:
+      operationId: renameTree
+      summary: Projekt umbenennen
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/TreeInput' }
+      responses:
+        '200':
+          description: Gespeicherter Stand
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Workspace' }
+        '400': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '500': { $ref: '#/components/responses/Error' }
+    delete:
+      operationId: deleteTree
+      summary: Projekt mit seinen Daten löschen
+      responses:
+        '200':
+          description: Gespeicherter Stand
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TreeList' }
+        '404': { $ref: '#/components/responses/Error' }
+        '500': { $ref: '#/components/responses/Error' }
+  /trees/{treeId}/persons:
+    parameters:
+      - $ref: '#/components/parameters/TreeId'
+    post:
+      operationId: createPerson
+      summary: Person erstellen
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PersonInput' }
+      responses:
+        '201':
+          description: Gespeicherter Stand
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Workspace' }
+        '400': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '500': { $ref: '#/components/responses/Error' }
+  /trees/{treeId}/persons/{personId}:
+    parameters:
+      - $ref: '#/components/parameters/TreeId'
+      - name: personId
+        in: path
+        required: true
+        schema: { type: string, minLength: 1 }
+    put:
+      operationId: updatePerson
+      summary: Bearbeitbare Personendaten ersetzen
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PersonInput' }
+      responses:
+        '200':
+          description: Gespeicherter Stand
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Workspace' }
+        '400': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '500': { $ref: '#/components/responses/Error' }
+    delete:
+      operationId: deletePerson
+      summary: Person ohne Verknüpfungen löschen
+      responses:
+        '200':
+          description: Gespeicherter Stand
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Workspace' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '500': { $ref: '#/components/responses/Error' }
+  /trees/{treeId}/families:
+    parameters:
+      - $ref: '#/components/parameters/TreeId'
+    post:
+      operationId: createFamily
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/FamilyInput' }
+      responses:
+        '201':
+          description: Gespeicherter Arbeitsbereich
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Workspace' }
+        '400': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '500': { $ref: '#/components/responses/Error' }
+  /trees/{treeId}/families/{familyId}:
+    parameters:
+      - $ref: '#/components/parameters/TreeId'
+      - name: familyId
+        in: path
+        required: true
+        schema: { type: string, minLength: 1 }
+    put:
+      operationId: updateFamily
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/FamilyInput' }
+      responses:
+        '200':
+          description: Gespeicherter Arbeitsbereich
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Workspace' }
+        '400': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '500': { $ref: '#/components/responses/Error' }
+    delete:
+      operationId: deleteFamily
+      responses:
+        '200':
+          description: Gespeicherter Arbeitsbereich
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Workspace' }
+        '400': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '500': { $ref: '#/components/responses/Error' }
+  /trees/{treeId}/events:
+    parameters:
+      - $ref: '#/components/parameters/TreeId'
+    post:
+      operationId: createEvent
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/EventInput' }
+      responses:
+        '201':
+          description: Gespeicherter Arbeitsbereich
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Workspace' }
+        '400': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '500': { $ref: '#/components/responses/Error' }
+  /trees/{treeId}/events/{recordId}:
+    parameters:
+      - $ref: '#/components/parameters/TreeId'
+      - name: recordId
+        in: path
+        required: true
+        schema: { type: string, minLength: 1 }
+    put:
+      operationId: updateEvent
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/EventInput' }
+      responses:
+        '200':
+          description: Gespeicherter Arbeitsbereich
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Workspace' }
+        '400': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '500': { $ref: '#/components/responses/Error' }
+    delete:
+      operationId: deleteEvent
+      responses:
+        '200':
+          description: Gespeicherter Arbeitsbereich
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Workspace' }
+        '400': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '500': { $ref: '#/components/responses/Error' }
+  /trees/{treeId}/places:
+    parameters:
+      - $ref: '#/components/parameters/TreeId'
+    post:
+      operationId: createPlace
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PlaceInput' }
+      responses:
+        '201':
+          description: Gespeicherter Arbeitsbereich
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Workspace' }
+        '400': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '500': { $ref: '#/components/responses/Error' }
+  /trees/{treeId}/places/{recordId}:
+    parameters:
+      - $ref: '#/components/parameters/TreeId'
+      - name: recordId
+        in: path
+        required: true
+        schema: { type: string, minLength: 1 }
+    put:
+      operationId: updatePlace
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PlaceInput' }
+      responses:
+        '200':
+          description: Gespeicherter Arbeitsbereich
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Workspace' }
+        '400': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '500': { $ref: '#/components/responses/Error' }
+    delete:
+      operationId: deletePlace
+      responses:
+        '200':
+          description: Gespeicherter Arbeitsbereich
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Workspace' }
+        '400': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '500': { $ref: '#/components/responses/Error' }
+  /trees/{treeId}/sources:
+    parameters:
+      - $ref: '#/components/parameters/TreeId'
+    post:
+      operationId: createSource
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SourceInput' }
+      responses:
+        '201':
+          description: Gespeicherter Arbeitsbereich
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Workspace' }
+        '400': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '500': { $ref: '#/components/responses/Error' }
+  /trees/{treeId}/sources/{recordId}:
+    parameters:
+      - $ref: '#/components/parameters/TreeId'
+      - name: recordId
+        in: path
+        required: true
+        schema: { type: string, minLength: 1 }
+    put:
+      operationId: updateSource
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SourceInput' }
+      responses:
+        '200':
+          description: Gespeicherter Arbeitsbereich
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Workspace' }
+        '400': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '500': { $ref: '#/components/responses/Error' }
+    delete:
+      operationId: deleteSource
+      responses:
+        '200':
+          description: Gespeicherter Arbeitsbereich
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Workspace' }
+        '400': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '500': { $ref: '#/components/responses/Error' }
+  /trees/{treeId}/citations:
+    parameters:
+      - $ref: '#/components/parameters/TreeId'
+    post:
+      operationId: createCitation
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CitationInput' }
+      responses:
+        '201':
+          description: Gespeicherter Arbeitsbereich
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Workspace' }
+        '400': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '500': { $ref: '#/components/responses/Error' }
+  /trees/{treeId}/citations/{recordId}:
+    parameters:
+      - $ref: '#/components/parameters/TreeId'
+      - name: recordId
+        in: path
+        required: true
+        schema: { type: string, minLength: 1 }
+    put:
+      operationId: updateCitation
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CitationInput' }
+      responses:
+        '200':
+          description: Gespeicherter Arbeitsbereich
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Workspace' }
+        '400': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '500': { $ref: '#/components/responses/Error' }
+    delete:
+      operationId: deleteCitation
+      responses:
+        '200':
+          description: Gespeicherter Arbeitsbereich
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Workspace' }
+        '400': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '500': { $ref: '#/components/responses/Error' }
+  /trees/{treeId}/notes:
+    parameters:
+      - $ref: '#/components/parameters/TreeId'
+    post:
+      operationId: createNote
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/NoteInput' }
+      responses:
+        '201':
+          description: Gespeicherter Arbeitsbereich
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Workspace' }
+        '400': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '500': { $ref: '#/components/responses/Error' }
+  /trees/{treeId}/notes/{recordId}:
+    parameters:
+      - $ref: '#/components/parameters/TreeId'
+      - name: recordId
+        in: path
+        required: true
+        schema: { type: string, minLength: 1 }
+    put:
+      operationId: updateNote
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/NoteInput' }
+      responses:
+        '200':
+          description: Gespeicherter Arbeitsbereich
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Workspace' }
+        '400': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '500': { $ref: '#/components/responses/Error' }
+    delete:
+      operationId: deleteNote
+      responses:
+        '200':
+          description: Gespeicherter Arbeitsbereich
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Workspace' }
+        '400': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '500': { $ref: '#/components/responses/Error' }
+  /demo/reset:
+    post:
+      operationId: resetDemo
+      summary: Alle lokalen Mock-Daten auf den Demo-Stand zurücksetzen
+      responses:
+        '200':
+          description: Gespeicherter Stand
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TreeList' }
+        '500': { $ref: '#/components/responses/Error' }
+components:
+  parameters:
+    TreeId:
+      name: treeId
+      in: path
+      required: true
+      schema: { type: string, minLength: 1 }
+  responses:
+    Error:
+      description: Anfrage fehlgeschlagen
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ApiError' }
+  schemas:
+    ApiError:
+      type: object
+      required: [code, message]
+      properties:
+        code:
+          type: string
+          enum: [invalid_request, not_found, conflict, internal_error, invalid_mock_snapshot]
+        message: { type: string }
+    Tree:
+      type: object
+      required: [id, name]
+      properties:
+        id: { type: string }
+        name: { type: string }
+    Workspace:
+      type: object
+      required: [id, name, place, focus, people, families, events, places, sources, citations, notes]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        place: { type: string }
+        focus: { type: string, description: Leerer String bei einem Projekt ohne Personen }
+        people:
+          type: array
+          items: { $ref: '#/components/schemas/Person' }
+        families:
+          type: array
+          items: { $ref: '#/components/schemas/Family' }
+        events:
+          type: array
+          items: { $ref: '#/components/schemas/Event' }
+        places:
+          type: array
+          items: { $ref: '#/components/schemas/Place' }
+        sources:
+          type: array
+          items: { $ref: '#/components/schemas/Source' }
+        citations:
+          type: array
+          items: { $ref: '#/components/schemas/Citation' }
+        notes:
+          type: array
+          items: { $ref: '#/components/schemas/Note' }
+    Person:
+      type: object
+      required: [id, name, updated]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        birthName: { type: string }
+        marriedName: { type: string }
+        alternativeNames:
+          type: array
+          items: { type: string }
+        photo: { type: integer, minimum: 0, maximum: 8 }
+        birth: { type: string }
+        death: { type: string }
+        place: { type: string }
+        occupation: { type: string }
+        updated: { type: string }
+        placeId: { type: string }
+    Family:
+      allOf:
+        - $ref: '#/components/schemas/FamilyMembers'
+        - type: object
+          required: [id]
+          properties:
+            id: { type: string }
+    FamilyInput:
+      allOf:
+        - $ref: '#/components/schemas/FamilyMembers'
+        - type: object
+          properties:
+            newPeople:
+              type: array
+              items: { $ref: '#/components/schemas/NewFamilyPerson' }
+    FamilyMembers:
+      type: object
+      required: [union, adults, children, parentages]
+      properties:
+        title: { type: string, maxLength: 100 }
+        union:
+          type: string
+          enum: [unknown, marriage, partnership, parental]
+        adults:
+          type: array
+          maxItems: 2
+          uniqueItems: true
+          items: { type: string }
+        children:
+          type: array
+          uniqueItems: true
+          items: { type: string }
+        parentages:
+          type: array
+          items: { $ref: '#/components/schemas/Parentage' }
+    NewFamilyPerson:
+      type: object
+      required: [ref, name]
+      properties:
+        ref: { type: string, minLength: 1, description: Nur innerhalb dieser Anfrage gültige Referenz }
+        name: { type: string, minLength: 1, maxLength: 100 }
+    Parentage:
+      type: object
+      required: [parent, child, kind]
+      properties:
+        parent: { type: string }
+        child: { type: string }
+        kind:
+          type: string
+          enum: [biological, adoptive, social]
+    Event:
+      allOf:
+        - $ref: '#/components/schemas/EventInput'
+        - type: object
+          required: [id]
+          properties:
+            id: { type: string }
+    EventInput:
+      type: object
+      required: [kind]
+      properties:
+        kind:
+          type: string
+          enum: [birth, death, baptism, burial, marriage, divorce, residence, move, occupation, education, custom]
+        title: { type: string }
+        date: { type: string }
+        precision:
+          type: string
+          enum: [exact, partial, approximate, range, unknown]
+        detail: { type: string }
+        personId: { type: string }
+        familyId: { type: string }
+        placeId: { type: string }
+    Place:
+      allOf:
+        - $ref: '#/components/schemas/PlaceInput'
+        - type: object
+          required: [id]
+          properties:
+            id: { type: string }
+    PlaceInput:
+      type: object
+      required: [name]
+      properties:
+        name: { type: string }
+        aliases:
+          type: array
+          items: { type: string }
+        region: { type: string }
+        latitude: { type: number }
+        longitude: { type: number }
+    Source:
+      allOf:
+        - $ref: '#/components/schemas/SourceInput'
+        - type: object
+          required: [id]
+          properties:
+            id: { type: string }
+    SourceInput:
+      type: object
+      required: [title, kind]
+      properties:
+        title: { type: string }
+        kind:
+          type: string
+          enum: [church, certificate, civil, census, newspaper, chronicle, book, website, other]
+        author: { type: string }
+        archive: { type: string }
+        signature: { type: string }
+        period: { type: string }
+        url: { type: string }
+        description: { type: string }
+    Citation:
+      allOf:
+        - $ref: '#/components/schemas/CitationInput'
+        - type: object
+          required: [id]
+          properties:
+            id: { type: string }
+    CitationInput:
+      type: object
+      required: [sourceId, reference, target, claim, status]
+      properties:
+        sourceId: { type: string }
+        reference: { type: string }
+        target: { $ref: '#/components/schemas/EvidenceTarget' }
+        claim: { type: string }
+        value: { type: string }
+        transcription: { type: string }
+        note: { type: string }
+        status:
+          type: string
+          enum: [unassessed, preferred, alternative, conflicting]
+        confidence:
+          type: string
+          enum: [low, medium, high]
+    Note:
+      allOf:
+        - $ref: '#/components/schemas/NoteInput'
+        - type: object
+          required: [id]
+          properties:
+            id: { type: string }
+            createdAt: { type: string, format: date-time }
+            updatedAt: { type: string, format: date-time }
+            legacyDate: { type: string }
+    NoteInput:
+      type: object
+      required: [title, text, links]
+      properties:
+        title: { type: string }
+        text: { type: string }
+        links:
+          type: array
+          items: { $ref: '#/components/schemas/NoteTarget' }
+        status:
+          type: string
+          enum: [open, in_progress, closed]
+    EvidenceTarget:
+      type: object
+      required: [kind, id]
+      properties:
+        id: { type: string }
+        kind:
+          type: string
+          enum: [person, event, relationship]
+        parent: { type: string, description: Eltern-ID bei relationship }
+        child: { type: string, description: Kind-ID bei relationship }
+    NoteTarget:
+      type: object
+      required: [kind, id]
+      properties:
+        id: { type: string }
+        kind:
+          type: string
+          enum: [person, family, event, source]
+    GraphRow:
+      type: object
+      required: [generation, people]
+      properties:
+        generation: { type: integer, minimum: 0 }
+        people:
+          type: array
+          items: { type: string }
+
+        sharedAncestors:
+          type: array
+          items: { type: string }
+
+    TreeList:
+      type: array
+      items: { $ref: '#/components/schemas/Tree' }
+    TreeInput:
+      type: object
+      required: [name]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 100 }
+    PersonInput:
+      type: object
+      required: [name]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 100 }
+        birthName: { type: string, maxLength: 100 }
+        marriedName: { type: string, maxLength: 100 }
+        alternativeNames:
+          type: array
+          maxItems: 10
+          items: { type: string, minLength: 1, maxLength: 100 }
+        birth: { type: string, maxLength: 100 }
+        death: { type: string, maxLength: 100 }
+        place: { type: string, maxLength: 100 }
+        placeId: { type: string }
+        occupation: { type: string, maxLength: 100 }

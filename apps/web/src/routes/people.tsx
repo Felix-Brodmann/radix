@@ -3,28 +3,33 @@ import {
   BookOpen,
   BriefcaseBusiness,
   CalendarDays,
-  CircleAlert,
   MapPin,
   Network,
   Search,
   Star,
 } from 'lucide-react'
 import { defaults, useProject } from '@/app/project'
-import { AddPerson, Avatar, PersonRow } from '@/components/genealogy/person'
+import { Avatar, PersonRow } from '@/components/genealogy/person'
+import { AddPerson, PersonActions } from '@/components/genealogy/person-editor'
 import { Button } from '@/components/ui/button'
-import { matches, relatives, sourcesFor, years, type Person } from '@/mocks/projects'
-import { SourceRow } from './archive'
+import { matches, relatives, sourcesFor, years } from '@/features/people/presentation'
+import type { Person } from '@/api/types'
+import { familiesFor } from '@/features/families/relationships'
+import { FamilyLink } from './families'
+import { AddCitation, AddEvent, CitationCard, EventEntry } from './archive'
+import { evidenceFor, personPlace, timeline } from '@/features/research/presentation'
 import { NotFoundPage } from './not-found'
 
 export function People() {
   const { project, filters, setFilters } = useProject()
-  const places = [...new Set(project.people.map((p) => p.place).filter(Boolean))]
+  const places = [...new Set(project.people.map((p) => personPlace(project, p)).filter(Boolean))]
+  const placeFilter = places.includes(filters.place) ? filters.place : ''
   const people = project.people.filter((person) => {
-    if (!matches(person, filters.query) || (filters.place && person.place !== filters.place))
+    if (!matches(person, filters.query, project) || (placeFilter && personPlace(project, person) !== placeFilter))
       return false
     if (filters.status === 'missing') return !person.birth
     if (filters.status === 'source') return sourcesFor(project, person).length > 0
-    if (filters.status === 'note') return project.notes.some((n) => n.person === person.id)
+    if (filters.status === 'note') return project.notes.some((n) => n.links.some((link) => link.kind === 'person' && link.id === person.id))
     return true
   })
   if (filters.sort === 'name') people.sort((a, b) => a.name.localeCompare(b.name, 'de'))
@@ -52,7 +57,7 @@ export function People() {
         </div>
         <select
           aria-label="Geburtsort"
-          value={filters.place}
+          value={placeFilter}
           onChange={(e) => setFilters({ ...filters, place: e.target.value })}
         >
           <option value="">Alle Orte</option>
@@ -93,8 +98,8 @@ export function People() {
               <Avatar person={p} size={38} />
               <strong>{p.name}</strong>
             </span>
-            <span>{years(p)}</span>
-            <span>{p.place ?? 'Unbekannt'}</span>
+            <span>{years(p, project)}</span>
+            <span>{personPlace(project, p) ?? 'Unbekannt'}</span>
             <span className="flex items-center gap-2">
               <BookOpen size={16} aria-label="Quellen" />
               {sourcesFor(project, p).length}
@@ -103,10 +108,10 @@ export function People() {
         ))}
         {!people.length && (
           <div className="empty">
-            <p>Keine passenden Personen gefunden.</p>
-            <Button variant="outline" onClick={() => setFilters(defaults)}>
-              Filter zurücksetzen
-            </Button>
+            {project.people.length ? <>
+              <p>Keine passenden Personen gefunden.</p>
+              <Button variant="outline" onClick={() => setFilters(defaults)}>Filter zurücksetzen</Button>
+            </> : <p>In diesem Projekt sind noch keine Personen erfasst.</p>}
           </div>
         )}
       </div>
@@ -123,20 +128,12 @@ export function Profile() {
   const person = project.people.find((p) => p.id === id)
   if (!person) return <NotFoundPage />
   const family = relatives(project, id)
-  const sources = sourcesFor(project, person)
-  const notes = project.notes.filter((n) => n.person === id)
-  const events = [
-    {
-      date: person.birth ?? 'Datum unbekannt',
-      title: 'Geburt',
-      detail: person.place,
-      source: id === 'emil' ? 'geburt' : undefined,
-    },
-    ...(person.events ?? []),
-    ...(person.death
-      ? [{ date: person.death, title: 'Tod', detail: undefined, source: undefined }]
-      : []),
-  ]
+  const citations = evidenceFor(project, person.id).filter(({ target }) =>
+    target.kind !== 'event' || !project.events.some((event) => event.id === target.id && event.personId === id),
+  )
+  const notes = project.notes.filter((note) => note.links.some((link) => link.kind === 'person' && link.id === id))
+  const events = timeline(project, person)
+  const place = personPlace(project, person)
   const favorite = pinned.includes(id)
   return (
     <div className="page profile">
@@ -144,16 +141,18 @@ export function Profile() {
         <Avatar person={person} size={100} />
         <div className="grow">
           <h1>{person.name}</h1>
-          {person.alias && <p>Später {person.alias}</p>}
+          {person.birthName && person.birthName !== person.name && <p>Geboren als {person.birthName}</p>}
+          {person.marriedName && <p>Ehename {person.marriedName}</p>}
+          {!!person.alternativeNames?.length && <p>Auch {person.alternativeNames.join(', ')}</p>}
           <div className="facts">
             <span>
               <CalendarDays />
-              {years(person)}
+              {years(person, project)}
             </span>
-            {person.place && (
+            {place && (
               <span>
                 <MapPin />
-                {person.place}
+                {place}
               </span>
             )}
             {person.occupation && (
@@ -173,6 +172,7 @@ export function Profile() {
           >
             <Star fill={favorite ? 'currentColor' : 'none'} />
           </button>
+          <PersonActions key={person.id} person={person} />
           <Button asChild>
             <Link to="/stammbaum" search={{ fokus: id }}>
               <Network />
@@ -184,30 +184,13 @@ export function Profile() {
       <div className="columns">
         <div className="stack">
           <section className="panel">
-            <h2>Lebensereignisse</h2>
+            <div className="section-head research-heading"><h2>Lebensereignisse</h2><AddEvent initial={{ personId: id }} /></div>
             <ol className="timeline">
-              {events.map((event) => {
-                const citation = sources.find((s) => s.id === event.source)
-                return (
-                  <li key={event.title}>
-                    <small>{event.date}</small>
-                    <h3>{event.title}</h3>
-                    {event.detail && <p>{event.detail}</p>}
-                    {citation && <SourceRow source={citation} />}
-                    {id === 'emil' && event.title === 'Geburt' && (
-                      <p className="warning">
-                        <CircleAlert />
-                        Das Schulregister nennt abweichend den 12. März 1912. Für die Anzeige wurde das
-                        Geburtsregister gewählt.
-                      </p>
-                    )}
-                  </li>
-                )
-              })}
+              {events.map((event) => <li key={event.id}><EventEntry compact event={{ ...event, personId: id }} legacy={event.id.startsWith('legacy-')} /></li>)}
             </ol>
           </section>
           {notes.map((note) => (
-            <section key={note.title} className="panel">
+            <section key={note.id} className="panel">
               <h2>Forschungsnotiz</h2>
               <h3>{note.title}</h3>
               <p>{note.text}</p>
@@ -221,13 +204,12 @@ export function Profile() {
               <PersonRow person={person} meta={role} key={person.id} />
             ))}
             {!family.length && <p className="muted">Noch keine Beziehungen erfasst.</p>}
+            {familiesFor(project, id).map((entry) => <FamilyLink project={project} family={entry} key={entry.id} />)}
           </section>
           <section className="panel">
-            <h2>Quellen</h2>
-            {sources.map((s) => (
-              <SourceRow key={s.id} source={s} />
-            ))}
-            {!sources.length && <p className="muted">Noch keine Belege zugeordnet.</p>}
+            <div className="section-head research-heading"><h2>Quellen</h2><AddCitation target={{ kind: 'person', id }} /></div>
+            {citations.map((citation) => <CitationCard citation={citation} key={citation.id} />)}
+            {!citations.length && <p className="muted">Noch keine Belege zugeordnet.</p>}
           </section>
         </div>
       </div>

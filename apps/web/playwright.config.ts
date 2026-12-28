@@ -5,6 +5,7 @@ const baseURL = `http://127.0.0.1:${port}`
 
 export default defineConfig({
   testDir: './e2e',
+  testIgnore: '**/production.spec.ts',
   use: {
     baseURL,
     browserName: 'chromium',
@@ -16,7 +17,7 @@ export default defineConfig({
     { name: 'schmal-390', use: { viewport: { width: 390, height: 844 }, hasTouch: true } },
   ],
   webServer: {
-    command: `npm run build && npm run preview -- --host 127.0.0.1 --port ${port} --strictPort`,
+    command: `npm run build:mock && npm run preview -- --mode mock --host 127.0.0.1 --port ${port} --strictPort`,
     url: baseURL,
   },
 })

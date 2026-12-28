@@ -63,3 +63,99 @@ Die lokale Galerie liegt unter `apps/web/playwright-report/etappe-1/index.html`,
 Das Layout ist auf die kleinen, geordneten Demofamilien mit bis zu zwei Generationen Abstand zur Fokusperson ausgelegt. Große Stammbäume und mehrfach auftretende Vorfahren sind offen. Für die Abnahme sind besonders die Lesbarkeit der kompakten Baumkarten und die Wahl zwischen Diagramm und Liste als mobilem Einstieg relevant. Quellen zeigen synthetische Textauszüge. Eine vollständige Mock-API, Go-Backend und SQLite sind nicht Teil dieser Etappe.
 
 Etappe 1 ist zur Abnahme bereit. Etappe 2 wartet auf Freigabe.
+
+## 28. Dezember 2026 · Etappe 2 · API-Lesegrundlage
+
+- [OpenAPI 3.1](../openapi/openapi.yaml) beschreibt drei GET-Endpunkte unter `/api/v1`. Die Projektliste liefert ID und Name, der Arbeitsbereich bündelt die Daten für Übersicht, Personenliste, Profile, globale Suche und Archiv. Der Graph liefert sichtbare Personen-IDs nach Generation und nimmt Fokus, Richtung und Tiefe entgegen.
+- `npm run api:generate` erzeugt `apps/web/src/api/schema.d.ts`. openapi-fetch verwendet diesen Typvertrag. TanStack Query verwaltet Cache und Ladezustände mit projektbezogenen Schlüsseln und gibt Abbruchsignale an den Client weiter. Die Oberfläche zeigt Ladefehler mit einer Aktion zum Wiederholen.
+- Die MSW-Handler beziehen ihre Antworten aus `apps/web/src/mocks/store.ts`. Browser-MSW ist im Vite-Dev-Modus und im ausdrücklich gebauten Demo-Modus aktiv. Der Demo-Build schreibt nach `dist-mock/`. Der Produktions-Build schreibt nach `dist/` und erwartet eine gleichursprüngliche API. Node-MSW nutzt in Tests dieselben Handler.
+- Der Arbeitsbereich liefert bewusst den vollständigen kleinen Demo-Datensatz. Für größere Datenbestände sind paginierte oder gezielte Einzelabfragen vorgesehen. Die bestehende temporäre Personenerfassung und Favoriten bleiben lokaler Zustand im Tab.
+- Aufgelöste Versionen sind TanStack Query 5.109.0, openapi-fetch 0.17.0, openapi-typescript 7.13.0 und MSW 2.15.0. Der OpenAPI-Generator deklariert TypeScript 5 als Peer. Ein auf den Generator begrenzter npm-Override behält TypeScript 6.0.3 bei. Typgenerierung und Kompatibilität wurden mit der installierten Version geprüft.
+
+| Prüfung | Befehl / Umgebung | Ergebnis |
+| --- | --- | --- |
+| Saubere Installation | `npm ci` im Playwright-Container mit Node 26.15.1 und npm 11.21.3 | Bestanden. npm meldete einen Hinweis zum MSW-Installationsskript. Der bereits erzeugte Worker liegt im Repository. |
+| API-Typen | `npm run api:generate`, `npm run api:check` | Reproduzierbar, generierte Datei aktuell. |
+| Lint und Typen | `npm run lint`, `npm run typecheck` | Beide bestanden. |
+| Unit-, DOM- und API-Tests | `npm run test` | 7 von 7 bestanden. Enthält Projektgrenzen, Abfrageparameter, HTTP 400 und 404 sowie Wiederholen nach HTTP 500. |
+| Produktions-Build | `npm run build` | Bestanden. Die bekannten Vite-Hinweise zur Direktive `"use no memo"` bestehen fort. Die JavaScript-Bundles enthalten weder die Demo-Familiennamen noch die MSW-Initialisierung. |
+| Browser | `npm run test:e2e` in Chromium im lokalen Playwright-Container `mcr.microsoft.com/playwright:v1.66.1-noble` | 15 von 15 bestanden. Der gefilterte Stammbaumaufruf wurde im Browser bis zur Antwort des Service Workers geprüft. Der native Start von Chromium auf macOS endete zuvor mit SIGTRAP. |
+| Gerenderte Ansichten | 24 Playwright-Screenshots bei 1440 × 900, 1280 × 800 und 390 × 844 in Hell und Dunkel | Sichtgeprüft, kein horizontaler Seitenüberlauf und keine von axe-core erkannten Verstöße. Aufnahmen liegen lokal in `apps/web/playwright-report/api-grundlage/`. |
+
+Die API-Lesegrundlage ist verifiziert. Die weiteren Workflows der Etappe 2 warten auf Freigabe.
+
+## 28. Dezember 2026 · Etappe 2.2 · Personen- und Projektverwaltung
+
+- OpenAPI 0.2.0 ergänzt die Schreiboperationen für Projekte und Personen sowie das Zurücksetzen der Demo. openapi-typescript erzeugt den Typvertrag. Alle Formulare verwenden openapi-fetch und TanStack Query.
+- Personen führen Anzeigename, Geburtsname, Ehename und bis zu zehn alternative Namensformen. Die Suche berücksichtigt alle Namensformen. Lebensdaten bleiben historische Freitextangaben. Die API prüft Pflichtfelder, Längen, Jahresangaben, exakte ISO-Daten und die Reihenfolge zweier reiner Jahreszahlen. Eine vollständige Interpretation historischer Angaben folgt mit dem Fachmodell.
+- Personenmutationen liefern den aktualisierten Arbeitsbereich, ersetzen den betroffenen Cache-Eintrag und invalidieren Graphabfragen für dasselbe Projekt. Das bisherige temporäre Formular speichert jetzt als Mutation. Der Fokus des Stammbaums wechselt beim Löschen seiner bisherigen Fokusperson zur nächsten verfügbaren Person.
+- Beim Löschen verknüpfter Personen antwortet die API mit HTTP 409. So bleiben Familienbeziehungen, Adoptionen, Belege und Notizen erhalten. Beim bestätigten Löschen eines Projekts werden die zugehörigen Daten gemeinsam entfernt. Das Löschen des letzten Projekts führt zu einem Einstieg für ein neues Projekt.
+- Der MSW-Datenspeicher speichert den Zustand unter `radix-demo-v1` in Local Storage. Pro Schreibzugriff wird der zuletzt gespeicherte Stand gelesen und als Ganzes aktualisiert. Der Simulationsmodus ist in der Navigation und in den Einstellungen sichtbar. Ein bestätigter Reset stellt beide Demoprojekte wieder her. Gleichzeitige Bearbeitung über mehrere Tabs, Sicherung und Migration künftiger Speicherformate sind für diesen Prototyp offen.
+- Die Dialoge verwenden die vorhandenen Radix- und Modern-Heritage-Komponenten. Struktur und Navigation der abgenommenen Ansichten wurden beibehalten. In der Sichtprüfung wurde die Reset-Bestätigung aus dem verschachtelten Dialog gelöst. In schmalen Personenformularen bleiben die Aktionen beim Scrollen sichtbar. Ein erster Browserlauf fand eine abweichende zugängliche Beschriftung für den Simulationshinweis. Die Beschriftung wurde korrigiert.
+
+| Prüfung | Befehl / Umgebung | Ergebnis |
+| --- | --- | --- |
+| API-Typen | `npm run api:generate`, `npm run api:check` | Bestanden. Generierte Typen entsprechen dem Vertrag. |
+| Lint, Typen und Patch | `npm run lint`, `npm run typecheck`, `git diff --check` | Bestanden. |
+| Unit-, DOM- und API-Tests | `npm run test` | 10 von 10 bestanden. Geprüft wurden unter anderem Projektgrenzen, ungültige Daten, Löschschutz, leerer Projektbestand und Reset. |
+| Produktions-Build | `npm run build` | Bestanden. Vite meldet weiterhin den bekannten Hinweis zur Direktive `"use no memo"` aus `react-compiler-runtime`. |
+| Browser | `npm ci`, `npm run test:e2e` im lokalen Playwright-Container `mcr.microsoft.com/playwright:v1.66.1-noble`, Node 26.15.1 und npm 11.21.3 | 21 von 21 bestanden. Die neue Suite prüft Projekt- und Personenänderungen, Profil, Liste, Suche, Graph, Kennzahlen, Reload, Projekttrennung, Löschschutz und Wiederholen nach simuliertem Speicherfehler mit unveränderten Eingaben. |
+| Gerenderte Ansichten | 1440 × 900, 1280 × 800 und 390 × 844, Light und Dark | 48 Aufnahmen der Dialoge und 24 Aufnahmen der Kernansichten erzeugt. Die Dialoge wurden visuell geprüft. Keine in den Tests erkannten axe-core-Verstöße. Mobilgröße in Chromium simuliert. |
+
+Die Dialogaufnahmen liegen in `apps/web/playwright-report/etappe-2-2/`, das Archiv unter `apps/web/playwright-report/Radix-Etappe-2-2.zip`. Beide sind von Git ausgenommen. Etappe 2.2 ist zur Abnahme bereit und die weiteren Workflows warten auf Freigabe.
+
+## 28. Dezember 2026 · Etappe 2.3 · Familien und Verwandtschaft
+
+- Familienübersicht mit Namenssuche, Verbandstyp und Kinderfilter. Das Familienprofil zeigt Mitglieder, explizite Elternschaftstypen und vorhandene Ereignisse. Familienlinks sind in Personenprofilen und der globalen Suche verfügbar.
+- Familienverwaltung und Zuordnungen laufen über OpenAPI 0.3.0, den typisierten Client, TanStack Query und MSW. Inline erfasste Personen werden gemeinsam mit dem Familienverband gespeichert. Die Mock-API validiert Projektgrenzen, Rollen, Selbstbeziehungen, Duplikate und Zyklen für den gesamten betroffenen Projektgraphen. Beim Entfernen einer Kante oder eines Verbands bleiben Personen und Ereignisse erhalten.
+- Der versionierte Speicher überführt Etappe 2.2 beim Lesen in das neue Modell und schreibt bei der nächsten Mutation nach `radix-demo-v2`. Der bestehende Reset stellt die aktualisierten Ausgangsdaten wieder her. Kardinalitäten, kanonische Kanten, Ableitung von Geschwistern, Löschregeln und vorläufige GEDCOM-Abbildung stehen im [Datenmodell](data-model.md).
+- React Flow bleibt Grundlage des Stammbaums. Die Generationen folgen dem Abstammungsgraphen. Gemeinsame Vorfahren erscheinen einmal mit mehreren Verbindungen. Aus dem Detailbereich lassen sich Familienzuordnungen öffnen, ergänzen und entfernen. Die Ansicht behält Fokus, Tiefe, Zoom und Verschiebung bei Änderungen derselben Abfrage bei. Bei neuen Fokuspersonen wird der neue Ausschnitt eingepasst.
+- Im Browser wurden die Ergebnisgruppen der globalen Suche und die Feldnamen im Familieneditor präzisiert. Bei der visuellen Prüfung wurden der Text gemeinsamer Vorfahren für kleine Karten verdichtet, Anschlüsse von Partnerschafts- und Abstammungslinien getrennt und der Titel des scrollbaren Familieneditors sichtbar gehalten.
+
+| Prüfung | Befehl / Umgebung | Ergebnis |
+| --- | --- | --- |
+| API-Typen und Patch | `npm run api:generate`, `npm run api:check`, `git diff --check` | Bestanden. |
+| Frontend | `npm run lint`, `npm run typecheck`, `npm run build` | Bestanden. Der bekannte Vite-Hinweis zur Direktive `"use no memo"` bleibt bestehen. |
+| Unit-, DOM- und API-Tests | `npm run test` | 16 von 16 bestanden. Enthält Voll- und Halbgeschwister, Adoption und soziale Elternschaft, Lebenszyklus eines Verbands, gemeinsame Vorfahren, Integritätsfehler und Speicherupgrade aus Etappe 2.2. |
+| Browser | `npm ci`, `npm run test:e2e -- --workers=3` in Chromium im lokalen Playwright-Container `mcr.microsoft.com/playwright:v1.66.1-noble`, Node 26.15.1 und npm 11.21.3 | Final 33 von 33 bestanden. E2E deckt Mehrkind- und Patchworkfamilien, Adoption, fehlende Eltern, Bearbeiten im Graph, Persistenz, Löschung und einen simulierten Speicherfehler mit erfolgreichem Wiederholen ab. Frühere Läufe zeigten mehrdeutige Selektoren und Zeitüberschreitungen in konkurrierenden Läufen. |
+| Sichtprüfung und axe-core | Hell und Dunkel bei 1440 × 900, 1280 × 800 und 390 × 844 | 30 Aufnahmen der neuen Ansichten und Dialoge archiviert. Sichtprüfung einschließlich der finalen Linienführung und mobilen Karten. Keine automatisiert erkannten axe-core-Verstöße im abschließenden Lauf. Schmaler Viewport in Chromium simuliert. |
+
+Die lokale [Screenshot-Galerie](../apps/web/playwright-report/etappe-2-3/index.html) und das ZIP-Archiv liegen im von Git ausgenommenen `apps/web/playwright-report/`. Die Stammbaumtiefe ist im Prototyp auf zwei Generationen begrenzt. Dichte Graphen können Linienkreuzungen enthalten. Die offenen Fragen zu widersprüchlichen Elternschaftsaussagen, Wiederverheiratung desselben Paars und zur GEDCOM-Abbildung sind im Datenmodell festgehalten. Etappe 2.3 ist zur Abnahme bereit.
+
+## 28. Dezember 2026 · Etappe 2.4 · Ereignisse, Orte, Quellen und Forschungsnotizen
+
+- OpenAPI 0.4.0 ergänzt projektbezogene Schreiboperationen und Lesedaten für Ereignisse, Orte, Quellenbeschreibungen, Belege und Notizen. Die Formulare nutzen openapi-fetch und TanStack Query. Änderungen liefern den aktualisierten Arbeitsbereich.
+- Die Lebenszeitleiste und Familienprofile zeigen bearbeitbare Ereignisse. Historische Datumsangaben bleiben im Original erhalten und können zusätzlich als genau, teilweise bekannt, ungefähr, Zeitraum oder unbekannt eingeordnet werden. Neu erfasste Geburts- und Todesereignisse bestimmen die kompakte Anzeige. Bestehende Personfelder bleiben als Fallback erhalten.
+- Orte besitzen historische Namen, eine geografische Freitextzuordnung, optionale Koordinaten und Verweise auf betroffene Personen und Ereignisse. Die Ortsauswahl in Formularen verwendet diese Projektliste.
+- Quellenbeschreibungen und einzelne Fundstellen haben getrennte IDs. Ein Beleg kann eine Person, ein Ereignis oder eine konkrete Eltern-Kind-Kante referenzieren. Vergleichbare Angaben bleiben nebeneinander erhalten. Eine bevorzugte Angabe je Ziel und Aussagebezeichnung wird zentral erzwungen. Sie schreibt das Ereignisdatum nicht um.
+- MSW speichert den erweiterten Arbeitsbereich unter `radix-demo-v3`. Migrationen lesen vorhandene Stände aus `radix-demo-v1` und `radix-demo-v2` und erhalten Originaltext und Referenzen. Alte relative Notizdaten bleiben als Anzeige erhalten. Die Migration erfindet keine Erstellungsdaten.
+- Die Mock-API validiert Projektgrenzen und schützt referenzierte Quellen, Orte, Ereignisse und Elternschaftskanten. Ein bevorzugter Beleg muss vor dem Löschen umgestuft werden. Forschungsnotizen verwenden Plaintext und unterstützen mehrere Verknüpfungen.
+- Bei der Sichtprüfung wurden die Aktionen der Lebenszeitleiste gebündelt. Die offenen Fragen zu Aussage-IDs, Konflikten, Orts-Hierarchien, Kalendern und Ereignisbeteiligten stehen im [Datenmodell](data-model.md).
+
+| Prüfung | Befehl / Umgebung | Ergebnis |
+| --- | --- | --- |
+| API-Typen und Patch | `npm run api:generate`, `npm run api:check`, `git diff --check` | Bestanden. |
+| Frontend | `npm run lint`, `npm run typecheck`, `npm run build` | Bestanden. Der bekannte Vite-Hinweis zur Direktive `"use no memo"` bleibt bestehen. |
+| Unit-, DOM- und API-Tests | `npm run test` | 20 von 20 bestanden. Abgedeckt sind Originaldatum, wiederverwendbare Orte, konkurrierende Angaben, Referenzintegrität, provisorische Speichermigration, Projektgrenzen sowie Bearbeiten und Löschen ungebundener Datensätze. |
+| Browser | `npm ci`, `npm run test:e2e -- --workers=3` in Chromium im lokalen Playwright-Container `mcr.microsoft.com/playwright:v1.66.1-noble`, Node 26.15.1 und npm 11.21.3 | Final 39 von 39 bestanden. Enthält unsichere Geburt, Taufe am selben Ort, Kirchenbuch und Taufeintrag, widersprüchliche Geburtsbelege, Beleg zu einer Adoption, Notizabschluss, Löschschutz und Wiederholen nach simuliertem Speicherfehler. Vor dem Reload wartet der Notiztest auf die bestätigte Mutation. |
+| Sichtprüfung und axe-core | Hell und Dunkel bei 1440 × 900, 1280 × 800 und 390 × 844 | 42 Aufnahmen der Arbeitsansichten und Ereignisdialoge archiviert. Kein horizontaler Seitenüberlauf und keine automatisiert erkannten axe-core-Verstöße in den geprüften Ansichten. Der schmale Viewport wurde in Chromium simuliert. |
+
+Die lokale [Screenshot-Galerie](../apps/web/playwright-report/etappe-2-4/index.html) und das ZIP-Archiv liegen im von Git ausgenommenen `apps/web/playwright-report/`. Etappe 2.4 ist zur Abnahme bereit.
+
+## 28. Dezember 2026 · Etappe 2.5 · Integration und Qualitätssicherung
+
+- Der [Abschlussbericht](frontend-abschlussbericht.md) bündelt Funktionsstand, Fehlerkorrekturen, Abnahme, Screenshots und offene Grenzen. Die [Bestandsaufnahme](backend-bestandsaufnahme.md) erfasst Entitäten, Kardinalitäten, 28 REST-Operationen, Validierung und Transaktionsanforderungen für Etappe 3.
+- OpenAPI 0.4.1 und MSW verwenden einen typisierten Fehler für beschädigte Demo-Speicherstände. Schemaform, zentrale Referenzen und der Abstammungsgraph werden nach dem Lesen bzw. Migrieren geprüft. Lesen, Schreibversuche und Abbrechen des Reset-Dialogs lassen beschädigte Daten unverändert. Der bestätigte Reset stellt die zwei fiktiven Ausgangsprojekte wieder her.
+- Begonnene Graphabfragen werden beim Ersetzen des Projektcaches abgebrochen. Mutationen laufen innerhalb der App-Instanz serialisiert. Favoriten sind nach Projekt gruppiert. Leere und fehlerhafte Ansichten greifen auf dieselbe Theme-Auswahl zu. Lange Namen und Freitexte umbrechen an geprüften Engstellen.
+- Der vollständige E2E-Ablauf erstellt drei Generationen, eine zusätzliche Partnerschaft und eine Adoption, erfasst Orte, Ereignisse und Belege einschließlich Widerspruch, schließt eine Notiz ab und vergleicht den Arbeitsbereich nach Reload und Projektwechsel. Ergänzende Tests prüfen bis zu 51 fiktive Personen über die API und einen gerenderten Ausschnitt mit 26 Knoten.
+- Der Produktions-Smoke-Test steuert dieselbe Origin mit REST-Testantworten an und prüft Browserregistrierungen und Build-Artefakte. Nach einer Korrektur der Build-Bedingung an der dynamischen Importstelle entfällt der zuvor mitgebaute Mock-Chunk. Das generische, statisch kopierte Worker-Skript bleibt inaktiv.
+- `npm explain react-compiler-runtime` führt den Build-Hinweis auf die direkte Graphabhängigkeit `@xyflow/react@13.1.0` und deren Laufzeitpaket `react-compiler-runtime@1.0.0` zurück. Die Direktive ist ein Compile-Hinweis in der Abhängigkeit. Der geprüfte Produktions-Build und die Graphinteraktionen sind erfolgreich. Es wurde kein Vendor-Patch eingeführt.
+
+| Prüfung | Ergebnis |
+| --- | --- |
+| `npm ci`, `npm run api:generate`, `npm run api:check`, `npm run lint`, `npm run typecheck`, `npm run build`, `git diff --check` | Bestanden. Saubere Installation im offiziellen Playwright-Container. |
+| `npm run test` | 24 von 24 bestanden. |
+| `npm run test:prod` und `npm run test:e2e -- --workers=3` | 1 von 1 Produktions-Smoke-Tests und 54 von 54 Mock-Browsertests bestanden. |
+| Visueller Audit und axe-core | Hell und Dunkel bei 1440 × 900, 1280 × 800 und 390 × 844 geprüft. Keine automatisiert erkannten Verstöße. 90 Aufnahmen im lokalen Prüfarchiv. |
+
+Der Frontend- und Mock-API-Prototyp ist als Referenz für Etappe 3 zur Abnahme bereit.

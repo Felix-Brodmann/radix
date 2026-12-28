@@ -1,42 +1,13 @@
-export type Person = {
-  id: string
-  name: string
-  alias?: string
-  photo?: number
-  birth?: string
-  death?: string
-  place?: string
-  occupation?: string
-  updated: string
-  events?: { date: string; title: string; detail: string; source?: string }[]
+import type { Family, Project } from '@/api/types'
+import { migrateResearch, type ResearchV2 } from './research-migration'
+import { decodeSnapshot } from './snapshot'
+
+type LegacyProject = Omit<ResearchV2, 'families'> & {
+  families: { partners: string[]; child: string }[]
+  adoptions: { parent: string; child: string }[]
 }
 
-export type Family = { partners: [string, string]; child: string }
-export type Adoption = { parent: string; child: string }
-export type Citation = {
-  id: string
-  person: string
-  title: string
-  reference: string
-  excerpt: string
-  date: string
-}
-
-export type Note = { person: string; title: string; text: string; date: string }
-
-export type Project = {
-  id: string
-  name: string
-  place: string
-  focus: string
-  people: Person[]
-  families: Family[]
-  adoptions: Adoption[]
-  sources: Citation[]
-  notes: Note[]
-}
-
-export const projects: Project[] = [
+const legacySeed: LegacyProject[] = [
   {
     id: 'ahrens',
     name: 'Familie Ahrens',
@@ -70,7 +41,8 @@ export const projects: Project[] = [
       {
         id: 'clara',
         name: 'Clara Ahrens',
-        alias: 'Clara Heller',
+        birthName: 'Clara Ahrens',
+        marriedName: 'Clara Heller',
         photo: 0,
         birth: 'Mai 1887',
         death: '1962',
@@ -230,48 +202,74 @@ export const projects: Project[] = [
   },
 ]
 
-export function years(person: Person) {
-  // Only shorten unqualified calendar dates. Preserve historical qualifiers verbatim.
-  const start = person.birth?.replace(
-    /^(?:\d{1,2}\. )?(?:Januar|Februar|März|April|Mai|Juni|Juli|August|September|Oktober|November|Dezember) (\d{4})$/,
-    '$1',
-  )
-  if (start?.startsWith('zwischen ') && person.death) {
-    return start.replace('zwischen ', '').replace(' und ', '–') + ' · † ' + person.death
+export function migrateProject({ families: previous, adoptions, ...project }: LegacyProject): ResearchV2 {
+  const families: Family[] = previous.map(({ partners, child }, index) => ({
+    id: 'familie-' + (index + 1),
+    union: project.id === 'ahrens' && child === 'emil' ? 'marriage' : 'unknown',
+    adults: partners,
+    children: [child],
+    parentages: partners.map((parent) => ({ parent, child, kind: 'biological' })),
+  }))
+  for (const { parent, child } of adoptions) {
+    let family = families.find(({ adults }) => adults.includes(parent))
+    if (!family) {
+      family = { id: 'familie-' + (families.length + 1), union: 'parental', adults: [parent], children: [], parentages: [] }
+      families.push(family)
+    }
+    if (!family.children.includes(child)) family.children.push(child)
+    family.parentages.push({ parent, child, kind: 'adoptive' })
   }
-  if (!start && !person.death) return 'Lebensdaten unbekannt'
-  if (!person.death) return 'geb. ' + start
-  return (start ?? '?') + ' – ' + person.death
-}
-
-export function matches(person: Person, query: string) {
-  const terms = [person.name, person.alias, person.place, person.occupation, person.birth, person.death]
-  return terms.join(' ').toLowerCase().includes(query.trim().toLowerCase())
-}
-
-export function sourcesFor(project: Project, person: Person) {
-  return project.sources.filter(
-    (source) =>
-      source.person === person.id || person.events?.some((event) => event.source === source.id),
-  )
-}
-
-export function relatives(project: Project, id: string) {
-  const roles = new Map<string, string>()
-  const parents: string[] = project.families.find((family) => family.child === id)?.partners ?? []
-  for (const { partners, child } of project.families) {
-    if (child === id) partners.forEach((parent) => roles.set(parent, 'Elternteil · biologisch'))
-    else if (partners.includes(id)) {
-      roles.set(partners.find((p) => p !== id)!, 'Partnerschaft')
-      roles.set(child, 'Kind · biologisch')
-    } else {
-      const shared = partners.filter((parent) => parents.includes(parent)).length
-      if (shared) roles.set(child, shared === 1 ? 'Halbgeschwister' : 'Geschwister')
+  if (project.id === 'ahrens') {
+    for (const person of project.people) {
+      for (const event of person.events ?? []) {
+        const child = event.title.startsWith('Heirat') ? 'emil' : event.title.startsWith('Adoption') ? 'ida' : undefined
+        if (!child) continue
+        event.familyId = families.find((family) =>
+          family.adults.includes(person.id) && family.children.includes(child)
+          && (child !== 'emil' || family.union === 'marriage'),
+        )?.id
+      }
     }
   }
-  for (const { parent, child } of project.adoptions) {
-    if (child === id) roles.set(parent, 'Adoptivelternteil')
-    if (parent === id) roles.set(child, 'Adoptivkind')
-  }
-  return [...roles].map(([key, role]) => ({ person: project.people.find((p) => p.id === key)!, role }))
+  return { ...project, families }
+}
+
+const key = 'radix-demo-v3'
+const legacyKey = 'radix-demo-v1'
+
+function seed() {
+  return structuredClone(legacySeed).map(migrateProject).map(migrateResearch)
+}
+
+function read(): Project[] {
+  const snapshot = localStorage.getItem(key)
+  if (snapshot !== null) return decodeSnapshot<Project>(snapshot, key, (projects) => projects)
+  const v2 = localStorage.getItem('radix-demo-v2')
+  if (v2 !== null) return decodeSnapshot<ResearchV2>(v2, 'radix-demo-v2', (projects) => projects.map(migrateResearch))
+  const legacy = localStorage.getItem(legacyKey)
+  return legacy === null ? seed() : decodeSnapshot<LegacyProject>(legacy, legacyKey, (projects) => projects.map(migrateProject).map(migrateResearch))
+}
+
+function save(projects: Project[]) {
+  localStorage.setItem(key, JSON.stringify(projects))
+}
+
+function list(projects: Project[]) {
+  return projects.map(({ id, name }) => ({ id, name }))
+}
+
+export const mockStore = {
+  listTrees: () => list(read()),
+  workspace: (id: string) => read().find((project) => project.id === id),
+  change<T>(update: (projects: Project[]) => T) {
+    const projects = read()
+    const result = update(projects)
+    save(projects)
+    return result
+  },
+  reset() {
+    const projects = seed()
+    save(projects)
+    return list(projects)
+  },
 }

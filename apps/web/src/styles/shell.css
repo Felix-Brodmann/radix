@@ -321,3 +321,106 @@ kbd {
     padding: 20px;
   }
 }
+
+.project-option {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 4px;
+}
+
+.project-option strong {
+  overflow-wrap: anywhere;
+}
+
+.form-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr));
+  gap: 12px;
+}
+
+.form-grid label {
+  min-width: 0;
+}
+
+.form-grid textarea {
+  width: 100%;
+  resize: vertical;
+  border: 1px solid var(--input);
+  border-radius: 8px;
+  padding: 8px 10px;
+  background: var(--background);
+}
+
+.form-grid {
+  align-items: start;
+}
+
+@media (max-width: 600px) {
+  .dialog .person-form-actions {
+    position: sticky;
+    bottom: -24px;
+    padding-block: 10px;
+    border-top: 1px solid var(--border);
+    background: var(--popover);
+  }
+}
+
+.dialog-wide {
+  width: min(660px, 92vw);
+}
+
+.person-picker select,
+.person-picker input {
+  min-width: 0;
+  width: 100%;
+}
+
+.picker-actions,
+.child-picker {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 8px;
+}
+
+.child-assignment {
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.dialog .child-picker > button {
+  margin-top: 21px;
+}
+
+.dialog-wide .dialog-heading {
+  position: sticky;
+  top: -24px;
+  padding-top: 16px;
+  margin-top: -16px;
+  display: flow-root;
+  background: var(--popover);
+  z-index: 3;
+}
+
+.dialog-wide .dialog-heading .close {
+  right: -4px;
+  top: 10px;
+}
+
+.research-fields textarea {
+  width: 100%; padding: 8px 10px;
+  resize: vertical; border: 1px solid var(--input); border-radius: 8px;
+  background: var(--background);
+}
+.research-fields select { width: 100%; min-width: 0; }
+.research-links details { padding: 8px 0; border-top: 1px solid var(--border); }
+.research-links label { display: flex; flex-direction: row; align-items: baseline; gap: 8px; margin-top: 4px; }
+.research-links input[type='checkbox'] { width: auto; min-height: auto; accent-color: var(--primary); }
+
+.project-picker strong {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.project-picker svg { flex-shrink: 0; }

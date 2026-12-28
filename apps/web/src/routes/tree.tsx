@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
 import { Link, useNavigate, useSearch } from '@tanstack/react-router'
 import {
   ReactFlow,
@@ -11,20 +12,29 @@ import {
 import '@xyflow/react/dist/style.css'
 import { ArrowRight, Heart, List, Maximize, Minus, Network, Plus, X } from 'lucide-react'
 import { useProject } from '@/app/project'
+import { AddPerson } from '@/components/genealogy/person-editor'
+import { FamilyEditor, type FamilyEdit } from '@/components/genealogy/family-editor'
 import { Avatar, PersonRow } from '@/components/genealogy/person'
 import { Button } from '@/components/ui/button'
-import { years, relatives, type Person } from '@/mocks/projects'
+import { years, relatives } from '@/features/people/presentation'
+import type { GraphParameters, Person } from '@/api/types'
+import { graphQuery } from '@/api/queries'
+import { ReadState } from '@/components/genealogy/read-state'
 import { treeLayout, type Direction } from '@/features/tree/layout'
+import { diagramLines } from '@/features/tree/connections'
+import { familiesFor, familyName, hasUnknownParent, parentages } from '@/features/families/relationships'
 
-type CardNode = Node<{ person: Person; selected: boolean; open: () => void }, 'person'>
+type CardNode = Node<{ person: Person; selected: boolean; shared: boolean; open: () => void }, 'person'>
 
 function PersonNode({ data }: NodeProps<CardNode>) {
+  const { project } = useProject()
   return (
-    <button className="tree-node nodrag nopan" aria-pressed={data.selected} onClick={data.open}>
+    <button className="tree-node nodrag nopan" aria-pressed={data.selected} data-person-id={data.person.id} title={data.person.name + ' · ' + years(data.person, project)} onClick={data.open}>
       <Avatar person={data.person} size={46} />
       <span>
         <strong>{data.person.name}</strong>
-        <small>{years(data.person)}</small>
+        <small>{years(data.person, project)}</small>
+        {data.shared && <small className="shared-ancestor">Gemeinsamer Vorfahr</small>}
       </span>
     </button>
   )
@@ -59,53 +69,20 @@ function Connections({
   positions: ReturnType<typeof treeLayout>
   compact: boolean
 }) {
-  const halfWidth = compact ? 53 : 110
-  const halfHeight = compact ? 68 : 42
-  const radius = compact ? 9 : 13
   const { project } = useProject()
+  const radius = compact ? 8 : 10
   return (
     <ViewportPortal>
       <svg className="connections" width="1" height="1" aria-hidden="true">
-        {project.families.map(({ partners, child }) => {
-          const first = positions.get(partners[0])
-          const second = positions.get(partners[1])
-          const target = positions.get(child)
-          const source = first ?? second
-          if (!source) return null
-          const pair = first && second
-          const x = pair ? (first.x + second.x) / 2 : source.x
-          const y = source.y + (pair ? 0 : halfHeight)
-          return (
-            <g key={child}>
-              {pair && <path d={`M ${first.x + halfWidth} ${y} H ${second.x - halfWidth}`} />}
-              {target && (
-                <path d={`M ${x} ${y} V ${source.y + 86} H ${target.x} V ${target.y - halfHeight}`} />
-              )}
-              {pair && (
-                <>
-                  <circle cx={x} cy={y} r={radius} />
-                  <Heart x={x - radius / 2} y={y - radius / 2} size={radius} />
-                </>
-              )}
-            </g>
-          )
-        })}
-        {project.adoptions.map(({ parent, child }) => {
-          const a = positions.get(parent)
-          const b = positions.get(child)
-          if (!a || !b) return null
-          const outside =
-            Math.max(...[...positions.values()].map((point) => point.x)) +
-            halfWidth +
-            (compact ? 10 : 20)
-          return (
-            <path
-              className="adoption"
-              key={child}
-              d={`M ${a.x + halfWidth} ${a.y} H ${outside} V ${b.y + halfHeight + 20} H ${b.x} V ${b.y + halfHeight}`}
-            />
-          )
-        })}
+        {diagramLines(project, positions, compact).map(({ id, path, kind, heart }) => (
+          <g key={id}>
+            <path d={path} className={kind === 'adoptive' ? 'adoption' : kind} />
+            {heart && <>
+              <circle cx={heart.x} cy={heart.y} r={radius} />
+              <Heart x={heart.x - radius / 2} y={heart.y - radius / 2} size={radius} />
+            </>}
+          </g>
+        ))}
       </svg>
     </ViewportPortal>
   )
@@ -113,12 +90,27 @@ function Connections({
 
 export function Tree() {
   const { project } = useProject()
+  if (project.people.length) return <PopulatedTree key={project.id} />
+  return (
+    <div className="page stack">
+      <h1>Stammbaum</h1>
+      <p className="muted">Erfasse die erste Person, um den Stammbaum zu beginnen.</p>
+      <div><AddPerson /></div>
+    </div>
+  )
+}
+
+function PopulatedTree() {
+  const { project } = useProject()
   const { fokus } = useSearch({ from: '/stammbaum' })
   const navigate = useNavigate()
   const focus = project.people.find((p) => p.id === fokus)?.id ?? project.focus
-  const [selected, setSelected] = useState<Person>()
-  const [direction, setDirection] = useState<Direction>('Familie')
-  const [depth, setDepth] = useState(2)
+  const [edit, setEdit] = useState<FamilyEdit>()
+  const [selectedId, setSelectedId] = useState<string>()
+  const selected = project.people.find((person) => person.id === selectedId)
+  const setSelected = (person?: Person) => setSelectedId(person?.id)
+  const [direction, setDirection] = useState<Direction>('family')
+  const [depth, setDepth] = useState<GraphParameters['depth']>(2)
   const [list, setList] = useState(false)
   const [compact, setCompact] = useState(() => matchMedia('(max-width: 720px)').matches)
   useEffect(() => {
@@ -127,15 +119,25 @@ export function Tree() {
     media.addEventListener('change', update)
     return () => media.removeEventListener('change', update)
   }, [])
-  const positions = treeLayout(project, focus, direction, depth, compact)
-  const nodes: CardNode[] = [...positions].map(([id, position]) => {
-    const person = project.people.find((p) => p.id === id)!
-    return {
+  const graph = useQuery(graphQuery(project.id, { focus, direction, depth }))
+  const rows = graph.data
+  const positions = treeLayout(rows ?? [], compact)
+  const anchor = positions.get(focus)
+  if (anchor) {
+    for (const [id, point] of positions) positions.set(id, { x: point.x - anchor.x, y: point.y - anchor.y })
+  }
+  const shared = new Set(rows?.flatMap((row) => row.sharedAncestors ?? []))
+  const links = parentages(project).filter(({ parent, child }) => positions.has(parent) && positions.has(child))
+  const editFamilies = selected ? familiesFor(project, selected.id) : []
+  const nodes: CardNode[] = [...positions].flatMap(([id, position]) => {
+    const person = project.people.find((p) => p.id === id)
+    if (!person) return []
+    return [{
       id,
       position,
       type: 'person',
-      data: { person, selected: id === (selected?.id ?? focus), open: () => setSelected(person) },
-    }
+      data: { person, shared: shared.has(id), selected: id === (selected?.id ?? focus), open: () => setSelected(person) },
+    }]
   })
   function refocus(id: string) {
     setSelected(undefined)
@@ -161,34 +163,43 @@ export function Tree() {
             setSelected(undefined)
           }}
         >
-          <option>Familie</option>
-          <option>Vorfahren</option>
-          <option>Nachfahren</option>
+          <option value="family">Familie</option>
+          <option value="ancestors">Vorfahren</option>
+          <option value="descendants">Nachfahren</option>
         </select>
         <select
           aria-label="Generationentiefe"
           value={depth}
           onChange={(event) => {
-            setDepth(Number(event.target.value))
+            setDepth(event.target.value === '1' ? 1 : 2)
             setSelected(undefined)
           }}
         >
           <option value="1">± 1 Generation</option>
           <option value="2">± 2 Generationen</option>
         </select>
-        <button
-          className="icon-btn"
-          aria-label={list ? 'Baumansicht' : 'Listenansicht'}
-          onClick={() => {
-            setList(!list)
-            setSelected(undefined)
-          }}
-        >
-          {list ? <Network /> : <List />}
-        </button>
+        <div className="tree-tools-actions">
+          <AddPerson saved={(id) => refocus(id)} />
+          <button
+            className="icon-btn"
+            aria-label={list ? 'Baumansicht' : 'Listenansicht'}
+            onClick={() => {
+              setList(!list)
+              setSelected(undefined)
+            }}
+          >
+            {list ? <Network /> : <List />}
+          </button>
+        </div>
       </div>
       <div className="tree-body">
-        {list ? (
+        {!rows ? (
+          <ReadState
+            loading="Stammbaum wird geladen …"
+            failure="Der Stammbaum konnte nicht geladen werden."
+            retry={graph.isError ? () => void graph.refetch() : undefined}
+          />
+        ) : list ? (
           <div className="page grow overflow-auto">
             <div className="panel reading">
               {nodes.map((node) => (
@@ -218,12 +229,10 @@ export function Tree() {
               <Zoom />
             </ReactFlow>
             <div className="legend">
-              <span>Elternschaft</span>
-              {project.adoptions.length > 0 && <span>Adoption</span>}
-              <span>
-                <Heart size={14} />
-                Partnerschaft
-              </span>
+              <span className="biological">Biologisch</span>
+              {links.some(({ kind }) => kind === 'adoptive') && <span className="adoption">Adoption</span>}
+              {links.some(({ kind }) => kind === 'social') && <span className="social">Sozial</span>}
+              <span><Heart size={14} /> Partnerschaft</span>
             </div>
           </div>
         )}
@@ -245,7 +254,7 @@ export function Tree() {
             </button>
             <Avatar person={selected} size={72} />
             <h2>{selected.name}</h2>
-            <p className="muted">{years(selected)}</p>
+            <p className="muted">{years(selected, project)}</p>
             <Button asChild>
               <Link to="/personen/$id" params={{ id: selected.id }}>
                 Profil öffnen <ArrowRight />
@@ -254,7 +263,23 @@ export function Tree() {
             <Button variant="outline" onClick={() => refocus(selected.id)}>
               Als Fokusperson wählen
             </Button>
-            <h3>Familie</h3>
+            <h3>Zuordnungen</h3>
+            <Button variant="outline" onClick={() => {
+              const known = editFamilies.find(({ children, adults, union }) =>
+                children.includes(selected.id) && adults.length < 2 && union !== 'marriage' && union !== 'partnership',
+              )
+              setEdit(known ? { family: known } : { child: selected.id, union: 'parental' })
+            }}>
+              {hasUnknownParent(project, selected.id) ? 'Unbekannten Elternteil zuordnen' : 'Weitere Eltern zuordnen'}
+            </Button>
+            <Button variant="outline" onClick={() => setEdit({ adult: selected.id, union: 'partnership' })}>Partner zuordnen</Button>
+            <Button variant="outline" onClick={() => setEdit({ adult: selected.id, union: 'parental' })}>Kind zuordnen</Button>
+            {editFamilies.map((family) => (
+              <button key={family.id} className="person-row" onClick={() => setEdit({ family })}>
+                <span><strong>{familyName(project, family)}</strong><small>Zuordnungen bearbeiten</small></span>
+              </button>
+            ))}
+            <h3>Verwandte</h3>
             {relatives(project, selected.id).map(({ person, role }) => (
               <button key={person.id} className="person-row" onClick={() => setSelected(person)}>
                 <Avatar person={person} size={32} />
@@ -267,6 +292,7 @@ export function Tree() {
           </aside>
         )}
       </div>
+      {edit && <FamilyEditor edit={edit} close={() => setEdit(undefined)} />}
     </div>
   )
 }

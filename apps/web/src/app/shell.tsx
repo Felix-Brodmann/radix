@@ -2,8 +2,9 @@ import { useEffect, useState } from 'react'
 import { Link, Outlet, useLocation, useNavigate } from '@tanstack/react-router'
 import {
   BookOpen,
-  Check,
+  CalendarDays,
   ChevronRight,
+  MapPin,
   ChevronsUpDown,
   FolderOpen,
   GitFork,
@@ -21,10 +22,14 @@ import {
   Sun,
   UsersRound,
 } from 'lucide-react'
+import { demoMode } from '@/api/runtime'
+import { ProjectManager, ResetDemoDialog } from '@/components/genealogy/project-manager'
 import { useProject } from './project'
-import { projects, matches } from '@/mocks/projects'
+import { matches } from '@/features/people/presentation'
+import { Button } from '@/components/ui/button'
 import { Modal } from '@/components/ui/dialog'
 import { Avatar, PersonRow } from '@/components/genealogy/person'
+import { FamilyLink, matchesFamily } from '@/routes/families'
 import { SourceRow } from '@/routes/archive'
 
 const navigation = [
@@ -32,6 +37,8 @@ const navigation = [
   { path: '/stammbaum', name: 'Stammbaum', icon: Network },
   { path: '/personen', name: 'Personen', icon: UsersRound },
   { path: '/familien', name: 'Familien', icon: House },
+  { path: '/ereignisse', name: 'Ereignisse', icon: CalendarDays },
+  { path: '/orte', name: 'Orte', icon: MapPin },
   { path: '/quellen', name: 'Quellen', icon: BookOpen },
   { path: '/notizen', name: 'Forschungsnotizen', icon: NotebookPen },
 ] as const
@@ -41,14 +48,15 @@ const themes = [
   { value: 'dark', name: 'Dunkel', icon: Moon },
   { value: 'system', name: 'System', icon: Monitor },
 ]
-type DialogName = 'navigation' | 'search' | 'projects' | 'settings'
+type DialogName = 'navigation' | 'search' | 'projects' | 'settings' | 'reset'
 
 function SearchDialog({ close }: { close: () => void }) {
   const { project } = useProject()
   const [query, setQuery] = useState('')
-  const people = project.people.filter((p) => matches(p, query))
+  const people = project.people.filter((p) => matches(p, query, project))
+  const families = query.trim() ? project.families.filter((family) => matchesFamily(project, family, query)) : []
   const sources = project.sources.filter((source) =>
-    [source.title, source.reference, source.excerpt]
+    [source.title, source.archive, source.signature, source.description]
       .join(' ')
       .toLowerCase()
       .includes(query.trim().toLowerCase()),
@@ -65,43 +73,39 @@ function SearchDialog({ close }: { close: () => void }) {
         />
       </div>
       <div className="results">
-        {people.length > 0 && <h3>Personen</h3>}
-        {people.map((p) => (
-          <PersonRow key={p.id} person={p} close={close} />
-        ))}
-        {sources.length > 0 && <h3>Quellen</h3>}
-        {sources.map((s) => (
-          <SourceRow key={s.id} source={s} onNavigate={close} />
-        ))}
-        {!people.length && !sources.length && <p role="status">Keine Treffer in diesem Projekt.</p>}
+        {!!people.length && (
+          <section aria-label="Personen">
+            <h3>Personen</h3>
+            {people.map((p) => <PersonRow key={p.id} person={p} close={close} />)}
+          </section>
+        )}
+        {!!families.length && (
+          <section aria-label="Familien">
+            <h3>Familien</h3>
+            {families.map((family) => <FamilyLink project={project} family={family} close={close} key={family.id} />)}
+          </section>
+        )}
+        {!!sources.length && (
+          <section aria-label="Quellen">
+            <h3>Quellen</h3>
+            {sources.map((s) => <SourceRow key={s.id} source={s} onNavigate={close} />)}
+          </section>
+        )}
+        {!people.length && !sources.length && !families.length && <p role="status">Keine Treffer in diesem Projekt.</p>}
       </div>
     </Modal>
   )
 }
 
 export function AppShell() {
-  const { project, switchTo, pinned } = useProject()
+  const { project, projects, switchTo, pinned, theme, setTheme } = useProject()
   const path = useLocation({ select: (location) => location.pathname })
   const navigate = useNavigate()
   const [dialog, setDialog] = useState<DialogName>()
   const [collapsed, setCollapsed] = useState(false)
-  const [theme, setTheme] = useState(() => localStorage.getItem('radix-theme') ?? 'system')
   const current = navigation.find((item) => path === item.path || path.startsWith(item.path + '/'))
   const person = project.people.find((p) => path === '/personen/' + p.id)
   const close = () => setDialog(undefined)
-  useEffect(() => {
-    const media = window.matchMedia('(prefers-color-scheme: dark)')
-    function apply() {
-      document.documentElement.classList.toggle(
-        'dark',
-        theme === 'dark' || (theme === 'system' && media.matches),
-      )
-    }
-    apply()
-    localStorage.setItem('radix-theme', theme)
-    media.addEventListener('change', apply)
-    return () => media.removeEventListener('change', apply)
-  }, [theme])
   useEffect(() => {
     function shortcut(event: KeyboardEvent) {
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
@@ -177,14 +181,13 @@ export function AppShell() {
             <Settings2 />
             <span>Einstellungen</span>
           </button>
-          <button
+          {demoMode && <button
             className="demo"
-            aria-label="Über das Demoprojekt"
             onClick={() => setDialog('settings')}
           >
             <GitFork />
-            <span>Demoprojekt</span>
-          </button>
+            <span>Simulierter Betrieb</span>
+          </button>}
         </div>
       </aside>
     )
@@ -252,24 +255,13 @@ export function AppShell() {
       )}
       {dialog === 'search' && <SearchDialog close={close} />}
       {dialog === 'projects' && (
-        <Modal title="Projekt wechseln" close={close}>
-          {projects.map((p) => (
-            <button
-              key={p.id}
-              className="person-row"
-              onClick={() => {
-                switchTo(p.id)
-                close()
-                void navigate({ to: '/' })
-              }}
-            >
-              <FolderOpen />
-              <strong className="grow">{p.name}</strong>
-              {project.id === p.id && <Check aria-label="Aktiv" />}
-            </button>
-          ))}
-        </Modal>
+        <ProjectManager projects={projects} active={project.id} close={close} select={(id) => {
+          switchTo(id)
+          close()
+          void navigate({ to: '/' })
+        }} />
       )}
+      {dialog === 'reset' && <ResetDemoDialog close={() => setDialog('settings')} />}
       {dialog === 'settings' && (
         <Modal title="Einstellungen" close={close}>
           <h3>Darstellung</h3>
@@ -282,11 +274,12 @@ export function AppShell() {
             ))}
           </div>
           <h3>Über Radix</h3>
-          <p className="muted">
-            Dieses Demoprojekt enthält erfundene Familien, synthetische Belege und KI-generierte Bilder.
-            Änderungen an Personen und Favoriten gelten bis zum Neuladen. Die Darstellung wird lokal
-            gespeichert.
-          </p>
+          {demoMode && <>
+            <p className="muted">
+              Simulierter Betrieb. Änderungen bleiben in diesem Browser gespeichert. Verwende ausschließlich fiktive Daten.
+            </p>
+            <Button variant="outline" onClick={() => setDialog('reset')}>Demodaten zurücksetzen</Button>
+          </>}
         </Modal>
       )}
     </div>

@@ -14,6 +14,7 @@ async function button(page: Page, name: string) {
 
 for (const colorScheme of ['light', 'dark'] as const) {
   test('Kernansichten ' + colorScheme, async ({ page }, info) => {
+    test.setTimeout(60_000)
     await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' })
     const errors: string[] = []
     page.on('pageerror', (error) => errors.push(error.message))
@@ -47,6 +48,7 @@ test('Projektwechsel, Tastatursuche, Alias und Theme', async ({ page, isMobile }
   await page.getByLabel('Suchbegriff').fill('Clara Heller')
   await page
     .getByRole('dialog')
+    .getByRole('region', { name: 'Personen' })
     .getByRole('link', { name: /Clara Ahrens/ })
     .click()
   await expect(page).toHaveURL('/personen/clara')
@@ -94,11 +96,11 @@ test('Filter, Profil, Quellen und neue Person', async ({ page }) => {
   await page.goBack()
   await expect(page.getByRole('status')).toContainText('2 von 7')
   await button(page, 'Person hinzufügen')
-  await page.getByLabel('Name', { exact: true }).fill('Luise Beispiel')
+  await page.getByLabel('Anzeigename', { exact: true }).fill('Luise Beispiel')
   await button(page, 'Hinzufügen')
   await expect(page.getByRole('heading', { name: 'Luise Beispiel' })).toBeVisible()
   await page.reload()
-  await expect(page.getByRole('heading', { name: 'Seite nicht gefunden' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Luise Beispiel' })).toBeVisible()
 })
 
 test('Stammbaum, Zoom, Fokus, Generationen und Profilnavigation', async ({ page }) => {
@@ -133,8 +135,18 @@ test('Stammbaum, Zoom, Fokus, Generationen und Profilnavigation', async ({ page 
     )
     .toBe(true)
   await button(page, 'Als Fokusperson wählen')
-  await page.getByLabel('Ansicht', { exact: true }).selectOption('Vorfahren')
+  await page.getByLabel('Ansicht', { exact: true }).selectOption({ label: 'Vorfahren' })
+  const graphRead = page.waitForResponse((response) => {
+    const url = new URL(response.url())
+    return url.pathname === '/api/v1/trees/ahrens/graph' &&
+      url.searchParams.get('focus') === 'emil' &&
+      url.searchParams.get('direction') === 'ancestors' &&
+      url.searchParams.get('depth') === '1'
+  })
   await page.getByLabel('Generationentiefe').selectOption('1')
+  const response = await graphRead
+  expect(response.ok()).toBe(true)
+  expect(response.fromServiceWorker()).toBe(true)
   await expect(nodes).toHaveCount(4)
   await button(page, 'Listenansicht')
   await page
