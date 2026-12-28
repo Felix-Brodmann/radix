@@ -321,3 +321,47 @@ kbd {
     padding: 20px;
   }
 }
+
+.project-option {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 4px;
+}
+
+.project-option strong {
+  overflow-wrap: anywhere;
+}
+
+.form-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr));
+  gap: 12px;
+}
+
+.form-grid label {
+  min-width: 0;
+}
+
+.form-grid textarea {
+  width: 100%;
+  resize: vertical;
+  border: 1px solid var(--input);
+  border-radius: 8px;
+  padding: 8px 10px;
+  background: var(--background);
+}
+
+.form-grid {
+  align-items: start;
+}
+
+@media (max-width: 600px) {
+  .dialog .person-form-actions {
+    position: sticky;
+    bottom: -24px;
+    padding-block: 10px;
+    border-top: 1px solid var(--border);
+    background: var(--popover);
+  }
+}

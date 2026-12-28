@@ -15,7 +15,7 @@ export function years(person: Person) {
 }
 
 export function matches(person: Person, query: string) {
-  const terms = [person.name, person.alias, person.place, person.occupation, person.birth, person.death]
+  const terms = [person.name, person.birthName, person.marriedName, ...(person.alternativeNames ?? []), person.place, person.occupation, person.birth, person.death]
   return terms.join(' ').toLowerCase().includes(query.trim().toLowerCase())
 }
 

@@ -12,6 +12,7 @@ import {
 import '@xyflow/react/dist/style.css'
 import { ArrowRight, Heart, List, Maximize, Minus, Network, Plus, X } from 'lucide-react'
 import { useProject } from '@/app/project'
+import { AddPerson } from '@/components/genealogy/person-editor'
 import { Avatar, PersonRow } from '@/components/genealogy/person'
 import { Button } from '@/components/ui/button'
 import { years, relatives } from '@/features/people/presentation'
@@ -116,11 +117,25 @@ function Connections({
 }
 
 export function Tree() {
-  const { project, drafts } = useProject()
+  const { project } = useProject()
+  if (project.people.length) return <PopulatedTree key={project.id} />
+  return (
+    <div className="page stack">
+      <h1>Stammbaum</h1>
+      <p className="muted">Erfasse die erste Person, um den Stammbaum zu beginnen.</p>
+      <div><AddPerson /></div>
+    </div>
+  )
+}
+
+function PopulatedTree() {
+  const { project } = useProject()
   const { fokus } = useSearch({ from: '/stammbaum' })
   const navigate = useNavigate()
   const focus = project.people.find((p) => p.id === fokus)?.id ?? project.focus
-  const [selected, setSelected] = useState<Person>()
+  const [selectedId, setSelectedId] = useState<string>()
+  const selected = project.people.find((person) => person.id === selectedId)
+  const setSelected = (person?: Person) => setSelectedId(person?.id)
   const [direction, setDirection] = useState<Direction>('family')
   const [depth, setDepth] = useState<GraphParameters['depth']>(2)
   const [list, setList] = useState(false)
@@ -131,18 +146,18 @@ export function Tree() {
     media.addEventListener('change', update)
     return () => media.removeEventListener('change', update)
   }, [])
-  const isDraft = drafts.some(({ id }) => id === focus)
-  const graph = useQuery({ ...graphQuery(project.id, { focus, direction, depth }), enabled: !isDraft })
-  const rows = isDraft ? [{ generation: 0, people: [focus] }] : graph.data
+  const graph = useQuery(graphQuery(project.id, { focus, direction, depth }))
+  const rows = graph.data
   const positions = treeLayout(rows ?? [], compact)
-  const nodes: CardNode[] = [...positions].map(([id, position]) => {
-    const person = project.people.find((p) => p.id === id)!
-    return {
+  const nodes: CardNode[] = [...positions].flatMap(([id, position]) => {
+    const person = project.people.find((p) => p.id === id)
+    if (!person) return []
+    return [{
       id,
       position,
       type: 'person',
       data: { person, selected: id === (selected?.id ?? focus), open: () => setSelected(person) },
-    }
+    }]
   })
   function refocus(id: string) {
     setSelected(undefined)

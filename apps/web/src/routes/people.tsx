@@ -10,7 +10,8 @@ import {
   Star,
 } from 'lucide-react'
 import { defaults, useProject } from '@/app/project'
-import { AddPerson, Avatar, PersonRow } from '@/components/genealogy/person'
+import { Avatar, PersonRow } from '@/components/genealogy/person'
+import { AddPerson, PersonActions } from '@/components/genealogy/person-editor'
 import { Button } from '@/components/ui/button'
 import { matches, relatives, sourcesFor, years } from '@/features/people/presentation'
 import type { Person } from '@/api/types'
@@ -20,8 +21,9 @@ import { NotFoundPage } from './not-found'
 export function People() {
   const { project, filters, setFilters } = useProject()
   const places = [...new Set(project.people.map((p) => p.place).filter(Boolean))]
+  const placeFilter = places.includes(filters.place) ? filters.place : ''
   const people = project.people.filter((person) => {
-    if (!matches(person, filters.query) || (filters.place && person.place !== filters.place))
+    if (!matches(person, filters.query) || (placeFilter && person.place !== placeFilter))
       return false
     if (filters.status === 'missing') return !person.birth
     if (filters.status === 'source') return sourcesFor(project, person).length > 0
@@ -53,7 +55,7 @@ export function People() {
         </div>
         <select
           aria-label="Geburtsort"
-          value={filters.place}
+          value={placeFilter}
           onChange={(e) => setFilters({ ...filters, place: e.target.value })}
         >
           <option value="">Alle Orte</option>
@@ -104,10 +106,10 @@ export function People() {
         ))}
         {!people.length && (
           <div className="empty">
-            <p>Keine passenden Personen gefunden.</p>
-            <Button variant="outline" onClick={() => setFilters(defaults)}>
-              Filter zurücksetzen
-            </Button>
+            {project.people.length ? <>
+              <p>Keine passenden Personen gefunden.</p>
+              <Button variant="outline" onClick={() => setFilters(defaults)}>Filter zurücksetzen</Button>
+            </> : <p>In diesem Projekt sind noch keine Personen erfasst.</p>}
           </div>
         )}
       </div>
@@ -131,7 +133,7 @@ export function Profile() {
       date: person.birth ?? 'Datum unbekannt',
       title: 'Geburt',
       detail: person.place,
-      source: id === 'emil' ? 'geburt' : undefined,
+      source: id === 'emil' && person.birth === '12. März 1911' ? 'geburt' : undefined,
     },
     ...(person.events ?? []),
     ...(person.death
@@ -145,7 +147,9 @@ export function Profile() {
         <Avatar person={person} size={100} />
         <div className="grow">
           <h1>{person.name}</h1>
-          {person.alias && <p>Später {person.alias}</p>}
+          {person.birthName && person.birthName !== person.name && <p>Geboren als {person.birthName}</p>}
+          {person.marriedName && <p>Ehename {person.marriedName}</p>}
+          {!!person.alternativeNames?.length && <p>Auch {person.alternativeNames.join(', ')}</p>}
           <div className="facts">
             <span>
               <CalendarDays />
@@ -174,6 +178,7 @@ export function Profile() {
           >
             <Star fill={favorite ? 'currentColor' : 'none'} />
           </button>
+          <PersonActions key={person.id} person={person} />
           <Button asChild>
             <Link to="/stammbaum" search={{ fokus: id }}>
               <Network />
@@ -198,8 +203,7 @@ export function Profile() {
                     {id === 'emil' && event.title === 'Geburt' && (
                       <p className="warning">
                         <CircleAlert />
-                        Das Schulregister nennt abweichend den 12. März 1912. Für die Anzeige wurde das
-                        Geburtsregister gewählt.
+                        Das Geburtsregister nennt den 12. März 1911, das Schulregister den 12. März 1912.
                       </p>
                     )}
                   </li>

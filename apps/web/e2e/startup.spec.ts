@@ -94,11 +94,11 @@ test('Filter, Profil, Quellen und neue Person', async ({ page }) => {
   await page.goBack()
   await expect(page.getByRole('status')).toContainText('2 von 7')
   await button(page, 'Person hinzufügen')
-  await page.getByLabel('Name', { exact: true }).fill('Luise Beispiel')
+  await page.getByLabel('Anzeigename', { exact: true }).fill('Luise Beispiel')
   await button(page, 'Hinzufügen')
   await expect(page.getByRole('heading', { name: 'Luise Beispiel' })).toBeVisible()
   await page.reload()
-  await expect(page.getByRole('heading', { name: 'Seite nicht gefunden' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Luise Beispiel' })).toBeVisible()
 })
 
 test('Stammbaum, Zoom, Fokus, Generationen und Profilnavigation', async ({ page }) => {

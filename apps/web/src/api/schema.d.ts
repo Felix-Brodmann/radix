@@ -14,7 +14,8 @@ export interface paths {
         /** Verfügbare Familienprojekte auflisten */
         get: operations["listTrees"];
         put?: never;
-        post?: never;
+        /** Projekt erstellen */
+        post: operations["createTree"];
         delete?: never;
         options?: never;
         head?: never;
@@ -62,13 +63,90 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/trees/{treeId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                treeId: components["parameters"]["TreeId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Projekt mit seinen Daten löschen */
+        delete: operations["deleteTree"];
+        options?: never;
+        head?: never;
+        /** Projekt umbenennen */
+        patch: operations["renameTree"];
+        trace?: never;
+    };
+    "/trees/{treeId}/persons": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                treeId: components["parameters"]["TreeId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Person erstellen */
+        post: operations["createPerson"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/trees/{treeId}/persons/{personId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                treeId: components["parameters"]["TreeId"];
+                personId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /** Bearbeitbare Personendaten ersetzen */
+        put: operations["updatePerson"];
+        post?: never;
+        /** Person ohne Verknüpfungen löschen */
+        delete: operations["deletePerson"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/demo/reset": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Alle lokalen Mock-Daten auf den Demo-Stand zurücksetzen */
+        post: operations["resetDemo"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
         ApiError: {
             /** @enum {string} */
-            code: "invalid_request" | "not_found" | "internal_error";
+            code: "invalid_request" | "not_found" | "conflict" | "internal_error";
             message: string;
         };
         Tree: {
@@ -79,6 +157,7 @@ export interface components {
             id: string;
             name: string;
             place: string;
+            /** @description Leerer String bei einem Projekt ohne Personen */
             focus: string;
             people: components["schemas"]["Person"][];
             families: components["schemas"]["Family"][];
@@ -89,7 +168,9 @@ export interface components {
         Person: {
             id: string;
             name: string;
-            alias?: string;
+            birthName?: string;
+            marriedName?: string;
+            alternativeNames?: string[];
             photo?: number;
             birth?: string;
             death?: string;
@@ -130,6 +211,20 @@ export interface components {
             generation: number;
             people: string[];
         };
+        TreeList: components["schemas"]["Tree"][];
+        TreeInput: {
+            name: string;
+        };
+        PersonInput: {
+            name: string;
+            birthName?: string;
+            marriedName?: string;
+            alternativeNames?: string[];
+            birth?: string;
+            death?: string;
+            place?: string;
+            occupation?: string;
+        };
     };
     responses: {
         /** @description Anfrage fehlgeschlagen */
@@ -169,6 +264,32 @@ export interface operations {
                     "application/json": components["schemas"]["Tree"][];
                 };
             };
+            500: components["responses"]["Error"];
+        };
+    };
+    createTree: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TreeInput"];
+            };
+        };
+        responses: {
+            /** @description Gespeicherter Stand */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Workspace"];
+                };
+            };
+            400: components["responses"]["Error"];
             500: components["responses"]["Error"];
         };
     };
@@ -222,6 +343,165 @@ export interface operations {
             };
             400: components["responses"]["Error"];
             404: components["responses"]["Error"];
+            500: components["responses"]["Error"];
+        };
+    };
+    deleteTree: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                treeId: components["parameters"]["TreeId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Gespeicherter Stand */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TreeList"];
+                };
+            };
+            404: components["responses"]["Error"];
+            500: components["responses"]["Error"];
+        };
+    };
+    renameTree: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                treeId: components["parameters"]["TreeId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TreeInput"];
+            };
+        };
+        responses: {
+            /** @description Gespeicherter Stand */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Workspace"];
+                };
+            };
+            400: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            500: components["responses"]["Error"];
+        };
+    };
+    createPerson: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                treeId: components["parameters"]["TreeId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PersonInput"];
+            };
+        };
+        responses: {
+            /** @description Gespeicherter Stand */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Workspace"];
+                };
+            };
+            400: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            500: components["responses"]["Error"];
+        };
+    };
+    updatePerson: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                treeId: components["parameters"]["TreeId"];
+                personId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PersonInput"];
+            };
+        };
+        responses: {
+            /** @description Gespeicherter Stand */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Workspace"];
+                };
+            };
+            400: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            500: components["responses"]["Error"];
+        };
+    };
+    deletePerson: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                treeId: components["parameters"]["TreeId"];
+                personId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Gespeicherter Stand */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Workspace"];
+                };
+            };
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            500: components["responses"]["Error"];
+        };
+    };
+    resetDemo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Gespeicherter Stand */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TreeList"];
+                };
+            };
             500: components["responses"]["Error"];
         };
     };

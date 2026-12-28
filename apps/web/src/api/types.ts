@@ -8,3 +8,6 @@ export type Note = components['schemas']['Note']
 export type GraphRow = components['schemas']['GraphRow']
 export type GraphParameters = operations['getGraph']['parameters']['query']
 export type ErrorBody = components['schemas']['ApiError']
+
+export type PersonInput = components['schemas']['PersonInput']
+export type TreeInput = components['schemas']['TreeInput']

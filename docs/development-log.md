@@ -83,3 +83,23 @@ Etappe 1 ist zur Abnahme bereit. Etappe 2 wartet auf Freigabe.
 | Gerenderte Ansichten | 24 Playwright-Screenshots bei 1440 × 900, 1280 × 800 und 390 × 844 in Hell und Dunkel | Sichtgeprüft, kein horizontaler Seitenüberlauf und keine von axe-core erkannten Verstöße. Aufnahmen liegen lokal in `apps/web/playwright-report/api-grundlage/`. |
 
 Die API-Lesegrundlage ist verifiziert. Die weiteren Workflows der Etappe 2 warten auf Freigabe.
+
+## 28. Dezember 2026 · Etappe 2.2 · Personen- und Projektverwaltung
+
+- OpenAPI 0.2.0 ergänzt die Schreiboperationen für Projekte und Personen sowie das Zurücksetzen der Demo. openapi-typescript erzeugt den Typvertrag. Alle Formulare verwenden openapi-fetch und TanStack Query.
+- Personen führen Anzeigename, Geburtsname, Ehename und bis zu zehn alternative Namensformen. Die Suche berücksichtigt alle Namensformen. Lebensdaten bleiben historische Freitextangaben. Die API prüft Pflichtfelder, Längen, Jahresangaben, exakte ISO-Daten und die Reihenfolge zweier reiner Jahreszahlen. Eine vollständige Interpretation historischer Angaben folgt mit dem Fachmodell.
+- Personenmutationen liefern den aktualisierten Arbeitsbereich, ersetzen den betroffenen Cache-Eintrag und invalidieren Graphabfragen für dasselbe Projekt. Das bisherige temporäre Formular speichert jetzt als Mutation. Der Fokus des Stammbaums wechselt beim Löschen seiner bisherigen Fokusperson zur nächsten verfügbaren Person.
+- Beim Löschen verknüpfter Personen antwortet die API mit HTTP 409. So bleiben Familienbeziehungen, Adoptionen, Belege und Notizen erhalten. Beim bestätigten Löschen eines Projekts werden die zugehörigen Daten gemeinsam entfernt. Das Löschen des letzten Projekts führt zu einem Einstieg für ein neues Projekt.
+- Der MSW-Datenspeicher speichert den Zustand unter `radix-demo-v1` in Local Storage. Pro Schreibzugriff wird der zuletzt gespeicherte Stand gelesen und als Ganzes aktualisiert. Der Simulationsmodus ist in der Navigation und in den Einstellungen sichtbar. Ein bestätigter Reset stellt beide Demoprojekte wieder her. Gleichzeitige Bearbeitung über mehrere Tabs, Sicherung und Migration künftiger Speicherformate sind für diesen Prototyp offen.
+- Die Dialoge verwenden die vorhandenen Radix- und Modern-Heritage-Komponenten. Struktur und Navigation der abgenommenen Ansichten wurden beibehalten. In der Sichtprüfung wurde die Reset-Bestätigung aus dem verschachtelten Dialog gelöst. In schmalen Personenformularen bleiben die Aktionen beim Scrollen sichtbar. Ein erster Browserlauf fand eine abweichende zugängliche Beschriftung für den Simulationshinweis. Die Beschriftung wurde korrigiert.
+
+| Prüfung | Befehl / Umgebung | Ergebnis |
+| --- | --- | --- |
+| API-Typen | `npm run api:generate`, `npm run api:check` | Bestanden. Generierte Typen entsprechen dem Vertrag. |
+| Lint, Typen und Patch | `npm run lint`, `npm run typecheck`, `git diff --check` | Bestanden. |
+| Unit-, DOM- und API-Tests | `npm run test` | 10 von 10 bestanden. Geprüft wurden unter anderem Projektgrenzen, ungültige Daten, Löschschutz, leerer Projektbestand und Reset. |
+| Produktions-Build | `npm run build` | Bestanden. Vite meldet weiterhin den bekannten Hinweis zur Direktive `"use no memo"` aus `react-compiler-runtime`. |
+| Browser | `npm ci`, `npm run test:e2e` im lokalen Playwright-Container `mcr.microsoft.com/playwright:v1.66.1-noble`, Node 26.15.1 und npm 11.21.3 | 21 von 21 bestanden. Die neue Suite prüft Projekt- und Personenänderungen, Profil, Liste, Suche, Graph, Kennzahlen, Reload, Projekttrennung, Löschschutz und Wiederholen nach simuliertem Speicherfehler mit unveränderten Eingaben. |
+| Gerenderte Ansichten | 1440 × 900, 1280 × 800 und 390 × 844, Light und Dark | 48 Aufnahmen der Dialoge und 24 Aufnahmen der Kernansichten erzeugt. Die Dialoge wurden visuell geprüft. Keine in den Tests erkannten axe-core-Verstöße. Mobilgröße in Chromium simuliert. |
+
+Die Dialogaufnahmen liegen in `apps/web/playwright-report/etappe-2-2/`, das Archiv unter `apps/web/playwright-report/Radix-Etappe-2-2.zip`. Beide sind von Git ausgenommen. Etappe 2.2 ist zur Abnahme bereit und die weiteren Workflows warten auf Freigabe.

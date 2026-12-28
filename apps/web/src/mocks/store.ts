@@ -1,6 +1,6 @@
 import type { Project } from '@/api/types'
 
-const projects: Project[] = [
+const seed: Project[] = [
   {
     id: 'ahrens',
     name: 'Familie Ahrens',
@@ -34,7 +34,8 @@ const projects: Project[] = [
       {
         id: 'clara',
         name: 'Clara Ahrens',
-        alias: 'Clara Heller',
+        birthName: 'Clara Ahrens',
+        marriedName: 'Clara Heller',
         photo: 0,
         birth: 'Mai 1887',
         death: '1962',
@@ -194,7 +195,33 @@ const projects: Project[] = [
   },
 ]
 
+// Read at the point of mutation so each request starts from the latest saved data.
+const key = 'radix-demo-v1'
+
+function read(): Project[] {
+  const snapshot = localStorage.getItem(key)
+  return snapshot === null ? structuredClone(seed) : JSON.parse(snapshot) as Project[]
+}
+
+function save(projects: Project[]) {
+  localStorage.setItem(key, JSON.stringify(projects))
+}
+
+function list(projects: Project[]) {
+  return projects.map(({ id, name }) => ({ id, name }))
+}
+
 export const mockStore = {
-  listTrees: () => projects.map(({ id, name }) => ({ id, name })),
-  workspace: (id: string) => projects.find((project) => project.id === id),
+  listTrees: () => list(read()),
+  workspace: (id: string) => read().find((project) => project.id === id),
+  change<T>(update: (projects: Project[]) => T) {
+    const projects = read()
+    const result = update(projects)
+    save(projects)
+    return result
+  },
+  reset() {
+    save(seed)
+    return list(seed)
+  },
 }

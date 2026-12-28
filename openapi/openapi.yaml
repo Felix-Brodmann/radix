@@ -1,8 +1,8 @@
 openapi: 3.1.0
 info:
   title: Radix API
-  version: 0.1.0
-  description: Vorläufiger Lesevertrag für den Frontend-Prototyp.
+  version: 0.2.0
+  description: Vorläufiger Vertrag für den Frontend-Prototyp.
 servers:
   - url: /api/v1
 paths:
@@ -18,6 +18,22 @@ paths:
               schema:
                 type: array
                 items: { $ref: '#/components/schemas/Tree' }
+        '500': { $ref: '#/components/responses/Error' }
+    post:
+      operationId: createTree
+      summary: Projekt erstellen
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/TreeInput' }
+      responses:
+        '201':
+          description: Gespeicherter Stand
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Workspace' }
+        '400': { $ref: '#/components/responses/Error' }
         '500': { $ref: '#/components/responses/Error' }
   /trees/{treeId}/workspace:
     parameters:
@@ -68,6 +84,104 @@ paths:
         '400': { $ref: '#/components/responses/Error' }
         '404': { $ref: '#/components/responses/Error' }
         '500': { $ref: '#/components/responses/Error' }
+  /trees/{treeId}:
+    parameters:
+      - $ref: '#/components/parameters/TreeId'
+    patch:
+      operationId: renameTree
+      summary: Projekt umbenennen
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/TreeInput' }
+      responses:
+        '200':
+          description: Gespeicherter Stand
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Workspace' }
+        '400': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '500': { $ref: '#/components/responses/Error' }
+    delete:
+      operationId: deleteTree
+      summary: Projekt mit seinen Daten löschen
+      responses:
+        '200':
+          description: Gespeicherter Stand
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TreeList' }
+        '404': { $ref: '#/components/responses/Error' }
+        '500': { $ref: '#/components/responses/Error' }
+  /trees/{treeId}/persons:
+    parameters:
+      - $ref: '#/components/parameters/TreeId'
+    post:
+      operationId: createPerson
+      summary: Person erstellen
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PersonInput' }
+      responses:
+        '201':
+          description: Gespeicherter Stand
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Workspace' }
+        '400': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '500': { $ref: '#/components/responses/Error' }
+  /trees/{treeId}/persons/{personId}:
+    parameters:
+      - $ref: '#/components/parameters/TreeId'
+      - name: personId
+        in: path
+        required: true
+        schema: { type: string, minLength: 1 }
+    put:
+      operationId: updatePerson
+      summary: Bearbeitbare Personendaten ersetzen
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PersonInput' }
+      responses:
+        '200':
+          description: Gespeicherter Stand
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Workspace' }
+        '400': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '500': { $ref: '#/components/responses/Error' }
+    delete:
+      operationId: deletePerson
+      summary: Person ohne Verknüpfungen löschen
+      responses:
+        '200':
+          description: Gespeicherter Stand
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Workspace' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '500': { $ref: '#/components/responses/Error' }
+  /demo/reset:
+    post:
+      operationId: resetDemo
+      summary: Alle lokalen Mock-Daten auf den Demo-Stand zurücksetzen
+      responses:
+        '200':
+          description: Gespeicherter Stand
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TreeList' }
+        '500': { $ref: '#/components/responses/Error' }
 components:
   parameters:
     TreeId:
@@ -88,7 +202,7 @@ components:
       properties:
         code:
           type: string
-          enum: [invalid_request, not_found, internal_error]
+          enum: [invalid_request, not_found, conflict, internal_error]
         message: { type: string }
     Tree:
       type: object
@@ -103,7 +217,7 @@ components:
         id: { type: string }
         name: { type: string }
         place: { type: string }
-        focus: { type: string }
+        focus: { type: string, description: Leerer String bei einem Projekt ohne Personen }
         people:
           type: array
           items: { $ref: '#/components/schemas/Person' }
@@ -125,7 +239,11 @@ components:
       properties:
         id: { type: string }
         name: { type: string }
-        alias: { type: string }
+        birthName: { type: string }
+        marriedName: { type: string }
+        alternativeNames:
+          type: array
+          items: { type: string }
         photo: { type: integer, minimum: 0, maximum: 8 }
         birth: { type: string }
         death: { type: string }
@@ -185,3 +303,27 @@ components:
         people:
           type: array
           items: { type: string }
+
+    TreeList:
+      type: array
+      items: { $ref: '#/components/schemas/Tree' }
+    TreeInput:
+      type: object
+      required: [name]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 100 }
+    PersonInput:
+      type: object
+      required: [name]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 100 }
+        birthName: { type: string, maxLength: 100 }
+        marriedName: { type: string, maxLength: 100 }
+        alternativeNames:
+          type: array
+          maxItems: 10
+          items: { type: string, minLength: 1, maxLength: 100 }
+        birth: { type: string, maxLength: 100 }
+        death: { type: string, maxLength: 100 }
+        place: { type: string, maxLength: 100 }
+        occupation: { type: string, maxLength: 100 }

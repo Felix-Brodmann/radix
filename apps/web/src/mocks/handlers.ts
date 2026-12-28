@@ -3,8 +3,10 @@ import { apiPath } from '@/api/client'
 import type { ErrorBody } from '@/api/types'
 import { graphRows } from '@/features/tree/layout'
 import { mockStore } from './store'
+import { writes } from './writes'
 
 export const handlers = [
+  ...writes,
   http.get(apiPath + '/trees', () => HttpResponse.json(mockStore.listTrees())),
   http.get<{ treeId: string }>(apiPath + '/trees/:treeId/workspace', ({ params }) => {
     const project = mockStore.workspace(params.treeId)

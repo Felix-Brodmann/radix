@@ -2,7 +2,6 @@ import { useEffect, useState } from 'react'
 import { Link, Outlet, useLocation, useNavigate } from '@tanstack/react-router'
 import {
   BookOpen,
-  Check,
   ChevronRight,
   ChevronsUpDown,
   FolderOpen,
@@ -21,8 +20,10 @@ import {
   Sun,
   UsersRound,
 } from 'lucide-react'
+import { demoMode, ProjectManager, ResetDemoDialog } from '@/components/genealogy/project-manager'
 import { useProject } from './project'
 import { matches } from '@/features/people/presentation'
+import { Button } from '@/components/ui/button'
 import { Modal } from '@/components/ui/dialog'
 import { Avatar, PersonRow } from '@/components/genealogy/person'
 import { SourceRow } from '@/routes/archive'
@@ -41,7 +42,7 @@ const themes = [
   { value: 'dark', name: 'Dunkel', icon: Moon },
   { value: 'system', name: 'System', icon: Monitor },
 ]
-type DialogName = 'navigation' | 'search' | 'projects' | 'settings'
+type DialogName = 'navigation' | 'search' | 'projects' | 'settings' | 'reset'
 
 function SearchDialog({ close }: { close: () => void }) {
   const { project } = useProject()
@@ -177,14 +178,13 @@ export function AppShell() {
             <Settings2 />
             <span>Einstellungen</span>
           </button>
-          <button
+          {demoMode && <button
             className="demo"
-            aria-label="Über das Demoprojekt"
             onClick={() => setDialog('settings')}
           >
             <GitFork />
-            <span>Demoprojekt</span>
-          </button>
+            <span>Simulierter Betrieb</span>
+          </button>}
         </div>
       </aside>
     )
@@ -252,24 +252,13 @@ export function AppShell() {
       )}
       {dialog === 'search' && <SearchDialog close={close} />}
       {dialog === 'projects' && (
-        <Modal title="Projekt wechseln" close={close}>
-          {projects.map((p) => (
-            <button
-              key={p.id}
-              className="person-row"
-              onClick={() => {
-                switchTo(p.id)
-                close()
-                void navigate({ to: '/' })
-              }}
-            >
-              <FolderOpen />
-              <strong className="grow">{p.name}</strong>
-              {project.id === p.id && <Check aria-label="Aktiv" />}
-            </button>
-          ))}
-        </Modal>
+        <ProjectManager projects={projects} active={project.id} close={close} select={(id) => {
+          switchTo(id)
+          close()
+          void navigate({ to: '/' })
+        }} />
       )}
+      {dialog === 'reset' && <ResetDemoDialog close={() => setDialog('settings')} />}
       {dialog === 'settings' && (
         <Modal title="Einstellungen" close={close}>
           <h3>Darstellung</h3>
@@ -282,11 +271,12 @@ export function AppShell() {
             ))}
           </div>
           <h3>Über Radix</h3>
-          <p className="muted">
-            Dieses Demoprojekt enthält erfundene Familien, synthetische Belege und KI-generierte Bilder.
-            Änderungen an Personen und Favoriten gelten bis zum Neuladen. Die Darstellung wird lokal
-            gespeichert.
-          </p>
+          {demoMode && <>
+            <p className="muted">
+              Simulierter Betrieb. Änderungen bleiben in diesem Browser gespeichert. Verwende ausschließlich fiktive Daten.
+            </p>
+            <Button variant="outline" onClick={() => setDialog('reset')}>Demodaten zurücksetzen</Button>
+          </>}
         </Modal>
       )}
     </div>
