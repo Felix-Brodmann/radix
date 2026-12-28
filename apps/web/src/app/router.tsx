@@ -1,32 +1,38 @@
-import { createRootRoute, createRoute, createRouter, Outlet } from '@tanstack/react-router'
+import { createRootRoute, createRoute, createRouter, lazyRouteComponent } from '@tanstack/react-router'
+import { AppShell } from './shell'
+import { WorkspaceProvider } from './project'
 import { HomePage } from '@/routes/home'
 import { NotFoundPage } from '@/routes/not-found'
-import { ProjectStatusPage } from '@/routes/project-status'
+import { People, Profile } from '@/routes/people'
+import { Archive, Families } from '@/routes/archive'
 
-const rootRoute = createRootRoute({
+const root = createRootRoute({
   component: () => (
-    <main className="mx-auto max-w-3xl px-4 py-16 sm:px-6 sm:py-24 lg:px-8">
-      <Outlet />
-    </main>
+    <WorkspaceProvider>
+      <AppShell />
+    </WorkspaceProvider>
   ),
   notFoundComponent: NotFoundPage,
 })
 
-const homeRoute = createRoute({
-  getParentRoute: () => rootRoute,
-  path: '/',
-  component: HomePage,
-})
+const parent = () => root
+const routes = [
+  createRoute({ getParentRoute: parent, path: '/', component: HomePage }),
+  createRoute({ getParentRoute: parent, path: '/personen', component: People }),
+  createRoute({ getParentRoute: parent, path: '/personen/$id', component: Profile }),
+  createRoute({ getParentRoute: parent, path: '/familien', component: Families }),
+  createRoute({ getParentRoute: parent, path: '/quellen', component: Archive }),
+  createRoute({ getParentRoute: parent, path: '/notizen', component: Archive }),
+  createRoute({
+    getParentRoute: parent,
+    path: '/stammbaum',
+    validateSearch: (search): { fokus?: string } =>
+      typeof search.fokus === 'string' ? { fokus: search.fokus } : {},
+    component: lazyRouteComponent(() => import('@/routes/tree'), 'Tree'),
+  }),
+]
 
-const projectStatusRoute = createRoute({
-  getParentRoute: () => rootRoute,
-  path: '/projektstand',
-  component: ProjectStatusPage,
-})
-
-export const router = createRouter({
-  routeTree: rootRoute.addChildren([homeRoute, projectStatusRoute]),
-})
+export const router = createRouter({ routeTree: root.addChildren(routes), scrollRestoration: true })
 
 declare module '@tanstack/react-router' {
   interface Register {

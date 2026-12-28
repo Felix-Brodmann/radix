@@ -26,3 +26,40 @@ Der native Playwright-Lauf scheiterte auf diesem Mac beim Start des Browserproze
 Der endgültige Projektname, die Zielplattformen und die Bestätigung der vorhandenen GPLv3-Lizenzdatei sind offen.
 
 Etappe 1 umfasst die Abnahme des vollständigen Modern-Heritage-Designsystems und der vier Kernansichten Übersicht, Personenliste, Personenprofil und Stammbaum.
+
+## 28. Dezember 2026 · Etappe 1 · Designsystem und interaktiver Prototyp
+
+Radix ist der vorläufige Projektname. Die Übersicht, der Stammbaum, die Personenliste und das Profil sind über TanStack Router miteinander verknüpft. Die Anleitung zur [manuellen Abnahme](../README.md#prototyp-ausprobieren) führt durch das Projekt.
+
+### Gestaltung und Umsetzung
+
+- Semantische CSS-Variablen für helle und dunkle Flächen, Text, Rahmen, Fokus, Zustände, Diagramme und Navigation bilden die Grundlage für Tailwind und die lokalen UI-Komponenten. Die Systemdarstellung folgt Änderungen des Betriebssystems. Inter und Source Serif 4 werden über Fontsource lokal ausgeliefert. Die Schriftlizenzen liegen in `apps/web/public/licenses/`.
+- Die AppShell verbindet einklappbare Navigation, mobiles Menü, Favoriten, Projektwahl und globale Suche nach Namen, Orten und Quellen. Radix Dialog steuert Fokus, Tastaturbedienung und Rückkehr zum Auslöser. Die Suche berücksichtigt abweichende Namensformen.
+- Die Übersicht kombiniert eine fiktive Ortsansicht, verlinkte Kennzahlen, zuletzt bearbeitete Personen und Forschungsnotizen. Die synthetischen Porträts und die Ortsansicht wurden per integrierter Bildgenerierung erstellt und liegen unter `apps/web/public/demo/`. Bei fehlendem Porträt erscheinen Initialen.
+- Die Personenliste behält Suchbegriff, Sortierung und Filter beim Profilbesuch bei. Das Profil verbindet Ereignisse, Verwandtschaft und synthetische Belegauszüge. Für Emil bleiben die Geburtsangaben 1911 und 1912 nebeneinander nachvollziehbar.
+- React Flow wird beim Öffnen des Stammbaums geladen. Das Layout gruppiert die geordneten Demofamilien nach Generation. Es zeigt Adoptionen gestrichelt und erlaubt Verschieben, Zoomen, Einpassen, Personenauswahl, Fokuswechsel, Richtung und Generationentiefe. Eine Liste bietet einen zweiten Zugang zu den Personen.
+- Das [Demo-Projekt Ahrens](demo-daten-plan.md) hat sieben Personen, drei Familienverbände, drei Generationen und drei Quellen. Die Familie Möller dient dem Projektwechsel und der Prüfung langer Namen sowie fehlender Daten. Beide Projekte verwenden lokale TypeScript-Daten ohne API. Projektwahl und Theme liegen in Session- bzw. Local Storage. Neu angelegte Personen und Favoritenänderungen bleiben im Arbeitsspeicher.
+
+### Prüfprotokoll
+
+| Prüfung | Befehl / Umgebung | Ergebnis |
+| --- | --- | --- |
+| Installation | `npm ci --offline --cache /tmp/radix-npm-cache` auf macOS arm64, Node 24.10.0 und npm 11.6.0 | Bestanden. Wie in Etappe 0 war für den Download zuvor eine temporäre DNS-Auflösung nötig. |
+| Lokaler Start | `npm run dev -- --host 127.0.0.1 --port 5173 --strictPort` | In Yab geöffnet und Navigation, Stammbaum, Detailansicht und Profil geprüft. |
+| Lint und Typen | `npm run lint`, `npm run typecheck` | Beide bestanden. |
+| Unit- und DOM-Tests | `npm run test` | 4 von 4 bestanden. Geprüft wurden Einstieg, Namensformen, Verwandtschaft, Quellen und Generationenauswahl. |
+| Produktions-Build | `npm run build` | Bestanden. Vite warnt bei der indirekten Abhängigkeit `react-compiler-runtime` zur Direktive `"use no memo"`. Die Anwendung setzt keinen React Compiler ein. |
+| Chromium | `npm ci`, `npm run test:e2e` im lokalen Container `mcr.microsoft.com/playwright:v1.66.1-noble`, Node 26.15.1 und npm 11.21.3 | 15 von 15 bestanden. Die Tests bauen das Frontend und starten die Vorschau auf Port 4173. |
+| Sichtprüfung und Barrierefreiheit | Übersicht, Stammbaum, Personenliste, Emil Hellers Profil jeweils hell und dunkel bei 1440 × 900, 1280 × 800 und 390 × 844 | 24 ganzseitige Screenshots geprüft. Kein horizontaler Seitenüberlauf, keine ungefangenen Seitenfehler, keine von axe-core erkannten Verstöße mit WCAG-2.0/2.1-Tags A und AA. |
+
+Die Browser-Tests prüfen auch Projektwechsel, Tastatursuche, Fokus nach Escape, gespeicherte Darstellung, Filterrückkehr, Belegdialog, temporäre neue Personen und die Bedienung des Stammbaums. Die native Chromium-Ausführung auf diesem Mac war bereits in Etappe 0 am Browserstart gescheitert. Für die automatisierte Prüfung kam deshalb der lokale Linux-Container zum Einsatz. Die Mobilgröße ist eine Chromium-Simulation mit Touch-Unterstützung. Echte Mobilgeräte, weitere Browser-Engines und ein umfassender manueller WCAG-Test stehen aus.
+
+Bei der Sichtprüfung wurden die Übersicht für 1280 × 800 verdichtet, die Zeitspanne von Martas Geburt deutlicher vom Todesjahr getrennt und mobile Baumkarten angepasst. Bei der Interaktionsprüfung fielen blockierte Klicks auf Personenkarten und eine abgeschnittene Adoptionslinie bei offenem Detailbereich auf. Beides wurde behoben und mit einem erneuten Browserlauf geprüft. Die zugängliche Beschriftung der Suche wurde korrigiert.
+
+Die lokale Galerie liegt unter `apps/web/playwright-report/etappe-1/index.html`, das Archiv unter `apps/web/playwright-report/Radix-Etappe-1.zip`. Beide sind von Git ausgenommen. Ein neuer Playwright-Lauf erzeugt die Einzelaufnahmen unter `apps/web/test-results/`.
+
+### Grenzen und Abnahme
+
+Das Layout ist auf die kleinen, geordneten Demofamilien mit bis zu zwei Generationen Abstand zur Fokusperson ausgelegt. Große Stammbäume und mehrfach auftretende Vorfahren sind offen. Für die Abnahme sind besonders die Lesbarkeit der kompakten Baumkarten und die Wahl zwischen Diagramm und Liste als mobilem Einstieg relevant. Quellen zeigen synthetische Textauszüge. Eine vollständige Mock-API, Go-Backend und SQLite sind nicht Teil dieser Etappe.
+
+Etappe 1 ist zur Abnahme bereit. Etappe 2 wartet auf Freigabe.

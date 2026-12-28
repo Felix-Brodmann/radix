@@ -1,6 +1,6 @@
-# Ahnenforschung
+# Radix · Ahnenforschung
 
-Eine moderne Open-Source-Anwendung für genealogische Forschung. Der aktuelle Stand ist die technische Grundlage für den interaktiven Frontend-Prototyp im Modern-Heritage-Design.
+Radix ist der vorläufige Name einer Open-Source-Anwendung für genealogische Forschung. Etappe 1 liefert einen interaktiven React-Prototyp im Modern-Heritage-Design. Alle Personen, Orte, Bilder und Belege der Demoprojekte sind fiktiv.
 
 ## Lokal starten
 
@@ -12,7 +12,16 @@ npm ci
 npm run dev
 ```
 
-Öffne die im Terminal ausgegebene lokale URL im Browser. Über **Projektstand ansehen** gelangst du zu einer zweiten Route. `Ctrl+C` beendet den Dev-Server.
+Öffne die im Terminal ausgegebene lokale URL im Browser. `Ctrl+C` beendet den Dev-Server.
+
+## Prototyp ausprobieren
+
+1. Öffne in der Übersicht der Familie Ahrens den **Stammbaum**. Verschiebe und zoome die Ansicht. Wähle Emil Heller aus und wechsle zwischen Familiendiagramm, Vorfahren und Listenansicht.
+2. Vergleiche in Emils Profil das Geburtsregister von 1911 mit der abweichenden Angabe im Schulregister. Prüfe die Adoption durch Otto Weber.
+3. Suche mit `⌘ K` oder `Strg K` nach „Clara Heller“. Beide Namensformen führen zum Profil von Clara Ahrens. Filtere unter **Personen** nach Geburtsort und Forschungsstand.
+4. Wechsle zwischen Hell, Dunkel und System sowie über den Projektwähler zur Familie Möller. Bei schmalem Fenster öffnet das Menü die Navigation.
+
+Der Browser merkt sich die Darstellung lokal und die Projektwahl im aktuellen Tab. Hinzugefügte Personen und Änderungen an Favoriten gehen beim Neuladen verloren. Verwende ausschließlich fiktive Daten.
 
 ## Prüfen und bauen
 
@@ -22,10 +31,10 @@ Diese Befehle laufen in `apps/web`.
 | --- | --- |
 | `npm run lint` | ESLint für Quellcode, Tests und Konfiguration |
 | `npm run typecheck` | Strikte TypeScript-Prüfung |
-| `npm run test` | Vitest-Smoke-Test mit Testing Library |
+| `npm run test` | Vitest für Einstieg, Demo-Daten, Beziehungen und Baumlayout |
 | `npm run build` | Typecheck und statischer Vite-Produktions-Build nach `dist/` |
 | `npm run preview` | Lokale Vorschau des gebauten Frontends |
-| `npm run test:e2e` | Playwright-Smoke-Test auf einer lokalen Vorschau des Produktions-Builds in drei Viewport-Größen |
+| `npm run test:e2e` | Playwright mit Chromium und axe-core auf dem Produktions-Build bei drei Bildschirmgrößen |
 
 Einmalig für Playwright den Testbrowser installieren und dann die Browser-Tests ausführen.
 
@@ -34,7 +43,7 @@ npx playwright install chromium --only-shell
 npm run test:e2e
 ```
 
-Die Browser-Tests belegen lokal Port 4173 und schreiben Screenshots nach `test-results/`.
+Die Browser-Tests belegen lokal Port 4173 und schreiben 24 ganzseitige Screenshots nach `test-results/` (vier Ansichten, zwei Farbschemata, drei Bildschirmgrößen).
 
 ## Projektstand und Grundlagen
 
@@ -44,4 +53,4 @@ Die Browser-Tests belegen lokal Port 4173 und schreiben Screenshots nach `test-r
 - [Entwicklungslog mit Prüfprotokoll](docs/development-log.md)
 - [Plan für den fiktiven Demo-Datensatz](docs/demo-daten-plan.md)
 
-Die Startansicht prüft den Aufbau und die Navigation. Die genealogischen Ansichten und das vollständige Designsystem folgen nach Freigabe von Etappe 1. Im Repository liegt eine GPLv3-Lizenzdatei. Die Projektvorgaben führen die endgültige Lizenzentscheidung noch als offen.
+Die Demodaten liegen als lokale TypeScript-Objekte vor. Die vollständige Mock-API folgt nach Freigabe von Etappe 2. Backend und Datenbank sind noch nicht implementiert. Im Repository liegt eine GPLv3-Lizenzdatei. Die Projektvorgaben führen die endgültige Lizenzentscheidung noch als offen.
