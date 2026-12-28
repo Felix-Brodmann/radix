@@ -1,0 +1,27 @@
+# Dependencies
+node_modules/
+
+# Build artifacts
+dist/
+bin/
+
+# Environment and secrets
+.env
+.env.*
+!.env.example
+
+# User data
+data/
+media/
+backups/
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+*.ged
+*.gdz
+
+# IDE / OS
+.DS_Store
+Thumbs.db
