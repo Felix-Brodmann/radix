@@ -12,7 +12,7 @@ npm ci
 npm run dev
 ```
 
-Öffne die im Terminal ausgegebene lokale URL im Browser. `Ctrl+C` beendet den Dev-Server.
+Öffne die im Terminal ausgegebene lokale URL im Browser. Der Dev-Server nutzt MSW für die fiktiven API-Antworten. `Ctrl+C` beendet den Dev-Server.
 
 ## Prototyp ausprobieren
 
@@ -32,9 +32,12 @@ Diese Befehle laufen in `apps/web`.
 | `npm run lint` | ESLint für Quellcode, Tests und Konfiguration |
 | `npm run typecheck` | Strikte TypeScript-Prüfung |
 | `npm run test` | Vitest für Einstieg, Demo-Daten, Beziehungen und Baumlayout |
+| `npm run api:generate` | TypeScript-Typen aus `openapi/openapi.yaml` erzeugen |
+| `npm run api:check` | Prüfen, ob die generierten Typen aktuell sind |
 | `npm run build` | Typecheck und statischer Vite-Produktions-Build nach `dist/` |
-| `npm run preview` | Lokale Vorschau des gebauten Frontends |
-| `npm run test:e2e` | Playwright mit Chromium und axe-core auf dem Produktions-Build bei drei Bildschirmgrößen |
+| `npm run build:mock` | Demo-Build mit MSW nach `dist-mock/` |
+| `npm run preview -- --mode mock` | Lokale Vorschau des zuvor gebauten Demo-Frontends |
+| `npm run test:e2e` | Playwright mit Chromium und axe-core auf dem Demo-Build bei drei Bildschirmgrößen |
 
 Einmalig für Playwright den Testbrowser installieren und dann die Browser-Tests ausführen.
 
@@ -45,6 +48,12 @@ npm run test:e2e
 
 Die Browser-Tests belegen lokal Port 4173 und schreiben 24 ganzseitige Screenshots nach `test-results/` (vier Ansichten, zwei Farbschemata, drei Bildschirmgrößen).
 
+## API-Grundlage
+
+Der [OpenAPI-Vertrag](openapi/openapi.yaml) beschreibt die Lesezugriffe unter `/api/v1`. Der generierte Typvertrag liegt in `apps/web/src/api/schema.d.ts`. Die App ruft über openapi-fetch und TanStack Query die Projektliste, den Arbeitsbereich eines Demoprojekts und den Stammbaum mit Fokus, Richtung und Tiefe ab. Der Arbeitsbereich enthält den kleinen, vollständigen Demo-Datensatz für Profile, Suche, Archiv und Übersicht. Größere Projekte benötigen später begrenzte Abfragen und paginierte Listen.
+
+MSW greift auf einen zentralen fiktiven Datenspeicher zu. Entwicklungsserver und expliziter Demo-Build aktivieren den Worker. Der Produktions-Build erwartet eine gleichursprüngliche API. Das bisherige Formular zum temporären Anlegen einer Person und Favoriten bleiben lokaler Zustand im Tab.
+
 ## Projektstand und Grundlagen
 
 - [Projektkontext und Roadmap](projekt-kontext.md)
@@ -53,4 +62,4 @@ Die Browser-Tests belegen lokal Port 4173 und schreiben 24 ganzseitige Screensho
 - [Entwicklungslog mit Prüfprotokoll](docs/development-log.md)
 - [Plan für den fiktiven Demo-Datensatz](docs/demo-daten-plan.md)
 
-Die Demodaten liegen als lokale TypeScript-Objekte vor. Die vollständige Mock-API folgt nach Freigabe von Etappe 2. Backend und Datenbank sind noch nicht implementiert. Im Repository liegt eine GPLv3-Lizenzdatei. Die Projektvorgaben führen die endgültige Lizenzentscheidung noch als offen.
+Etappe 2 ist bis zur API-Lesegrundlage umgesetzt. Im Repository liegt eine GPLv3-Lizenzdatei. Die Projektvorgaben führen die endgültige Lizenzentscheidung noch als offen.

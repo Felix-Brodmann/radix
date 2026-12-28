@@ -4,7 +4,8 @@ import { useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Modal } from '@/components/ui/dialog'
 import { useProject } from '@/app/project'
-import { years, type Person } from '@/mocks/projects'
+import { years } from '@/features/people/presentation'
+import type { Person } from '@/api/types'
 
 export function Avatar({ person, size = 40 }: { person: Person; size?: number }) {
   const { photo, name } = person

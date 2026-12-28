@@ -4,7 +4,7 @@ import { BookOpen, ChevronRight, FileText, NotebookPen } from 'lucide-react'
 import { useProject } from '@/app/project'
 import { Modal } from '@/components/ui/dialog'
 import { PersonRow } from '@/components/genealogy/person'
-import type { Citation, Note } from '@/mocks/projects'
+import type { Citation, Note } from '@/api/types'
 
 export function SourceRow({ source, onNavigate }: { source: Citation; onNavigate?: () => void }) {
   const [open, setOpen] = useState(false)

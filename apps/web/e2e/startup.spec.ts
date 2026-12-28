@@ -133,8 +133,18 @@ test('Stammbaum, Zoom, Fokus, Generationen und Profilnavigation', async ({ page 
     )
     .toBe(true)
   await button(page, 'Als Fokusperson wählen')
-  await page.getByLabel('Ansicht', { exact: true }).selectOption('Vorfahren')
+  await page.getByLabel('Ansicht', { exact: true }).selectOption({ label: 'Vorfahren' })
+  const graphRead = page.waitForResponse((response) => {
+    const url = new URL(response.url())
+    return url.pathname === '/api/v1/trees/ahrens/graph' &&
+      url.searchParams.get('focus') === 'emil' &&
+      url.searchParams.get('direction') === 'ancestors' &&
+      url.searchParams.get('depth') === '1'
+  })
   await page.getByLabel('Generationentiefe').selectOption('1')
+  const response = await graphRead
+  expect(response.ok()).toBe(true)
+  expect(response.fromServiceWorker()).toBe(true)
   await expect(nodes).toHaveCount(4)
   await button(page, 'Listenansicht')
   await page

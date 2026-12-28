@@ -63,3 +63,23 @@ Die lokale Galerie liegt unter `apps/web/playwright-report/etappe-1/index.html`,
 Das Layout ist auf die kleinen, geordneten Demofamilien mit bis zu zwei Generationen Abstand zur Fokusperson ausgelegt. Große Stammbäume und mehrfach auftretende Vorfahren sind offen. Für die Abnahme sind besonders die Lesbarkeit der kompakten Baumkarten und die Wahl zwischen Diagramm und Liste als mobilem Einstieg relevant. Quellen zeigen synthetische Textauszüge. Eine vollständige Mock-API, Go-Backend und SQLite sind nicht Teil dieser Etappe.
 
 Etappe 1 ist zur Abnahme bereit. Etappe 2 wartet auf Freigabe.
+
+## 28. Dezember 2026 · Etappe 2 · API-Lesegrundlage
+
+- [OpenAPI 3.1](../openapi/openapi.yaml) beschreibt drei GET-Endpunkte unter `/api/v1`. Die Projektliste liefert ID und Name, der Arbeitsbereich bündelt die Daten für Übersicht, Personenliste, Profile, globale Suche und Archiv. Der Graph liefert sichtbare Personen-IDs nach Generation und nimmt Fokus, Richtung und Tiefe entgegen.
+- `npm run api:generate` erzeugt `apps/web/src/api/schema.d.ts`. openapi-fetch verwendet diesen Typvertrag. TanStack Query verwaltet Cache und Ladezustände mit projektbezogenen Schlüsseln und gibt Abbruchsignale an den Client weiter. Die Oberfläche zeigt Ladefehler mit einer Aktion zum Wiederholen.
+- Die MSW-Handler beziehen ihre Antworten aus `apps/web/src/mocks/store.ts`. Browser-MSW ist im Vite-Dev-Modus und im ausdrücklich gebauten Demo-Modus aktiv. Der Demo-Build schreibt nach `dist-mock/`. Der Produktions-Build schreibt nach `dist/` und erwartet eine gleichursprüngliche API. Node-MSW nutzt in Tests dieselben Handler.
+- Der Arbeitsbereich liefert bewusst den vollständigen kleinen Demo-Datensatz. Für größere Datenbestände sind paginierte oder gezielte Einzelabfragen vorgesehen. Die bestehende temporäre Personenerfassung und Favoriten bleiben lokaler Zustand im Tab.
+- Aufgelöste Versionen sind TanStack Query 5.109.0, openapi-fetch 0.17.0, openapi-typescript 7.13.0 und MSW 2.15.0. Der OpenAPI-Generator deklariert TypeScript 5 als Peer. Ein auf den Generator begrenzter npm-Override behält TypeScript 6.0.3 bei. Typgenerierung und Kompatibilität wurden mit der installierten Version geprüft.
+
+| Prüfung | Befehl / Umgebung | Ergebnis |
+| --- | --- | --- |
+| Saubere Installation | `npm ci` im Playwright-Container mit Node 26.15.1 und npm 11.21.3 | Bestanden. npm meldete einen Hinweis zum MSW-Installationsskript. Der bereits erzeugte Worker liegt im Repository. |
+| API-Typen | `npm run api:generate`, `npm run api:check` | Reproduzierbar, generierte Datei aktuell. |
+| Lint und Typen | `npm run lint`, `npm run typecheck` | Beide bestanden. |
+| Unit-, DOM- und API-Tests | `npm run test` | 7 von 7 bestanden. Enthält Projektgrenzen, Abfrageparameter, HTTP 400 und 404 sowie Wiederholen nach HTTP 500. |
+| Produktions-Build | `npm run build` | Bestanden. Die bekannten Vite-Hinweise zur Direktive `"use no memo"` bestehen fort. Die JavaScript-Bundles enthalten weder die Demo-Familiennamen noch die MSW-Initialisierung. |
+| Browser | `npm run test:e2e` in Chromium im lokalen Playwright-Container `mcr.microsoft.com/playwright:v1.66.1-noble` | 15 von 15 bestanden. Der gefilterte Stammbaumaufruf wurde im Browser bis zur Antwort des Service Workers geprüft. Der native Start von Chromium auf macOS endete zuvor mit SIGTRAP. |
+| Gerenderte Ansichten | 24 Playwright-Screenshots bei 1440 × 900, 1280 × 800 und 390 × 844 in Hell und Dunkel | Sichtgeprüft, kein horizontaler Seitenüberlauf und keine von axe-core erkannten Verstöße. Aufnahmen liegen lokal in `apps/web/playwright-report/api-grundlage/`. |
+
+Die API-Lesegrundlage ist verifiziert. Die weiteren Workflows der Etappe 2 warten auf Freigabe.

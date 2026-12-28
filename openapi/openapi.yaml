@@ -1,0 +1,187 @@
+openapi: 3.1.0
+info:
+  title: Radix API
+  version: 0.1.0
+  description: Vorläufiger Lesevertrag für den Frontend-Prototyp.
+servers:
+  - url: /api/v1
+paths:
+  /trees:
+    get:
+      operationId: listTrees
+      summary: Verfügbare Familienprojekte auflisten
+      responses:
+        '200':
+          description: Projektauswahl
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Tree' }
+        '500': { $ref: '#/components/responses/Error' }
+  /trees/{treeId}/workspace:
+    parameters:
+      - $ref: '#/components/parameters/TreeId'
+    get:
+      operationId: getWorkspace
+      summary: Lesedaten des kleinen Demo-Projekts abrufen
+      description: Zusammenhängender Stand für Übersicht, Personenliste, Profile, globale Suche und Archiv.
+      responses:
+        '200':
+          description: Projektdaten mit Beziehungen, Belegen und Notizen
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Workspace' }
+        '404': { $ref: '#/components/responses/Error' }
+        '500': { $ref: '#/components/responses/Error' }
+  /trees/{treeId}/graph:
+    parameters:
+      - $ref: '#/components/parameters/TreeId'
+    get:
+      operationId: getGraph
+      summary: Sichtbare Personen nach Generation abrufen
+      parameters:
+        - name: focus
+          in: query
+          required: true
+          schema: { type: string, minLength: 1 }
+        - name: direction
+          in: query
+          required: true
+          schema:
+            type: string
+            enum: [family, ancestors, descendants]
+        - name: depth
+          in: query
+          required: true
+          schema:
+            type: integer
+            enum: [1, 2]
+      responses:
+        '200':
+          description: Sichtbare Personen-IDs je Generation in Layout-Reihenfolge
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/GraphRow' }
+        '400': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '500': { $ref: '#/components/responses/Error' }
+components:
+  parameters:
+    TreeId:
+      name: treeId
+      in: path
+      required: true
+      schema: { type: string, minLength: 1 }
+  responses:
+    Error:
+      description: Anfrage fehlgeschlagen
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ApiError' }
+  schemas:
+    ApiError:
+      type: object
+      required: [code, message]
+      properties:
+        code:
+          type: string
+          enum: [invalid_request, not_found, internal_error]
+        message: { type: string }
+    Tree:
+      type: object
+      required: [id, name]
+      properties:
+        id: { type: string }
+        name: { type: string }
+    Workspace:
+      type: object
+      required: [id, name, place, focus, people, families, adoptions, sources, notes]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        place: { type: string }
+        focus: { type: string }
+        people:
+          type: array
+          items: { $ref: '#/components/schemas/Person' }
+        families:
+          type: array
+          items: { $ref: '#/components/schemas/Family' }
+        adoptions:
+          type: array
+          items: { $ref: '#/components/schemas/Adoption' }
+        sources:
+          type: array
+          items: { $ref: '#/components/schemas/Citation' }
+        notes:
+          type: array
+          items: { $ref: '#/components/schemas/Note' }
+    Person:
+      type: object
+      required: [id, name, updated]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        alias: { type: string }
+        photo: { type: integer, minimum: 0, maximum: 8 }
+        birth: { type: string }
+        death: { type: string }
+        place: { type: string }
+        occupation: { type: string }
+        updated: { type: string }
+        events:
+          type: array
+          items: { $ref: '#/components/schemas/Event' }
+    Event:
+      type: object
+      required: [date, title, detail]
+      properties:
+        date: { type: string }
+        title: { type: string }
+        detail: { type: string }
+        source: { type: string }
+    Family:
+      type: object
+      required: [partners, child]
+      properties:
+        partners:
+          type: array
+          minItems: 2
+          maxItems: 2
+          items: { type: string }
+        child: { type: string }
+    Adoption:
+      type: object
+      required: [parent, child]
+      properties:
+        parent: { type: string }
+        child: { type: string }
+    Citation:
+      type: object
+      required: [id, person, title, reference, excerpt, date]
+      properties:
+        id: { type: string }
+        person: { type: string }
+        title: { type: string }
+        reference: { type: string }
+        excerpt: { type: string }
+        date: { type: string }
+    Note:
+      type: object
+      required: [person, title, text, date]
+      properties:
+        person: { type: string }
+        title: { type: string }
+        text: { type: string }
+        date: { type: string }
+    GraphRow:
+      type: object
+      required: [generation, people]
+      properties:
+        generation: { type: integer, minimum: 0 }
+        people:
+          type: array
+          items: { type: string }

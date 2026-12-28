@@ -1,6 +1,6 @@
-import type { Project } from '@/mocks/projects'
+import type { GraphRow, GraphParameters, Project } from '@/api/types'
 
-export type Direction = 'Familie' | 'Vorfahren' | 'Nachfahren'
+export type Direction = GraphParameters['direction']
 
 // Keep adjacent partners together in the order of the demo families.
 export function generations(project: Project) {
@@ -19,12 +19,11 @@ export function generations(project: Project) {
   return rows
 }
 
-export function treeLayout(
+export function graphRows(
   project: Project,
   focus: string,
   direction: Direction,
   depth: number,
-  compact = false,
 ) {
   const rows = generations(project)
   const visible = new Set([focus])
@@ -32,7 +31,7 @@ export function treeLayout(
     ...project.families.flatMap(({ partners, child }) => partners.map((parent) => ({ parent, child }))),
     ...project.adoptions,
   ]
-  if (direction === 'Familie') {
+  if (direction === 'family') {
     const center = [...rows].find(([, ids]) => ids.has(focus))?.[0]
     if (center !== undefined) {
       for (const [row, ids] of rows) {
@@ -43,22 +42,29 @@ export function treeLayout(
     for (let step = 0; step < depth; step++) {
       const current = new Set(visible)
       for (const { parent, child } of links) {
-        if (direction === 'Vorfahren' && current.has(child)) visible.add(parent)
-        if (direction === 'Nachfahren' && current.has(parent)) visible.add(child)
+        if (direction === 'ancestors' && current.has(child)) visible.add(parent)
+        if (direction === 'descendants' && current.has(parent)) visible.add(child)
       }
     }
   }
 
+  const result: GraphRow[] = []
+  for (const [generation, ids] of rows) {
+    const people = [...ids].filter((id) => visible.has(id))
+    if (people.length) result.push({ generation, people })
+  }
+  return result.length ? result : [{ generation: 0, people: [focus] }]
+}
+
+export function treeLayout(rows: GraphRow[], compact: boolean) {
   const positions = new Map<string, { x: number; y: number }>()
-  for (const [row, ids] of rows) {
-    const members = [...ids].filter((id) => visible.has(id))
-    members.forEach((id, index) => {
+  for (const { generation, people } of rows) {
+    people.forEach((id, index) => {
       positions.set(id, {
-        x: (index - (members.length - 1) / 2) * (compact ? 128 : 292),
-        y: row * (compact ? 182 : 172),
+        x: (index - (people.length - 1) / 2) * (compact ? 128 : 292),
+        y: generation * (compact ? 182 : 172),
       })
     })
   }
-  if (!positions.has(focus)) positions.set(focus, { x: 0, y: 0 })
   return positions
 }

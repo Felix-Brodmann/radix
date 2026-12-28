@@ -22,7 +22,7 @@ import {
   UsersRound,
 } from 'lucide-react'
 import { useProject } from './project'
-import { projects, matches } from '@/mocks/projects'
+import { matches } from '@/features/people/presentation'
 import { Modal } from '@/components/ui/dialog'
 import { Avatar, PersonRow } from '@/components/genealogy/person'
 import { SourceRow } from '@/routes/archive'
@@ -80,7 +80,7 @@ function SearchDialog({ close }: { close: () => void }) {
 }
 
 export function AppShell() {
-  const { project, switchTo, pinned } = useProject()
+  const { project, projects, switchTo, pinned } = useProject()
   const path = useLocation({ select: (location) => location.pathname })
   const navigate = useNavigate()
   const [dialog, setDialog] = useState<DialogName>()

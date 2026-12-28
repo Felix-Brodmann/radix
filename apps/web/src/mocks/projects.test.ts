@@ -1,8 +1,9 @@
 import { test, expect } from 'vitest'
-import { projects, matches, relatives, sourcesFor, years } from './projects'
-import { generations, treeLayout } from '@/features/tree/layout'
+import { matches, relatives, sourcesFor, years } from '@/features/people/presentation'
+import { mockStore } from './store'
+import { generations, graphRows, treeLayout } from '@/features/tree/layout'
 
-const [project, other] = projects
+const [project, other] = mockStore.listTrees().map(({ id }) => mockStore.workspace(id)!)
 const emil = project.people.find((p) => p.id === 'emil')!
 
 test('beide Namensformen führen zu derselben Clara', () => {
@@ -23,8 +24,8 @@ test('Familien und Belege unterscheiden biologische Eltern, Adoption und Halbges
 test('Generationen und Fokus bleiben auf das Projekt beschränkt', () => {
   expect(generations(project).size).toBe(3)
   expect(generations(other).size).toBe(2)
-  expect(treeLayout(project, 'emil', 'Vorfahren', 1).size).toBe(4)
-  expect(treeLayout(project, 'emil', 'Vorfahren', 2).size).toBe(6)
-  expect(treeLayout(project, 'clara', 'Nachfahren', 2).size).toBe(3)
-  expect(treeLayout(other, 'rosa', 'Familie', 2).has('emil')).toBe(false)
+  expect(treeLayout(graphRows(project, 'emil', 'ancestors', 1), false).size).toBe(4)
+  expect(treeLayout(graphRows(project, 'emil', 'ancestors', 2), false).size).toBe(6)
+  expect(treeLayout(graphRows(project, 'clara', 'descendants', 2), false).size).toBe(3)
+  expect(treeLayout(graphRows(other, 'rosa', 'family', 2), false).has('emil')).toBe(false)
 })

@@ -12,7 +12,8 @@ import {
 import { defaults, useProject } from '@/app/project'
 import { AddPerson, Avatar, PersonRow } from '@/components/genealogy/person'
 import { Button } from '@/components/ui/button'
-import { matches, relatives, sourcesFor, years, type Person } from '@/mocks/projects'
+import { matches, relatives, sourcesFor, years } from '@/features/people/presentation'
+import type { Person } from '@/api/types'
 import { SourceRow } from './archive'
 import { NotFoundPage } from './not-found'
 

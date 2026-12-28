@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
 import { Link, useNavigate, useSearch } from '@tanstack/react-router'
 import {
   ReactFlow,
@@ -13,7 +14,10 @@ import { ArrowRight, Heart, List, Maximize, Minus, Network, Plus, X } from 'luci
 import { useProject } from '@/app/project'
 import { Avatar, PersonRow } from '@/components/genealogy/person'
 import { Button } from '@/components/ui/button'
-import { years, relatives, type Person } from '@/mocks/projects'
+import { years, relatives } from '@/features/people/presentation'
+import type { GraphParameters, Person } from '@/api/types'
+import { graphQuery } from '@/api/queries'
+import { ReadState } from '@/components/genealogy/read-state'
 import { treeLayout, type Direction } from '@/features/tree/layout'
 
 type CardNode = Node<{ person: Person; selected: boolean; open: () => void }, 'person'>
@@ -112,13 +116,13 @@ function Connections({
 }
 
 export function Tree() {
-  const { project } = useProject()
+  const { project, drafts } = useProject()
   const { fokus } = useSearch({ from: '/stammbaum' })
   const navigate = useNavigate()
   const focus = project.people.find((p) => p.id === fokus)?.id ?? project.focus
   const [selected, setSelected] = useState<Person>()
-  const [direction, setDirection] = useState<Direction>('Familie')
-  const [depth, setDepth] = useState(2)
+  const [direction, setDirection] = useState<Direction>('family')
+  const [depth, setDepth] = useState<GraphParameters['depth']>(2)
   const [list, setList] = useState(false)
   const [compact, setCompact] = useState(() => matchMedia('(max-width: 720px)').matches)
   useEffect(() => {
@@ -127,7 +131,10 @@ export function Tree() {
     media.addEventListener('change', update)
     return () => media.removeEventListener('change', update)
   }, [])
-  const positions = treeLayout(project, focus, direction, depth, compact)
+  const isDraft = drafts.some(({ id }) => id === focus)
+  const graph = useQuery({ ...graphQuery(project.id, { focus, direction, depth }), enabled: !isDraft })
+  const rows = isDraft ? [{ generation: 0, people: [focus] }] : graph.data
+  const positions = treeLayout(rows ?? [], compact)
   const nodes: CardNode[] = [...positions].map(([id, position]) => {
     const person = project.people.find((p) => p.id === id)!
     return {
@@ -161,15 +168,15 @@ export function Tree() {
             setSelected(undefined)
           }}
         >
-          <option>Familie</option>
-          <option>Vorfahren</option>
-          <option>Nachfahren</option>
+          <option value="family">Familie</option>
+          <option value="ancestors">Vorfahren</option>
+          <option value="descendants">Nachfahren</option>
         </select>
         <select
           aria-label="Generationentiefe"
           value={depth}
           onChange={(event) => {
-            setDepth(Number(event.target.value))
+            setDepth(event.target.value === '1' ? 1 : 2)
             setSelected(undefined)
           }}
         >
@@ -188,7 +195,13 @@ export function Tree() {
         </button>
       </div>
       <div className="tree-body">
-        {list ? (
+        {!rows ? (
+          <ReadState
+            loading="Stammbaum wird geladen …"
+            failure="Der Stammbaum konnte nicht geladen werden."
+            retry={graph.isError ? () => void graph.refetch() : undefined}
+          />
+        ) : list ? (
           <div className="page grow overflow-auto">
             <div className="panel reading">
               {nodes.map((node) => (
