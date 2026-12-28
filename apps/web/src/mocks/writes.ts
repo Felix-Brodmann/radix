@@ -1,47 +1,8 @@
-import { http, HttpResponse } from 'msw'
+import { http } from 'msw'
 import { apiPath } from '@/api/client'
-import type { ErrorBody, PersonInput, Project } from '@/api/types'
+import type { PersonInput, Project } from '@/api/types'
 import { mockStore } from './store'
-
-class Rejected extends Error {
-  constructor(public readonly status: 400 | 404 | 409, message: string) {
-    super(message)
-  }
-}
-
-function respond<T extends Record<string, unknown> | object[]>(write: () => T, status = 200) {
-  try {
-    return HttpResponse.json(write(), { status })
-  } catch (error) {
-    if (error instanceof Rejected) {
-      const codes = { 400: 'invalid_request', 404: 'not_found', 409: 'conflict' } as const
-      return HttpResponse.json<ErrorBody>(
-        { code: codes[error.status], message: error.message }, { status: error.status },
-      )
-    }
-    return HttpResponse.json<ErrorBody>(
-      { code: 'internal_error', message: 'Die Demodaten konnten nicht gespeichert werden. Versuche es erneut.' },
-      { status: 500 },
-    )
-  }
-}
-
-async function body(request: Request): Promise<Record<string, unknown>> {
-  const data: unknown = await request.json().catch(() => null)
-  return data !== null && typeof data === 'object' && !Array.isArray(data)
-    ? data as Record<string, unknown> : {}
-}
-
-function field(value: unknown, label: string, required?: false): string | undefined
-function field(value: unknown, label: string, required: true): string
-function field(value: unknown, label: string, required = false) {
-  if (value === undefined && !required) return undefined
-  if (typeof value !== 'string' || value.trim().length > 100) {
-    throw new Rejected(400, `${label}: Bitte höchstens 100 Zeichen eingeben.`)
-  }
-  if (required && !value.trim()) throw new Rejected(400, `${label} ist erforderlich.`)
-  return value.trim() || undefined
-}
+import { body, field, Rejected, respond, tree } from './request'
 
 function date(value: unknown, label: string) {
   const text = field(value, label)
@@ -79,12 +40,6 @@ function personInput(data: Record<string, unknown>): PersonInput {
   }
 }
 
-function tree(projects: Project[], id: string) {
-  const project = projects.find((entry) => entry.id === id)
-  if (!project) throw new Rejected(404, 'Das Familienprojekt wurde nicht gefunden.')
-  return project
-}
-
 function personIndex(project: Project, id: string) {
   const index = project.people.findIndex((person) => person.id === id)
   if (index < 0) throw new Rejected(404, 'Die Person wurde in diesem Projekt nicht gefunden.')
@@ -97,7 +52,7 @@ export const writes = [
     return respond(() => mockStore.change((projects) => {
       const project: Project = {
         id: crypto.randomUUID(), name: field(input.name, 'Projektname', true), place: '',
-        focus: '', people: [], families: [], adoptions: [], sources: [], notes: [],
+        focus: '', people: [], families: [], sources: [], notes: [],
       }
       projects.push(project)
       return project
@@ -145,8 +100,7 @@ export const writes = [
       respond(() => mockStore.change((projects) => {
         const project = tree(projects, treeId)
         const index = personIndex(project, personId)
-        const linked = project.families.some(({ partners, child }) => child === personId || partners.includes(personId))
-          || project.adoptions.some(({ parent, child }) => parent === personId || child === personId)
+        const linked = project.families.some(({ adults, children }) => adults.includes(personId) || children.includes(personId))
           || project.sources.some(({ person }) => person === personId)
           || project.notes.some(({ person }) => person === personId)
           || project.people[index].events?.some(({ source }) => source)

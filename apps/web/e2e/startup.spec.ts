@@ -14,6 +14,7 @@ async function button(page: Page, name: string) {
 
 for (const colorScheme of ['light', 'dark'] as const) {
   test('Kernansichten ' + colorScheme, async ({ page }, info) => {
+    test.setTimeout(60_000)
     await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' })
     const errors: string[] = []
     page.on('pageerror', (error) => errors.push(error.message))
@@ -47,6 +48,7 @@ test('Projektwechsel, Tastatursuche, Alias und Theme', async ({ page, isMobile }
   await page.getByLabel('Suchbegriff').fill('Clara Heller')
   await page
     .getByRole('dialog')
+    .getByRole('region', { name: 'Personen' })
     .getByRole('link', { name: /Clara Ahrens/ })
     .click()
   await expect(page).toHaveURL('/personen/clara')

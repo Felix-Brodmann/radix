@@ -26,22 +26,4 @@ export function sourcesFor(project: Project, person: Person) {
   )
 }
 
-export function relatives(project: Project, id: string) {
-  const roles = new Map<string, string>()
-  const parents: string[] = project.families.find((family) => family.child === id)?.partners ?? []
-  for (const { partners, child } of project.families) {
-    if (child === id) partners.forEach((parent) => roles.set(parent, 'Elternteil · biologisch'))
-    else if (partners.includes(id)) {
-      roles.set(partners.find((p) => p !== id)!, 'Partnerschaft')
-      roles.set(child, 'Kind · biologisch')
-    } else {
-      const shared = partners.filter((parent) => parents.includes(parent)).length
-      if (shared) roles.set(child, shared === 1 ? 'Halbgeschwister' : 'Geschwister')
-    }
-  }
-  for (const { parent, child } of project.adoptions) {
-    if (child === id) roles.set(parent, 'Adoptivelternteil')
-    if (parent === id) roles.set(child, 'Adoptivkind')
-  }
-  return [...roles].map(([key, role]) => ({ person: project.people.find((p) => p.id === key)!, role }))
-}
+export { relatives } from '@/features/families/relationships'

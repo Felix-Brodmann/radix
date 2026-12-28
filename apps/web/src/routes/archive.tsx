@@ -78,35 +78,3 @@ export function Archive() {
     </div>
   )
 }
-
-export function Families() {
-  const { project } = useProject()
-  return (
-    <div className="page">
-      <h1>Familien</h1>
-      <div className="columns">
-        {project.families.map(({ partners, child }) => (
-          <section key={child} className="panel">
-            <h2>{partners.map((id) => project.people.find((p) => p.id === id)!.name).join(' & ')}</h2>
-            {[...partners, child].map((id) => (
-              <PersonRow
-                key={id}
-                person={project.people.find((p) => p.id === id)!}
-                meta={child === id ? 'Kind' : 'Elternteil'}
-              />
-            ))}
-            {project.adoptions
-              .filter((a) => partners.includes(a.parent))
-              .map((a) => (
-                <PersonRow
-                  key={a.child}
-                  person={project.people.find((p) => p.id === a.child)!}
-                  meta={'Adoptiert von ' + project.people.find((p) => p.id === a.parent)!.name}
-                />
-              ))}
-          </section>
-        ))}
-      </div>
-    </div>
-  )
-}

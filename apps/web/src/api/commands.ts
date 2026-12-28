@@ -1,7 +1,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { client, readResponse } from './client'
 import { treesQuery, workspaceQuery } from './queries'
-import type { PersonInput, Project, TreeSummary } from './types'
+import type { FamilyInput, PersonInput, Project, TreeSummary } from './types'
 
 export const commands = {
   async createTree(name: string) {
@@ -26,6 +26,18 @@ export const commands = {
   async deletePerson(treeId: string, personId: string) {
     return readResponse(await client.DELETE('/trees/{treeId}/persons/{personId}', {
       params: { path: { treeId, personId } },
+    }))
+  },
+  async saveFamily(treeId: string, body: FamilyInput, familyId?: string) {
+    return familyId
+      ? readResponse(await client.PUT('/trees/{treeId}/families/{familyId}', {
+          params: { path: { treeId, familyId } }, body,
+        }))
+      : readResponse(await client.POST('/trees/{treeId}/families', { params: { path: { treeId } }, body }))
+  },
+  async deleteFamily(treeId: string, familyId: string) {
+    return readResponse(await client.DELETE('/trees/{treeId}/families/{familyId}', {
+      params: { path: { treeId, familyId } },
     }))
   },
 }

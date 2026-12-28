@@ -15,6 +15,7 @@ async function startProject(page: Page) {
 
 for (const theme of ['light', 'dark'] as const) {
   test(`Personen und Projekte verwalten · ${theme}`, async ({ page }, info) => {
+    test.setTimeout(60_000)
     await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' })
     await page.goto('/')
     await expect(page.getByRole('heading', { name: 'Familie Ahrens' })).toBeVisible()
@@ -51,7 +52,7 @@ for (const theme of ['light', 'dark'] as const) {
     await page.evaluate(() => {
       const original = Storage.prototype.setItem
       Storage.prototype.setItem = function (key, value) {
-        if (key === 'radix-demo-v1') {
+        if (key === 'radix-demo-v2') {
           Storage.prototype.setItem = original
           throw new DOMException('Simulierter Speicherfehler', 'QuotaExceededError')
         }

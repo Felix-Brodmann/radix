@@ -1,6 +1,11 @@
-import type { Project } from '@/api/types'
+import type { Family, Project } from '@/api/types'
 
-const seed: Project[] = [
+type LegacyProject = Omit<Project, 'families'> & {
+  families: { partners: string[]; child: string }[]
+  adoptions: { parent: string; child: string }[]
+}
+
+const legacySeed: LegacyProject[] = [
   {
     id: 'ahrens',
     name: 'Familie Ahrens',
@@ -195,12 +200,50 @@ const seed: Project[] = [
   },
 ]
 
-// Read at the point of mutation so each request starts from the latest saved data.
-const key = 'radix-demo-v1'
+export function migrateProject({ families: previous, adoptions, ...project }: LegacyProject): Project {
+  const families: Family[] = previous.map(({ partners, child }, index) => ({
+    id: 'familie-' + (index + 1),
+    union: project.id === 'ahrens' && child === 'emil' ? 'marriage' : 'unknown',
+    adults: partners,
+    children: [child],
+    parentages: partners.map((parent) => ({ parent, child, kind: 'biological' })),
+  }))
+  for (const { parent, child } of adoptions) {
+    let family = families.find(({ adults }) => adults.includes(parent))
+    if (!family) {
+      family = { id: 'familie-' + (families.length + 1), union: 'parental', adults: [parent], children: [], parentages: [] }
+      families.push(family)
+    }
+    if (!family.children.includes(child)) family.children.push(child)
+    family.parentages.push({ parent, child, kind: 'adoptive' })
+  }
+  if (project.id === 'ahrens') {
+    for (const person of project.people) {
+      for (const event of person.events ?? []) {
+        const child = event.title.startsWith('Heirat') ? 'emil' : event.title.startsWith('Adoption') ? 'ida' : undefined
+        if (!child) continue
+        event.familyId = families.find((family) =>
+          family.adults.includes(person.id) && family.children.includes(child)
+          && (child !== 'emil' || family.union === 'marriage'),
+        )?.id
+      }
+    }
+  }
+  return { ...project, families }
+}
+
+const key = 'radix-demo-v2'
+const legacyKey = 'radix-demo-v1'
+
+function seed() {
+  return structuredClone(legacySeed).map(migrateProject)
+}
 
 function read(): Project[] {
   const snapshot = localStorage.getItem(key)
-  return snapshot === null ? structuredClone(seed) : JSON.parse(snapshot) as Project[]
+  if (snapshot !== null) return JSON.parse(snapshot) as Project[]
+  const legacy = localStorage.getItem(legacyKey)
+  return legacy === null ? seed() : (JSON.parse(legacy) as LegacyProject[]).map(migrateProject)
 }
 
 function save(projects: Project[]) {
@@ -221,7 +264,8 @@ export const mockStore = {
     return result
   },
   reset() {
-    save(seed)
-    return list(seed)
+    const projects = seed()
+    save(projects)
+    return list(projects)
   },
 }

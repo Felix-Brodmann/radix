@@ -13,7 +13,7 @@ const fields = [
   ['birth', 'Geburt'], ['death', 'Tod'], ['place', 'Geburtsort'], ['occupation', 'Beruf'],
 ] as const
 
-function PersonForm({ person, close }: { person?: Person; close: () => void }) {
+function PersonForm({ person, close, saved }: { person?: Person; close: () => void; saved?: (id: string) => void }) {
   const { project } = useProject()
   const navigate = useNavigate()
   const [dirty, setDirty] = useState(false)
@@ -42,7 +42,11 @@ function PersonForm({ person, close }: { person?: Person; close: () => void }) {
           save.mutate({ ...values, name: values.name, alternativeNames }, {
             onSuccess: (updated) => {
               close()
-              if (!person) void navigate({ to: '/personen/$id', params: { id: updated.people[0].id } })
+              if (!person) {
+                const id = updated.people[0].id
+                if (saved) saved(id)
+                else void navigate({ to: '/personen/$id', params: { id } })
+              }
             },
           })
         }}>
@@ -74,11 +78,11 @@ function PersonForm({ person, close }: { person?: Person; close: () => void }) {
   )
 }
 
-export function AddPerson() {
+export function AddPerson({ saved }: { saved?: (id: string) => void }) {
   const [open, setOpen] = useState(false)
   return <>
     <Button onClick={() => setOpen(true)}><Plus /> Person hinzufügen</Button>
-    {open && <PersonForm close={() => setOpen(false)} />}
+    {open && <PersonForm close={() => setOpen(false)} saved={saved} />}
   </>
 }
 

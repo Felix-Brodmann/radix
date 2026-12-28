@@ -4,7 +4,8 @@ import { WorkspaceProvider } from './project'
 import { HomePage } from '@/routes/home'
 import { NotFoundPage } from '@/routes/not-found'
 import { People, Profile } from '@/routes/people'
-import { Archive, Families } from '@/routes/archive'
+import { Archive } from '@/routes/archive'
+import { Families, FamilyProfile } from '@/routes/families'
 
 const root = createRootRoute({
   component: () => (
@@ -21,6 +22,7 @@ const routes = [
   createRoute({ getParentRoute: parent, path: '/personen', component: People }),
   createRoute({ getParentRoute: parent, path: '/personen/$id', component: Profile }),
   createRoute({ getParentRoute: parent, path: '/familien', component: Families }),
+  createRoute({ getParentRoute: parent, path: '/familien/$id', component: FamilyProfile }),
   createRoute({ getParentRoute: parent, path: '/quellen', component: Archive }),
   createRoute({ getParentRoute: parent, path: '/notizen', component: Archive }),
   createRoute({

@@ -7,10 +7,17 @@ type Props = {
   close: () => void
   children: ReactNode
   drawer?: boolean
+  wide?: boolean
 }
 
-export function Modal({ title, close, children, drawer }: Props) {
+export function Modal({ title, close, children, drawer, wide }: Props) {
   const [trigger] = useState(() => document.activeElement)
+  const heading = (
+    <Dialog.Title className={drawer ? 'sr-only' : 'font-serif text-2xl font-semibold'}>
+      {title}
+    </Dialog.Title>
+  )
+  const closeButton = <Dialog.Close className="icon-btn close" aria-label="Schließen"><X /></Dialog.Close>
   return (
     <Dialog.Root
       open
@@ -21,20 +28,16 @@ export function Modal({ title, close, children, drawer }: Props) {
       <Dialog.Portal>
         <Dialog.Overlay className="overlay" />
         <Dialog.Content
-          className={drawer ? 'dialog drawer' : 'dialog'}
+          className={drawer ? 'dialog drawer' : wide ? 'dialog dialog-wide' : 'dialog'}
           aria-describedby={undefined}
           onCloseAutoFocus={(event) => {
             event.preventDefault()
             if (trigger instanceof HTMLElement && trigger.isConnected) trigger.focus()
           }}
         >
-          <Dialog.Title className={drawer ? 'sr-only' : 'font-serif text-2xl font-semibold'}>
-            {title}
-          </Dialog.Title>
+          {wide ? <div className="dialog-heading">{heading}{closeButton}</div> : heading}
           {children}
-          <Dialog.Close className="icon-btn close" aria-label="Schließen">
-            <X />
-          </Dialog.Close>
+          {!wide && closeButton}
         </Dialog.Content>
       </Dialog.Portal>
     </Dialog.Root>

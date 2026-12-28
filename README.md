@@ -30,6 +30,16 @@ npm run dev
 
 Im simulierten Betrieb bleiben Änderungen pro Browserprofil und Origin über einen Reload erhalten. Favoriten gelten bis zum Neuladen. Unter **Einstellungen → Demodaten zurücksetzen** stellt Radix nach Bestätigung die ursprünglichen fiktiven Projekte wieder her und löscht lokale Änderungen. Verwende ausschließlich fiktive Daten.
 
+## Familien und Verwandtschaft verwalten
+
+1. Öffne **Familien**. In der Ahrens-Demo kannst du nach „Clara Heller“ suchen oder nach **Ehe** filtern. Das Familienprofil zeigt Mitglieder, Elternschaftstypen und vorhandene Ereignisse.
+2. Wähle **Familie anlegen**, bestimme den Verbandstyp und ordne Personen zu. Über **Neu** kannst du eine fiktive Person direkt im Dialog erfassen. Leere Erwachsenenplätze bleiben unbekannt. Die Elternschaft wird für jedes Kind ausdrücklich gesetzt.
+3. Öffne **Stammbaum**, wähle eine Person und ordne im Detailbereich Eltern, einen Partner oder Kinder zu. Dort lassen sich vorhandene Familienzuordnungen bearbeiten. Die Linienlegende unterscheidet biologische, adoptive und soziale Elternschaft.
+4. Eine Eltern-Kind-Kante entfernst du im Familieneditor über **Keine Zuordnung**. Das Familienprofil bietet außerdem das bestätigte Löschen des ganzen Verbands. Personen und vorhandene Ereignisse bleiben erhalten.
+5. Lade die Seite neu und prüfe den gespeicherten Stand. Vor Änderungen kannst du die fiktiven Ausgangsdaten unter **Einstellungen → Demodaten zurücksetzen** wiederherstellen.
+
+[Vorläufiges Beziehungsmodell und GEDCOM-Abbildung](docs/data-model.md)
+
 ## Prüfen und bauen
 
 Diese Befehle laufen in `apps/web`.
@@ -53,7 +63,7 @@ npx playwright install chromium --only-shell
 npm run test:e2e
 ```
 
-Die Browser-Tests belegen lokal Port 4173 und schreiben Screenshots der Kernansichten und Verwaltungsdialoge nach `test-results/`.
+Die Browser-Tests belegen lokal Port 4173 und schreiben Screenshots der Kernansichten und Verwaltungsdialoge sowie der Familienkonstellationen nach `test-results/`.
 
 ## API-Grundlage
 
@@ -69,4 +79,4 @@ MSW greift auf einen zentralen fiktiven Datenspeicher zu. Entwicklungsserver und
 - [Entwicklungslog mit Prüfprotokoll](docs/development-log.md)
 - [Plan für den fiktiven Demo-Datensatz](docs/demo-daten-plan.md)
 
-Etappen 2.1 und 2.2 decken die API-Grundlage sowie Personen- und Projektverwaltung ab. Im Repository liegt eine GPLv3-Lizenzdatei. Die Projektvorgaben führen die endgültige Lizenzentscheidung noch als offen.
+Etappen 2.1 bis 2.3 decken die API-Grundlage sowie Personen-, Projekt- und Familienverwaltung ab. Im Repository liegt eine GPLv3-Lizenzdatei. Die Projektvorgaben führen die endgültige Lizenzentscheidung noch als offen.

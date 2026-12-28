@@ -365,3 +365,46 @@ kbd {
     background: var(--popover);
   }
 }
+
+.dialog-wide {
+  width: min(660px, 92vw);
+}
+
+.person-picker select,
+.person-picker input {
+  min-width: 0;
+  width: 100%;
+}
+
+.picker-actions,
+.child-picker {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 8px;
+}
+
+.child-assignment {
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.dialog .child-picker > button {
+  margin-top: 21px;
+}
+
+.dialog-wide .dialog-heading {
+  position: sticky;
+  top: -24px;
+  padding-top: 16px;
+  margin-top: -16px;
+  display: flow-root;
+  background: var(--popover);
+  z-index: 3;
+}
+
+.dialog-wide .dialog-heading .close {
+  right: -4px;
+  top: 10px;
+}

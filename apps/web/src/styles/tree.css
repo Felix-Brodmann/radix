@@ -114,13 +114,10 @@
 .legend span {
   gap: 6px;
 }
-.legend span:not(:last-child)::before {
+.legend :is(.biological, .adoption, .social)::before {
   content: '';
   width: 20px;
   border-top: 2px solid var(--graph-edge);
-}
-.legend span:nth-child(2):not(:last-child)::before {
-  border-top: 2px dashed var(--heritage-gold-ink);
 }
 .inspector {
   position: relative;
@@ -200,5 +197,81 @@
     max-height: 60%;
     z-index: 6;
     border-top: 1px solid var(--border);
+  }
+}
+
+.tree-tools-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}
+
+.connections .social {
+  stroke: var(--info);
+  stroke-dasharray: 2 4;
+}
+
+.legend .adoption::before {
+  border-top: 2px dashed var(--heritage-gold-ink);
+}
+
+.legend .social::before {
+  border-top: 2px dotted var(--info);
+}
+
+.tree-node {
+  height: 84px;
+}
+
+.tree-node strong,
+.tree-node small {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.tree-node .shared-ancestor {
+  font-size: 0.6875rem;
+  color: var(--primary);
+}
+
+@media (max-width: 720px) {
+  .tree-tools select:first-child,
+  .tree-tools select:last-of-type {
+    grid-column: span 1;
+  }
+  .tree-tools select:first-child {
+    grid-column: 1 / -1;
+  }
+  .tree-tools-actions {
+    grid-column: 1 / -1;
+    justify-content: space-between;
+    width: 100%;
+  }
+  .tree-node {
+    height: 136px;
+  }
+}
+
+@media (max-width: 720px) {
+  .tree-tools-actions button {
+    margin-left: 0;
+  }
+  .tree-node:has(.shared-ancestor) {
+    padding: 4px;
+    gap: 4px;
+  }
+  .tree-node:has(.shared-ancestor) .avatar {
+    max-height: 24px;
+    max-width: 24px;
+  }
+  .tree-node:has(.shared-ancestor) small {
+    margin-top: 2px;
+  }
+  .tree-node .shared-ancestor {
+    font-size: 0.625rem;
+    line-height: 1.15;
   }
 }

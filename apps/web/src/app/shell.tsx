@@ -26,6 +26,7 @@ import { matches } from '@/features/people/presentation'
 import { Button } from '@/components/ui/button'
 import { Modal } from '@/components/ui/dialog'
 import { Avatar, PersonRow } from '@/components/genealogy/person'
+import { FamilyLink, matchesFamily } from '@/routes/families'
 import { SourceRow } from '@/routes/archive'
 
 const navigation = [
@@ -48,6 +49,7 @@ function SearchDialog({ close }: { close: () => void }) {
   const { project } = useProject()
   const [query, setQuery] = useState('')
   const people = project.people.filter((p) => matches(p, query))
+  const families = query.trim() ? project.families.filter((family) => matchesFamily(project, family, query)) : []
   const sources = project.sources.filter((source) =>
     [source.title, source.reference, source.excerpt]
       .join(' ')
@@ -66,15 +68,25 @@ function SearchDialog({ close }: { close: () => void }) {
         />
       </div>
       <div className="results">
-        {people.length > 0 && <h3>Personen</h3>}
-        {people.map((p) => (
-          <PersonRow key={p.id} person={p} close={close} />
-        ))}
-        {sources.length > 0 && <h3>Quellen</h3>}
-        {sources.map((s) => (
-          <SourceRow key={s.id} source={s} onNavigate={close} />
-        ))}
-        {!people.length && !sources.length && <p role="status">Keine Treffer in diesem Projekt.</p>}
+        {!!people.length && (
+          <section aria-label="Personen">
+            <h3>Personen</h3>
+            {people.map((p) => <PersonRow key={p.id} person={p} close={close} />)}
+          </section>
+        )}
+        {!!families.length && (
+          <section aria-label="Familien">
+            <h3>Familien</h3>
+            {families.map((family) => <FamilyLink project={project} family={family} close={close} key={family.id} />)}
+          </section>
+        )}
+        {!!sources.length && (
+          <section aria-label="Quellen">
+            <h3>Quellen</h3>
+            {sources.map((s) => <SourceRow key={s.id} source={s} onNavigate={close} />)}
+          </section>
+        )}
+        {!people.length && !sources.length && !families.length && <p role="status">Keine Treffer in diesem Projekt.</p>}
       </div>
     </Modal>
   )

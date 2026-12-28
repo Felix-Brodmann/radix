@@ -503,3 +503,28 @@
     padding-left: 16px;
   }
 }
+
+.family-heading {
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.family-child,
+.family-event {
+  border-top: 1px solid var(--border);
+  padding-block: 8px;
+}
+
+.family-roles {
+  color: var(--muted-foreground);
+  padding-left: 12px;
+  margin-bottom: 4px;
+}
+
+.family-event a {
+  text-decoration: underline;
+}
+
+.family-columns {
+  align-items: start;
+}

@@ -11,3 +11,7 @@ export type ErrorBody = components['schemas']['ApiError']
 
 export type PersonInput = components['schemas']['PersonInput']
 export type TreeInput = components['schemas']['TreeInput']
+
+export type Family = components['schemas']['Family']
+export type FamilyInput = components['schemas']['FamilyInput']
+export type Parentage = components['schemas']['Parentage']

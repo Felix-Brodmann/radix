@@ -123,6 +123,43 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/trees/{treeId}/families": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                treeId: components["parameters"]["TreeId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["createFamily"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/trees/{treeId}/families/{familyId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                treeId: components["parameters"]["TreeId"];
+                familyId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["updateFamily"];
+        post?: never;
+        delete: operations["deleteFamily"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/demo/reset": {
         parameters: {
             query?: never;
@@ -161,7 +198,6 @@ export interface components {
             focus: string;
             people: components["schemas"]["Person"][];
             families: components["schemas"]["Family"][];
-            adoptions: components["schemas"]["Adoption"][];
             sources: components["schemas"]["Citation"][];
             notes: components["schemas"]["Note"][];
         };
@@ -184,14 +220,33 @@ export interface components {
             title: string;
             detail: string;
             source?: string;
+            /** @description Optionaler Bezug eines vorhandenen Ereignisses zum Familienverband */
+            familyId?: string;
         };
-        Family: {
-            partners: string[];
-            child: string;
+        Family: components["schemas"]["FamilyMembers"] & {
+            id: string;
         };
-        Adoption: {
+        FamilyInput: components["schemas"]["FamilyMembers"] & {
+            newPeople?: components["schemas"]["NewFamilyPerson"][];
+        };
+        FamilyMembers: {
+            title?: string;
+            /** @enum {string} */
+            union: "unknown" | "marriage" | "partnership" | "parental";
+            adults: string[];
+            children: string[];
+            parentages: components["schemas"]["Parentage"][];
+        };
+        NewFamilyPerson: {
+            /** @description Nur innerhalb dieser Anfrage gültige Referenz */
+            ref: string;
+            name: string;
+        };
+        Parentage: {
             parent: string;
             child: string;
+            /** @enum {string} */
+            kind: "biological" | "adoptive" | "social";
         };
         Citation: {
             id: string;
@@ -210,6 +265,7 @@ export interface components {
         GraphRow: {
             generation: number;
             people: string[];
+            sharedAncestors?: string[];
         };
         TreeList: components["schemas"]["Tree"][];
         TreeInput: {
@@ -332,7 +388,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Sichtbare Personen-IDs je Generation in Layout-Reihenfolge */
+            /** @description Sichtbare Personen-IDs je Generation und gemeinsame Vorfahren der Fokusperson */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -479,6 +535,94 @@ export interface operations {
                     "application/json": components["schemas"]["Workspace"];
                 };
             };
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            500: components["responses"]["Error"];
+        };
+    };
+    createFamily: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                treeId: components["parameters"]["TreeId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FamilyInput"];
+            };
+        };
+        responses: {
+            /** @description Gespeicherter Arbeitsbereich */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Workspace"];
+                };
+            };
+            400: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            500: components["responses"]["Error"];
+        };
+    };
+    updateFamily: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                treeId: components["parameters"]["TreeId"];
+                familyId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FamilyInput"];
+            };
+        };
+        responses: {
+            /** @description Gespeicherter Arbeitsbereich */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Workspace"];
+                };
+            };
+            400: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            500: components["responses"]["Error"];
+        };
+    };
+    deleteFamily: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                treeId: components["parameters"]["TreeId"];
+                familyId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Gespeicherter Arbeitsbereich */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Workspace"];
+                };
+            };
+            400: components["responses"]["Error"];
             404: components["responses"]["Error"];
             409: components["responses"]["Error"];
             500: components["responses"]["Error"];

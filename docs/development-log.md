@@ -103,3 +103,21 @@ Die API-Lesegrundlage ist verifiziert. Die weiteren Workflows der Etappe 2 warte
 | Gerenderte Ansichten | 1440 × 900, 1280 × 800 und 390 × 844, Light und Dark | 48 Aufnahmen der Dialoge und 24 Aufnahmen der Kernansichten erzeugt. Die Dialoge wurden visuell geprüft. Keine in den Tests erkannten axe-core-Verstöße. Mobilgröße in Chromium simuliert. |
 
 Die Dialogaufnahmen liegen in `apps/web/playwright-report/etappe-2-2/`, das Archiv unter `apps/web/playwright-report/Radix-Etappe-2-2.zip`. Beide sind von Git ausgenommen. Etappe 2.2 ist zur Abnahme bereit und die weiteren Workflows warten auf Freigabe.
+
+## 28. Dezember 2026 · Etappe 2.3 · Familien und Verwandtschaft
+
+- Familienübersicht mit Namenssuche, Verbandstyp und Kinderfilter. Das Familienprofil zeigt Mitglieder, explizite Elternschaftstypen und vorhandene Ereignisse. Familienlinks sind in Personenprofilen und der globalen Suche verfügbar.
+- Familienverwaltung und Zuordnungen laufen über OpenAPI 0.3.0, den typisierten Client, TanStack Query und MSW. Inline erfasste Personen werden gemeinsam mit dem Familienverband gespeichert. Die Mock-API validiert Projektgrenzen, Rollen, Selbstbeziehungen, Duplikate und Zyklen für den gesamten betroffenen Projektgraphen. Beim Entfernen einer Kante oder eines Verbands bleiben Personen und Ereignisse erhalten.
+- Der versionierte Speicher überführt Etappe 2.2 beim Lesen in das neue Modell und schreibt bei der nächsten Mutation nach `radix-demo-v2`. Der bestehende Reset stellt die aktualisierten Ausgangsdaten wieder her. Kardinalitäten, kanonische Kanten, Ableitung von Geschwistern, Löschregeln und vorläufige GEDCOM-Abbildung stehen im [Datenmodell](data-model.md).
+- React Flow bleibt Grundlage des Stammbaums. Die Generationen folgen dem Abstammungsgraphen. Gemeinsame Vorfahren erscheinen einmal mit mehreren Verbindungen. Aus dem Detailbereich lassen sich Familienzuordnungen öffnen, ergänzen und entfernen. Die Ansicht behält Fokus, Tiefe, Zoom und Verschiebung bei Änderungen derselben Abfrage bei. Bei neuen Fokuspersonen wird der neue Ausschnitt eingepasst.
+- Im Browser wurden die Ergebnisgruppen der globalen Suche und die Feldnamen im Familieneditor präzisiert. Bei der visuellen Prüfung wurden der Text gemeinsamer Vorfahren für kleine Karten verdichtet, Anschlüsse von Partnerschafts- und Abstammungslinien getrennt und der Titel des scrollbaren Familieneditors sichtbar gehalten.
+
+| Prüfung | Befehl / Umgebung | Ergebnis |
+| --- | --- | --- |
+| API-Typen und Patch | `npm run api:generate`, `npm run api:check`, `git diff --check` | Bestanden. |
+| Frontend | `npm run lint`, `npm run typecheck`, `npm run build` | Bestanden. Der bekannte Vite-Hinweis zur Direktive `"use no memo"` bleibt bestehen. |
+| Unit-, DOM- und API-Tests | `npm run test` | 16 von 16 bestanden. Enthält Voll- und Halbgeschwister, Adoption und soziale Elternschaft, Lebenszyklus eines Verbands, gemeinsame Vorfahren, Integritätsfehler und Speicherupgrade aus Etappe 2.2. |
+| Browser | `npm ci`, `npm run test:e2e -- --workers=3` in Chromium im lokalen Playwright-Container `mcr.microsoft.com/playwright:v1.66.1-noble`, Node 26.15.1 und npm 11.21.3 | Final 33 von 33 bestanden. E2E deckt Mehrkind- und Patchworkfamilien, Adoption, fehlende Eltern, Bearbeiten im Graph, Persistenz, Löschung und einen simulierten Speicherfehler mit erfolgreichem Wiederholen ab. Frühere Läufe zeigten mehrdeutige Selektoren und Zeitüberschreitungen in konkurrierenden Läufen. |
+| Sichtprüfung und axe-core | Hell und Dunkel bei 1440 × 900, 1280 × 800 und 390 × 844 | 30 Aufnahmen der neuen Ansichten und Dialoge archiviert. Sichtprüfung einschließlich der finalen Linienführung und mobilen Karten. Keine automatisiert erkannten axe-core-Verstöße im abschließenden Lauf. Schmaler Viewport in Chromium simuliert. |
+
+Die lokale [Screenshot-Galerie](../apps/web/playwright-report/etappe-2-3/index.html) und das ZIP-Archiv liegen im von Git ausgenommenen `apps/web/playwright-report/`. Die Stammbaumtiefe ist im Prototyp auf zwei Generationen begrenzt. Dichte Graphen können Linienkreuzungen enthalten. Die offenen Fragen zu widersprüchlichen Elternschaftsaussagen, Wiederverheiratung desselben Paars und zur GEDCOM-Abbildung sind im Datenmodell festgehalten. Etappe 2.3 ist zur Abnahme bereit.

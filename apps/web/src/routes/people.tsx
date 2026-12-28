@@ -15,6 +15,8 @@ import { AddPerson, PersonActions } from '@/components/genealogy/person-editor'
 import { Button } from '@/components/ui/button'
 import { matches, relatives, sourcesFor, years } from '@/features/people/presentation'
 import type { Person } from '@/api/types'
+import { familiesFor } from '@/features/families/relationships'
+import { FamilyLink } from './families'
 import { SourceRow } from './archive'
 import { NotFoundPage } from './not-found'
 
@@ -226,6 +228,7 @@ export function Profile() {
               <PersonRow person={person} meta={role} key={person.id} />
             ))}
             {!family.length && <p className="muted">Noch keine Beziehungen erfasst.</p>}
+            {familiesFor(project, id).map((entry) => <FamilyLink project={project} family={entry} key={entry.id} />)}
           </section>
           <section className="panel">
             <h2>Quellen</h2>

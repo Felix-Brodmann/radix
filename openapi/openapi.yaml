@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Radix API
-  version: 0.2.0
+  version: 0.3.0
   description: Vorläufiger Vertrag für den Frontend-Prototyp.
 servers:
   - url: /api/v1
@@ -75,7 +75,7 @@ paths:
             enum: [1, 2]
       responses:
         '200':
-          description: Sichtbare Personen-IDs je Generation in Layout-Reihenfolge
+          description: Sichtbare Personen-IDs je Generation und gemeinsame Vorfahren der Fokusperson
           content:
             application/json:
               schema:
@@ -171,6 +171,62 @@ paths:
         '404': { $ref: '#/components/responses/Error' }
         '409': { $ref: '#/components/responses/Error' }
         '500': { $ref: '#/components/responses/Error' }
+  /trees/{treeId}/families:
+    parameters:
+      - $ref: '#/components/parameters/TreeId'
+    post:
+      operationId: createFamily
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/FamilyInput' }
+      responses:
+        '201':
+          description: Gespeicherter Arbeitsbereich
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Workspace' }
+        '400': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '500': { $ref: '#/components/responses/Error' }
+  /trees/{treeId}/families/{familyId}:
+    parameters:
+      - $ref: '#/components/parameters/TreeId'
+      - name: familyId
+        in: path
+        required: true
+        schema: { type: string, minLength: 1 }
+    put:
+      operationId: updateFamily
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/FamilyInput' }
+      responses:
+        '200':
+          description: Gespeicherter Arbeitsbereich
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Workspace' }
+        '400': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '500': { $ref: '#/components/responses/Error' }
+    delete:
+      operationId: deleteFamily
+      responses:
+        '200':
+          description: Gespeicherter Arbeitsbereich
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Workspace' }
+        '400': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '500': { $ref: '#/components/responses/Error' }
   /demo/reset:
     post:
       operationId: resetDemo
@@ -212,7 +268,7 @@ components:
         name: { type: string }
     Workspace:
       type: object
-      required: [id, name, place, focus, people, families, adoptions, sources, notes]
+      required: [id, name, place, focus, people, families, sources, notes]
       properties:
         id: { type: string }
         name: { type: string }
@@ -224,9 +280,6 @@ components:
         families:
           type: array
           items: { $ref: '#/components/schemas/Family' }
-        adoptions:
-          type: array
-          items: { $ref: '#/components/schemas/Adoption' }
         sources:
           type: array
           items: { $ref: '#/components/schemas/Citation' }
@@ -261,22 +314,57 @@ components:
         title: { type: string }
         detail: { type: string }
         source: { type: string }
+        familyId: { type: string, description: Optionaler Bezug eines vorhandenen Ereignisses zum Familienverband }
     Family:
+      allOf:
+        - $ref: '#/components/schemas/FamilyMembers'
+        - type: object
+          required: [id]
+          properties:
+            id: { type: string }
+    FamilyInput:
+      allOf:
+        - $ref: '#/components/schemas/FamilyMembers'
+        - type: object
+          properties:
+            newPeople:
+              type: array
+              items: { $ref: '#/components/schemas/NewFamilyPerson' }
+    FamilyMembers:
       type: object
-      required: [partners, child]
+      required: [union, adults, children, parentages]
       properties:
-        partners:
+        title: { type: string, maxLength: 100 }
+        union:
+          type: string
+          enum: [unknown, marriage, partnership, parental]
+        adults:
           type: array
-          minItems: 2
           maxItems: 2
+          uniqueItems: true
           items: { type: string }
-        child: { type: string }
-    Adoption:
+        children:
+          type: array
+          uniqueItems: true
+          items: { type: string }
+        parentages:
+          type: array
+          items: { $ref: '#/components/schemas/Parentage' }
+    NewFamilyPerson:
       type: object
-      required: [parent, child]
+      required: [ref, name]
+      properties:
+        ref: { type: string, minLength: 1, description: Nur innerhalb dieser Anfrage gültige Referenz }
+        name: { type: string, minLength: 1, maxLength: 100 }
+    Parentage:
+      type: object
+      required: [parent, child, kind]
       properties:
         parent: { type: string }
         child: { type: string }
+        kind:
+          type: string
+          enum: [biological, adoptive, social]
     Citation:
       type: object
       required: [id, person, title, reference, excerpt, date]
@@ -301,6 +389,10 @@ components:
       properties:
         generation: { type: integer, minimum: 0 }
         people:
+          type: array
+          items: { type: string }
+
+        sharedAncestors:
           type: array
           items: { type: string }
 

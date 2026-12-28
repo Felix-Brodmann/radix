@@ -6,7 +6,7 @@ import { client, readResponse } from './client'
 
 const server = setupServer(...handlers)
 beforeAll(() => server.listen({ onUnhandledRequest: 'error' }))
-afterEach(() => localStorage.removeItem('radix-demo-v1'))
+afterEach(() => localStorage.removeItem('radix-demo-v2'))
 afterAll(() => server.close())
 
 async function workspace(treeId: string) {
