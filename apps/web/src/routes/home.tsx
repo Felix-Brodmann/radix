@@ -1,22 +1,78 @@
 import { Link } from '@tanstack/react-router'
-import { ArrowRight } from 'lucide-react'
+import { ArrowRight, BookOpen, HeartHandshake, Layers3, MapPin, Network, UsersRound } from 'lucide-react'
+import { useProject } from '@/app/project'
+import { AddPerson, PersonRow } from '@/components/genealogy/person'
 import { Button } from '@/components/ui/button'
+import { NoteRow } from './archive'
+import { generations } from '@/features/tree/layout'
 
 export function HomePage() {
+  const { project } = useProject()
+  const stats = [
+    { label: 'Personen', value: project.people.length, icon: UsersRound, to: '/personen' },
+    { label: 'Familien', value: project.families.length, icon: HeartHandshake, to: '/familien' },
+    { label: 'Generationen', value: generations(project).size, icon: Layers3, to: '/stammbaum' },
+    { label: 'Quellen', value: project.sources.length, icon: BookOpen, to: '/quellen' },
+  ] as const
   return (
-    <section className="space-y-6 border-t border-border pt-6">
-      <div className="space-y-2">
-        <h1 className="font-serif text-3xl leading-9 font-medium">Ahnenforschung</h1>
-        <p className="max-w-md text-sm/6 text-muted-foreground">
-          Die Projektgrundlage steht. Als Nächstes entsteht der interaktive Prototyp
-          für Personen, Stammbäume und Quellen.
-        </p>
+    <div className="page overview">
+      <section className="project-title">
+        {project.id === 'ahrens' && (
+          <img src="/demo/lindenwerder.jpg" alt="Fiktive Ansicht von Lindenwerder" />
+        )}
+        <div>
+          <h1>{project.name}</h1>
+          <p>
+            <MapPin size={16} />
+            {project.place}
+          </p>
+          <div className="actions">
+            <AddPerson />
+            <Button asChild variant="outline">
+              <Link to="/stammbaum">
+                <Network />
+                Stammbaum öffnen
+              </Link>
+            </Button>
+          </div>
+        </div>
+      </section>
+      <section className="stats" aria-label="Projektstatistik">
+        {stats.map(({ label, value, icon: Icon, to }) => (
+          <Link key={to} to={to}>
+            <span className="stat-icon">
+              <Icon />
+            </span>
+            <span>
+              <b>{value}</b> {label}
+            </span>
+          </Link>
+        ))}
+      </section>
+      <div className="columns">
+        <section className="panel">
+          <div className="section-head">
+            <h2>Zuletzt bearbeitet</h2>
+            <Link to="/personen">
+              Alle Personen <ArrowRight />
+            </Link>
+          </div>
+          {project.people.slice(0, 5).map((p) => (
+            <PersonRow key={p.id} person={p} meta={p.updated} />
+          ))}
+        </section>
+        <section className="panel">
+          <div className="section-head">
+            <h2>Forschungsnotizen</h2>
+            <Link to="/notizen">
+              Alle <ArrowRight />
+            </Link>
+          </div>
+          {project.notes.map((note) => (
+            <NoteRow note={note} key={note.title} />
+          ))}
+        </section>
       </div>
-      <Button asChild>
-        <Link to="/projektstand">
-          Projektstand ansehen <ArrowRight aria-hidden="true" />
-        </Link>
-      </Button>
-    </section>
+    </div>
   )
 }

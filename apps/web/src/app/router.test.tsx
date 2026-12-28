@@ -6,11 +6,17 @@ import { router } from './router'
 afterEach(() => {
   cleanup()
   vi.restoreAllMocks()
+  vi.unstubAllGlobals()
 })
 
-test('rendert die Startseite mit einem Link zum Projektstand', async () => {
+test('rendert das Familienprojekt und seine Kennzahlen', async () => {
   // jsdom stellt keine Scroll-Position bereit.
   vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
+  vi.stubGlobal('matchMedia', () => ({
+    matches: false,
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+  }))
   const testRouter = createRouter({
     routeTree: router.routeTree,
     history: createMemoryHistory({ initialEntries: ['/'] }),
@@ -18,7 +24,6 @@ test('rendert die Startseite mit einem Link zum Projektstand', async () => {
 
   render(<RouterProvider router={testRouter} />)
 
-  expect(await screen.findByRole('heading', { level: 1, name: 'Ahnenforschung' })).toBeTruthy()
-  expect(screen.getByRole('link', { name: 'Projektstand ansehen' }).getAttribute('href'))
-    .toBe('/projektstand')
+  expect(await screen.findByRole('heading', { level: 1, name: 'Familie Ahrens' })).toBeTruthy()
+  expect(screen.getByRole('link', { name: '7 Personen' }).getAttribute('href')).toBe('/personen')
 })
