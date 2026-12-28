@@ -22,7 +22,8 @@ import {
   Sun,
   UsersRound,
 } from 'lucide-react'
-import { demoMode, ProjectManager, ResetDemoDialog } from '@/components/genealogy/project-manager'
+import { demoMode } from '@/api/runtime'
+import { ProjectManager, ResetDemoDialog } from '@/components/genealogy/project-manager'
 import { useProject } from './project'
 import { matches } from '@/features/people/presentation'
 import { Button } from '@/components/ui/button'
@@ -97,28 +98,14 @@ function SearchDialog({ close }: { close: () => void }) {
 }
 
 export function AppShell() {
-  const { project, projects, switchTo, pinned } = useProject()
+  const { project, projects, switchTo, pinned, theme, setTheme } = useProject()
   const path = useLocation({ select: (location) => location.pathname })
   const navigate = useNavigate()
   const [dialog, setDialog] = useState<DialogName>()
   const [collapsed, setCollapsed] = useState(false)
-  const [theme, setTheme] = useState(() => localStorage.getItem('radix-theme') ?? 'system')
   const current = navigation.find((item) => path === item.path || path.startsWith(item.path + '/'))
   const person = project.people.find((p) => path === '/personen/' + p.id)
   const close = () => setDialog(undefined)
-  useEffect(() => {
-    const media = window.matchMedia('(prefers-color-scheme: dark)')
-    function apply() {
-      document.documentElement.classList.toggle(
-        'dark',
-        theme === 'dark' || (theme === 'system' && media.matches),
-      )
-    }
-    apply()
-    localStorage.setItem('radix-theme', theme)
-    media.addEventListener('change', apply)
-    return () => media.removeEventListener('change', apply)
-  }, [theme])
   useEffect(() => {
     function shortcut(event: KeyboardEvent) {
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {

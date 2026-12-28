@@ -15,6 +15,7 @@ if (!container) {
 const root = createRoot(container)
 
 async function start() {
+  // Keep the build flags at the import so Vite can omit the demo bundle in production.
   if (import.meta.env.DEV || import.meta.env.MODE === 'mock') {
     const { startMockApi } = await import('@/mocks/browser')
     await startMockApi()

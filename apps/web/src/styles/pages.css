@@ -553,3 +553,8 @@
 }
 .timeline-actions .actions { margin-top: 8px; }
 .research-list h2:has(svg) { display: flex; align-items: center; gap: 8px; }
+
+.project-title > div, .directory-row > *, .research-entry { min-width: 0; }
+.project-title h1, .research-entry, .research-meta, .research-references {
+  overflow-wrap: anywhere;
+}

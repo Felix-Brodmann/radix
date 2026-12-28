@@ -85,12 +85,17 @@ export const commands = {
 export function useWorkspaceMutation<T>(write: (input: T) => Promise<Project>) {
   const cache = useQueryClient()
   return useMutation({
+    scope: { id: 'api-write' },
     mutationFn: write,
     onSuccess: async (project) => {
       const key = workspaceQuery(project.id).queryKey
-      await cache.cancelQueries({ queryKey: key })
+      const graphKey = ['trees', project.id, 'graph']
+      await Promise.all([
+        cache.cancelQueries({ queryKey: key }),
+        cache.cancelQueries({ queryKey: graphKey }),
+      ])
       cache.setQueryData(key, project)
-      await cache.invalidateQueries({ queryKey: ['trees', project.id, 'graph'] })
+      await cache.invalidateQueries({ queryKey: graphKey })
     },
   })
 }
@@ -98,6 +103,7 @@ export function useWorkspaceMutation<T>(write: (input: T) => Promise<Project>) {
 export function useTreeMutation<T>(write: (input: T) => Promise<Project | TreeSummary[]>) {
   const cache = useQueryClient()
   return useMutation({
+    scope: { id: 'api-write' },
     mutationFn: write,
     onSuccess: async (result) => {
       await cache.cancelQueries({ queryKey: treesQuery.queryKey })

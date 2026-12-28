@@ -368,7 +368,7 @@ export interface components {
     schemas: {
         ApiError: {
             /** @enum {string} */
-            code: "invalid_request" | "not_found" | "conflict" | "internal_error";
+            code: "invalid_request" | "not_found" | "conflict" | "internal_error" | "invalid_mock_snapshot";
             message: string;
         };
         Tree: {

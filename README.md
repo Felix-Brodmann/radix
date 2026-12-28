@@ -28,7 +28,7 @@ npm run dev
 - Personen ohne Verknüpfungen lassen sich im Profil nach Bestätigung löschen. Bestehende Familienbeziehungen, Belege und Notizen schützen eine Person vor Löschung.
 - Der Projektwähler bietet Umbenennen und Löschen. Beim Löschen eines Projekts werden nach Bestätigung alle zugehörigen Daten entfernt.
 
-Im simulierten Betrieb bleiben Änderungen pro Browserprofil und Origin über einen Reload erhalten. Favoriten gelten bis zum Neuladen. Unter **Einstellungen → Demodaten zurücksetzen** stellt Radix nach Bestätigung die ursprünglichen fiktiven Projekte wieder her und löscht lokale Änderungen. Verwende ausschließlich fiktive Daten.
+Im simulierten Betrieb bleiben Änderungen pro Browserprofil und Origin über einen Reload erhalten. Favoriten gelten bis zum Neuladen. Unter **Einstellungen → Demodaten zurücksetzen** stellt Radix nach Bestätigung die ursprünglichen fiktiven Projekte wieder her und löscht lokale Änderungen. Verwende ausschließlich fiktive Daten. Bei einer Fehlermeldung zu beschädigten Demodaten bleiben die vorhandenen Daten bis zur Bestätigung des angebotenen Resets erhalten.
 
 ## Familien und Verwandtschaft verwalten
 
@@ -39,6 +39,14 @@ Im simulierten Betrieb bleiben Änderungen pro Browserprofil und Origin über ei
 5. Lade die Seite neu und prüfe den gespeicherten Stand. Vor Änderungen kannst du die fiktiven Ausgangsdaten unter **Einstellungen → Demodaten zurücksetzen** wiederherstellen.
 
 [Vorläufiges Beziehungsmodell und GEDCOM-Abbildung](docs/data-model.md)
+
+## Quellenorientiert forschen
+
+1. Starte mit `npm run dev` in `apps/web`. Lege unter **Orte** einen fiktiven Ort mit historischem Namen an.
+2. Erfasse unter **Ereignisse** oder im Personenprofil eine Geburt und eine Taufe. Verwende denselben Ort und eine Originalangabe wie „um 1887“.
+3. Lege unter **Quellen** ein fiktives Kirchenbuch an. Öffne es und erfasse eine konkrete Fundstelle. Wähle als Bezug ein Ereignis, eine Person oder eine Eltern-Kind-Beziehung.
+4. Öffne Emil Hellers Zeitleiste und vergleiche die überlieferten Geburtsdaten von 1911 und 1912. Die bevorzugte und die widersprüchliche Angabe sind am selben Ereignis sichtbar.
+5. Lege unter **Forschungsnotizen** eine offene Frage an, verknüpfe die Quelle und markiere die Recherche nach der Bearbeitung als abgeschlossen. Prüfe den Stand nach einem Reload.
 
 ## Prüfen und bauen
 
@@ -54,6 +62,7 @@ Diese Befehle laufen in `apps/web`.
 | `npm run build` | Typecheck und statischer Vite-Produktions-Build nach `dist/` |
 | `npm run build:mock` | Demo-Build mit MSW nach `dist-mock/` |
 | `npm run preview -- --mode mock` | Lokale Vorschau des zuvor gebauten Demo-Frontends |
+| `npm run test:prod` | Produktions-Build mit gleichursprünglichen REST-Testantworten, ohne aktive Mock-API |
 | `npm run test:e2e` | Playwright mit Chromium und axe-core auf dem Demo-Build bei drei Bildschirmgrößen |
 
 Einmalig für Playwright den Testbrowser installieren und dann die Browser-Tests ausführen.
@@ -78,5 +87,7 @@ MSW greift auf einen zentralen fiktiven Datenspeicher zu. Entwicklungsserver und
 - [Arbeitsanweisungen](AGENTS.md)
 - [Entwicklungslog mit Prüfprotokoll](docs/development-log.md)
 - [Plan für den fiktiven Demo-Datensatz](docs/demo-daten-plan.md)
+- [Abschlussbericht zum Frontend- und Mock-API-Prototyp](docs/frontend-abschlussbericht.md)
+- [Technische Bestandsaufnahme für Etappe 3](docs/backend-bestandsaufnahme.md)
 
-Etappen 2.1 bis 2.3 decken die API-Grundlage sowie Personen-, Projekt- und Familienverwaltung ab. Im Repository liegt eine GPLv3-Lizenzdatei. Die Projektvorgaben führen die endgültige Lizenzentscheidung noch als offen.
+Etappen 2.1 bis 2.5 schließen den Frontend- und Mock-API-Prototyp ab. Der Abschlussbericht enthält die manuelle Gesamtabnahme und den Übergabestand für Etappe 3. Im Repository liegt eine GPLv3-Lizenzdatei. Die Projektvorgaben führen die endgültige Lizenzentscheidung noch als offen.

@@ -418,3 +418,9 @@ kbd {
 .research-links details { padding: 8px 0; border-top: 1px solid var(--border); }
 .research-links label { display: flex; flex-direction: row; align-items: baseline; gap: 8px; margin-top: 4px; }
 .research-links input[type='checkbox'] { width: auto; min-height: auto; accent-color: var(--primary); }
+
+.project-picker strong {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.project-picker svg { flex-shrink: 0; }

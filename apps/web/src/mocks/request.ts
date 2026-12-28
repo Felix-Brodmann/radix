@@ -1,16 +1,20 @@
 import { HttpResponse } from 'msw'
 import type { ErrorBody, Project } from '@/api/types'
 
-export class Rejected extends Error {
-  constructor(public readonly status: 400 | 404 | 409, message: string) {
-    super(message)
-  }
-}
+import { Rejected } from './rejected'
+import { InvalidSnapshot } from './snapshot'
+
+export { Rejected }
 
 export function respond<T extends Record<string, unknown> | object[]>(write: () => T, status = 200) {
   try {
     return HttpResponse.json(write(), { status })
   } catch (error) {
+    if (error instanceof InvalidSnapshot) {
+      return HttpResponse.json<ErrorBody>(
+        { code: 'invalid_mock_snapshot', message: error.message }, { status: 500 },
+      )
+    }
     if (error instanceof Rejected) {
       const codes = { 400: 'invalid_request', 404: 'not_found', 409: 'conflict' } as const
       return HttpResponse.json<ErrorBody>(

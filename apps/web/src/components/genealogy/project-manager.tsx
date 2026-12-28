@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button'
 import { Modal } from '@/components/ui/dialog'
 import { ConfirmChange, SaveError } from './manage-dialog'
 
-export const demoMode = import.meta.env.DEV || import.meta.env.MODE === 'mock'
+import { demoMode } from '@/api/runtime'
 
 export function ProjectManager({ projects, active, select, close }: {
   projects: TreeSummary[]
@@ -104,7 +104,7 @@ export function ProjectManager({ projects, active, select, close }: {
   )
 }
 
-export function ResetDemoDialog({ close }: { close: () => void }) {
+export function ResetDemoDialog({ close, recovery = false }: { close: () => void; recovery?: boolean }) {
   const reset = useTreeMutation(commands.resetDemo)
   return <ConfirmChange title="Demodaten zurücksetzen" confirm="Jetzt zurücksetzen"
     busy={reset.isPending} error={reset.error} close={close}
@@ -114,7 +114,9 @@ export function ResetDemoDialog({ close }: { close: () => void }) {
         window.location.assign('/')
       }).catch(() => undefined)
     }}>
-    Alle lokalen Änderungen und neu angelegten Projekte werden gelöscht. Die beiden ursprünglichen Demoprojekte werden wiederhergestellt.
+    {recovery
+      ? 'Der beschädigte lokale Datenstand wird durch die beiden ursprünglichen Demoprojekte ersetzt. Eigene lokale Änderungen gehen dabei verloren.'
+      : 'Alle lokalen Änderungen und neu angelegten Projekte werden gelöscht. Die beiden ursprünglichen Demoprojekte werden wiederhergestellt.'}
   </ConfirmChange>
 }
 

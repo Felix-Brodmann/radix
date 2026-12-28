@@ -6,17 +6,17 @@ import { mockStore } from './store'
 import { writes } from './writes'
 import { familyWrites } from './family-writes'
 
+import { Rejected, respond } from './request'
 import { researchWrites } from './research-writes'
 
 export const handlers = [
   ...researchWrites,
   ...writes,
   ...familyWrites,
-  http.get(apiPath + '/trees', () => HttpResponse.json(mockStore.listTrees())),
-  http.get<{ treeId: string }>(apiPath + '/trees/:treeId/workspace', ({ params }) => {
-    const project = mockStore.workspace(params.treeId)
-    return project ? HttpResponse.json(project) : missing('Das Familienprojekt wurde nicht gefunden.')
-  }),
+  http.get(apiPath + '/trees', () => respond(() => mockStore.listTrees())),
+  http.get<{ treeId: string }>(apiPath + '/trees/:treeId/workspace', ({ params }) =>
+    respond(() => getWorkspace(params.treeId)),
+  ),
   http.get<{ treeId: string }>(apiPath + '/trees/:treeId/graph', ({ params, request }) => {
     const { searchParams } = new URL(request.url)
     const direction = searchParams.get('direction')
@@ -29,15 +29,18 @@ export const handlers = [
         { status: 400 },
       )
     }
-    const project = mockStore.workspace(params.treeId)
-    if (!project) return missing('Das Familienprojekt wurde nicht gefunden.')
-    if (!project.people.some((person) => person.id === focus)) {
-      return missing('Die Fokusperson wurde in diesem Projekt nicht gefunden.')
-    }
-    return HttpResponse.json(graphRows(project, focus, direction, Number(depth)))
+    return respond(() => {
+      const project = getWorkspace(params.treeId)
+      if (!project.people.some((person) => person.id === focus)) {
+        throw new Rejected(404, 'Die Fokusperson wurde in diesem Projekt nicht gefunden.')
+      }
+      return graphRows(project, focus, direction, Number(depth))
+    })
   }),
 ]
 
-function missing(message: string) {
-  return HttpResponse.json<ErrorBody>({ code: 'not_found', message }, { status: 404 })
+function getWorkspace(id: string) {
+  const project = mockStore.workspace(id)
+  if (!project) throw new Rejected(404, 'Das Familienprojekt wurde nicht gefunden.')
+  return project
 }

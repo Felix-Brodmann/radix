@@ -1,4 +1,4 @@
-# Vorläufiges Beziehungsmodell · Etappe 2.3
+# Vorläufiges genealogisches Datenmodell
 
 ```mermaid
 erDiagram
@@ -21,7 +21,7 @@ Das Diagramm beschreibt den fachlichen Stand des Prototyps. Im JSON-Vertrag lieg
 - Unbekannte Eltern brauchen keinen Personendatensatz. Ein Kind kann einem Verband zugeordnet sein, obwohl nur ein Elternteil bekannt ist oder alle Elternangaben fehlen. Ein Kind kann mehreren Verbänden angehören, etwa seiner Geburts- und Adoptivfamilie.
 - Geschwister werden aus der Menge bekannter biologischer Eltern abgeleitet. Zwei identische, vollständig bekannte Elternmengen ergeben Vollgeschwister. Ein bekannter gemeinsamer Elternteil und vollständig bekannte abweichende Eltern ergeben Halbgeschwister. Bei fehlenden Angaben bleibt die genauere Einstufung offen.
 - Ein Eltern-Kind-Paar hat in dieser Etappe projektweit genau einen Typ und einen besitzenden Verband. Zwei Erwachsenen-IDs bilden höchstens einen Partnerschaftsverband. Mehrere Partnerschaften einer Person mit verschiedenen Personen sind möglich. Wiederverheiratungen desselben Paars, konkurrierende Aussagen und die zeitliche Gültigkeit von Beziehungen sind Modellfragen für Etappe 3.
-- Vorhandene Ereignisse bleiben personengebunden. Die optionale Referenz `familyId` macht sie im Familienprofil auffindbar. Die Migration ordnet die bekannten Ehe- und Adoptionsereignisse der Ahrens-Demo zu. Beim Löschen des Verbands wird die Referenz gelöst, das Ereignis bleibt erhalten.
+- Ereignisse können einer Person, einer Familie oder beiden zugeordnet sein. Beim Löschen eines Verbands bleiben Ereignisse mit Personenbezug erhalten. Eigenständige Familienereignisse, Notizverknüpfungen und Belege zu einer Kante schützen den Verband vor der Löschung.
 
 ## Integrität, API und Speicherung
 
@@ -29,7 +29,7 @@ Das Projekt ist die Gültigkeitsgrenze für Personen-IDs. MSW prüft bei jedem S
 
 Ein Verband wird über `POST /trees/{treeId}/families` angelegt und über `PUT` oder `DELETE` auf der einzelnen Familienressource geändert. Das PUT ersetzt die Rollenlisten und Kanten des Verbands. Rollenwahl und Elternschaft sind getrennte Eingaben. Das Entfernen einer Kante oder eines Verbands löscht keine Personen. Solange eine Person in einem Verband referenziert ist, verhindert die API deren Löschung. Das Entfernen einer Mitgliedschaft mit verknüpftem Familienereignis wird abgewiesen. Beim bestätigten Auflösen des ganzen Verbands verbleiben diese Ereignisse in den Personenprofilen.
 
-Der Mock-Speicher liest `radix-demo-v2` oder leitet beim ersten Zugriff die neue Struktur aus `radix-demo-v1` ab. Beim nächsten Schreibzugriff wird der migrierte Stand unter dem neuen Schlüssel gespeichert. Der alte Stand bleibt als Vorgängerversion erhalten. Jede erfolgreiche Mutation liefert den Arbeitsbereich für TanStack Query und invalidiert den Graph des Projekts. Der Speicher ist browser- und originbezogen. Parallele Bearbeitung über mehrere Tabs bleibt ohne Konfliktabgleich.
+Der Mock-Speicher lädt den jeweils neuesten Stand. Stände aus `radix-demo-v1` und `radix-demo-v2` werden beim Lesen auf das Forschungsmodell migriert und beim nächsten Schreibzugriff unter `radix-demo-v3` gespeichert. Ältere Schlüssel bleiben als Vorgängerversion erhalten. Jede erfolgreiche Mutation liefert den Arbeitsbereich für TanStack Query und invalidiert den Graph des Projekts. Der Speicher ist browser- und originbezogen. Parallele Bearbeitung über mehrere Tabs bleibt ohne Konfliktabgleich.
 
 ## Stammbaum
 
@@ -39,4 +39,38 @@ Die Sicht wird über Fokus, Richtung und Tiefe abgefragt. Generationen folgen de
 
 Ein späterer Import kann einen GEDCOM-`FAM`-Datensatz auf einen Familienverband abbilden. Partner- und Kindreferenzen bestimmen zunächst die Mitgliedschaft. Elternschaftstypen werden aus der jeweiligen Version und den vorhandenen Angaben abgeleitet. Der Import muss unbekannte oder unklare Abstammung als solche erhalten. Beim Export werden die kanonischen Kanten sowie Familienrollen zusammen ausgewertet. Paarbezogene und gemischte Elternschaftstypen können je nach GEDCOM-Version auf Familienebene nicht verlustfrei darstellbar sein. Solche Fälle brauchen explizite Abbildungsregeln und einen Bericht.
 
-Offen bleiben insbesondere stabile Belegverknüpfungen zu einzelnen Elternschaftsaussagen, Mehrdeutigkeiten in importierten Rollen, Halbgeschwister bei lückenhaften Angaben, weitere soziale Rollen, Wiederverheiratung desselben Paars und das Layout sehr großer Ausschnitte.
+Offen bleiben Mehrdeutigkeiten in importierten Rollen, weitere soziale Rollen, Wiederverheiratung desselben Paars und das Layout sehr großer Ausschnitte.
+
+## Forschungsmodell · Etappe 2.4
+
+```mermaid
+erDiagram
+    PROJEKT ||--o{ ORT : verwaltet
+    ORT o|--o{ PERSON : geburtsort
+    ORT o|--o{ EREIGNIS : findet_statt
+    PERSON o|--o{ EREIGNIS : beteiligt
+    FAMILIENVERBAND o|--o{ EREIGNIS : betrifft
+    PROJEKT ||--o{ QUELLE : verwaltet
+    QUELLE ||--o{ BELEG : enthaelt
+    BELEG }o--|| AUSSAGEBEZUG : dokumentiert
+    PROJEKT ||--o{ FORSCHUNGSNOTIZ : verwaltet
+    FORSCHUNGSNOTIZ ||--o{ NOTIZVERKNUEPFUNG : verknuepft
+```
+
+- **Ereignis.** Typ, optionale Bezeichnung, Beschreibung, Ort und Originaldatum. Eine optionale Genauigkeit stammt aus der Eingabe. Sortierung in der Zeitleiste orientiert sich am ersten erkennbaren Jahr. Mindestens eine Person oder Familie ist erforderlich. Bei beiden Bezügen muss die Person Mitglied der Familie sein. Explizite Geburts- und Todesereignisse bestimmen die kompakte Anzeige. Die bisherigen Personfelder bleiben als Fallback erhalten.
+- **Ort.** Projektbezogener wiederverwendbarer Datensatz mit historischen Namen, geografischer Zuordnung als Text und optionalem Koordinatenpaar. Personen und Ereignisse referenzieren seine ID. Historische Verwaltungsgrenzen und Orts-Hierarchien bleiben Modellfragen.
+- **Quelle und Beleg.** Eine Quellenbeschreibung kann viele konkrete Fundstellen haben. Der Beleg enthält Fundstelle, transkribierten Text, Forschungsnotiz, Aussagebezeichnung und überlieferten Wert. Der Typ des Zielbezugs bestimmt, ob eine Personen-ID, eine Ereignis-ID oder das Tripel aus Familie, Eltern-ID und Kind-ID verwendet wird. Die API verifiziert Ziel und Quelle innerhalb desselben Projekts.
+- **Aussagen und Widersprüche.** Pro Ziel und gleich benannter Aussage ist eine bevorzugte Angabe zulässig. Alternative, widersprüchliche und unbewertete Angaben bleiben sichtbar und behalten ihren eigenen überlieferten Wortlaut. Die Einordnung eines Belegs verändert das erfasste Ereignisdatum nicht. Ein Vertrauenswert ist eine optionale Einschätzung.
+- **Forschungsnotiz.** Plaintext, Status und beliebige projektbezogene Links zu Personen, Familien, Ereignissen und Quellen. Neue Notizen speichern Erstellungs- und Änderungszeitpunkte. Migrierte Angaben wie „Gestern“ bleiben Originaltext. Ein exakter Erstellungszeitpunkt wird nur bei neuen Notizen gespeichert.
+- **Integrität.** Referenzierte Quellen, Orte und Ereignisse werden vor Löschung geschützt. Bevorzugte Belege müssen vor dem Löschen umgestuft werden. Belegte Elternschaftskanten können erst nach dem Lösen ihrer Belege geändert werden. Änderungen an Belegziel, Fundstelle und Einordnung erfolgen über die Belegbearbeitung.
+
+### Offene Fragen für Etappe 3
+
+Eigenständige Aussage-IDs und mehrere Belege pro Aussage, differenzierte Widerspruchsbeziehungen statt eines einzelnen Status pro Fundstelle, zeitabhängige Ortszuordnung, stabile IDs für Elternschaftskanten, mehrere Ereignisbeteiligte sowie strukturierte historische Datumswerte und Kalender. Die aktuelle API ist ein Prototypvertrag. Sie übernimmt Freitext und vorhandene Präzisionsangaben ohne Kalenderumrechnung.
+
+
+## Integration und Übergabe
+
+Der Mock-Speicher prüft beim Lesen die Version, die erforderlichen Felder und Listen, eindeutige IDs und zentrale referenzielle Regeln des migrierten Stands. Die jeweils neueste vorhandene Version ist maßgeblich. Fehler lassen den gespeicherten Wert bis zu einem bestätigten Reset unverändert. Die Browser-App hält Cache und Projektzustand getrennt. Das Datenmodell bleibt vorläufig.
+
+Die vollständige Verantwortlichkeitsübersicht der Entitäten und Endpunkte einschließlich Transaktionsgrenzen, Löschregeln, GEDCOM-Fragen und Entscheidungspunkten für SQLite steht in der [technischen Bestandsaufnahme](backend-bestandsaufnahme.md).

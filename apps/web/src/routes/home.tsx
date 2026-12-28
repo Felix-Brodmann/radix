@@ -9,11 +9,12 @@ import { generations } from '@/features/tree/layout'
 
 export function HomePage() {
   const { project } = useProject()
+  const generationCount = generations(project).size
   const stats = [
     { label: project.people.length === 1 ? 'Person' : 'Personen', value: project.people.length, icon: UsersRound, to: '/personen' },
     { label: 'Familien', value: project.families.length, icon: HeartHandshake, to: '/familien' },
-    { label: generations(project).size <= 1 && project.people.length ? 'Generation' : 'Generationen', value: project.people.length ? Math.max(1, generations(project).size) : 0, icon: Layers3, to: '/stammbaum' },
-    { label: 'Quellen', value: project.sources.length, icon: BookOpen, to: '/quellen' },
+    { label: generationCount === 1 ? 'Generation' : 'Generationen', value: generationCount, icon: Layers3, to: '/stammbaum' },
+    { label: project.sources.length === 1 ? 'Quelle' : 'Quellen', value: project.sources.length, icon: BookOpen, to: '/quellen' },
   ] as const
   return (
     <div className="page overview">

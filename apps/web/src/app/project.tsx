@@ -1,8 +1,11 @@
-import { createContext, useContext, useState, type ReactNode } from 'react'
+import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { treesQuery, workspaceQuery } from '@/api/queries'
 import type { Project, TreeSummary } from '@/api/types'
-import { NoProjects } from '@/components/genealogy/project-manager'
+import { ApiError } from '@/api/client'
+import { demoMode } from '@/api/runtime'
+import { Button } from '@/components/ui/button'
+import { NoProjects, ResetDemoDialog } from '@/components/genealogy/project-manager'
 import { ReadState } from '@/components/genealogy/read-state'
 
 export type Filters = { query: string; place: string; status: string; sort: string }
@@ -14,6 +17,8 @@ type Workspace = {
   switchTo: (id: string) => void
   filters: Filters
   setFilters: (filters: Filters) => void
+  theme: string
+  setTheme: (theme: string) => void
   pinned: string[]
   togglePin: (id: string) => void
 }
@@ -29,7 +34,23 @@ export function useProject() {
 export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const [active, setActive] = useState(() => sessionStorage.getItem('radix-project'))
   const [filters, setFilters] = useState(defaults)
-  const [pins, setPins] = useState(['clara', 'emil', 'johann', 'rosa'])
+  const [pins, setPins] = useState<Record<string, string[]>>({ ahrens: ['clara', 'emil', 'johann'], moeller: ['rosa'] })
+  const [theme, setTheme] = useState(() => localStorage.getItem('radix-theme') ?? 'system')
+  const [recovery, setRecovery] = useState(false)
+  useEffect(() => {
+    const media = window.matchMedia('(prefers-color-scheme: dark)')
+    function apply() {
+      document.documentElement.classList.toggle('dark', theme === 'dark' || theme === 'system' && media.matches)
+    }
+    apply()
+    media.addEventListener('change', apply)
+    return () => media.removeEventListener('change', apply)
+  }, [theme])
+
+  function changeTheme(value: string) {
+    localStorage.setItem('radix-theme', value)
+    setTheme(value)
+  }
   const trees = useQuery(treesQuery)
   const treeId = trees.data?.find(({ id }) => id === active)?.id ?? trees.data?.[0]?.id
   const workspace = useQuery(workspaceQuery(treeId))
@@ -38,6 +59,21 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     setFilters(defaults)
     setActive(id)
     sessionStorage.setItem('radix-project', id)
+  }
+
+  const error = trees.error ?? workspace.error
+  if (demoMode && error instanceof ApiError && error.body?.code === 'invalid_mock_snapshot') {
+    return (
+      <main className="page reading stack">
+        <h1>Demodaten können nicht geladen werden</h1>
+        <p role="alert">Der lokale Demodatenstand ist beschädigt oder unvollständig. Er bleibt bis zu deiner Bestätigung erhalten.</p>
+        <div className="actions">
+          <Button variant="outline" onClick={() => void (trees.error ? trees.refetch() : workspace.refetch())}>Erneut versuchen</Button>
+          <Button variant="destructive" onClick={() => setRecovery(true)}>Demodaten zurücksetzen</Button>
+        </div>
+        {recovery && <ResetDemoDialog recovery close={() => setRecovery(false)} />}
+      </main>
+    )
   }
 
   if (!trees.data) {
@@ -53,13 +89,16 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const project = workspace.data
 
   function togglePin(id: string) {
-    setPins((current) => (current.includes(id) ? current.filter((key) => key !== id) : [...current, id]))
+    setPins((current) => {
+      const existing = current[project.id] ?? []
+      return { ...current, [project.id]: existing.includes(id) ? existing.filter((key) => key !== id) : [...existing, id] }
+    })
   }
 
-  const pinned = pins.filter((id) => project.people.some((person) => person.id === id))
+  const pinned = (pins[project.id] ?? []).filter((id) => project.people.some((person) => person.id === id))
   return (
     <Context.Provider value={{
-      project, projects: trees.data, switchTo, filters, setFilters, pinned, togglePin,
+      project, projects: trees.data, switchTo, filters, setFilters, theme, setTheme: changeTheme, pinned, togglePin,
     }}>
       {children}
     </Context.Provider>
