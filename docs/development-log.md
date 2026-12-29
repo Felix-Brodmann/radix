@@ -251,4 +251,28 @@ Der Browser-Volltest ist abgeschlossen. Der Nutzer hat Etappe 3.3 einschließlic
 | `CGO_ENABLED=0 GOMODCACHE=/tmp/radix-go-mod GOCACHE=/tmp/radix-go-build go test -count=1 -v ./...` und `go vet ./...` mit denselben Variablen in `apps/api`, `/tmp/radix-sqlc-1.32/sqlc compile` | SQLite-, REST- und SQL-Prüfungen bestanden. |
 | `npm run lint`, `npm run typecheck`, `npm run api:check`, `npm run test`, `npm run build` in `apps/web` | Bestanden, 27 von 27 Vitest-Tests. Bekannter Vite-Hinweis bleibt. Die bereits freigegebene Browser-Matrix wurde für die Dokumentationsetappe nicht erneut ausgeführt. |
 
-[Prüfgrenzen und Roundtrip-Abnahme](gedcom/verification.md) · [Fiktive Testdateien und erwartete Ergebnisse](../tests/fixtures/gedcom/README.md). Etappe 3.4 liegt zur Abnahme vor.
+[Prüfgrenzen und Roundtrip-Abnahme](gedcom/verification.md) · [Fiktive Testdateien und erwartete Ergebnisse](../tests/fixtures/gedcom/README.md). Etappe 3.4 ist abgeschlossen und grundsätzlich freigegeben.
+
+## 29. Dezember 2026 · Etappe 3.5 · Architekturprüfung und Freigabevorbereitung
+
+- Unabhängiger Architektur- und Qualitätsaudit über Domänenmodell, SQLite-Schema (31 STRICT-Tabellen), SQL-Abfragen, REST-Vertrag 1.0.0 (120 Operationen auf 64 Pfaden), GEDCOM-Strategie, Sicherheit, Datenschutz, Betrieb/Backup, Frontend-Prototyp und Werkzeugkette auf `feat/data-model` (Ausgangscommit `ca05cf0`).
+- **Abschlussempfehlung: `CONDITIONAL GO`** für Etappe 4. Die Grundarchitektur (Domänenmodell, SQLite-Integrität, Local-first-Stack, GEDCOM-Konzept) ist tragfähig; fünf konkrete, nachgewiesene Ebenenbrüche bzw. offene Punkte müssen vor Start bzw. im jeweiligen Etappe-4-Teilabschnitt ausdrücklich freigegeben werden:
+  1. `Assertion.supersedesId` ohne DB-Spalte (R-01) und fehlender Index `audit_log(operation_id)` für `POST /trees` (R-05) sowie ungenutzter Autoindex `sqlite_autoindex_questions_2` (17,66 MiB bei 50k, R-08).
+  2. Rollen- und Inhaltswiderspruch zwischen `TreeOverview.recentActivity` (`viewer`) und `GET /trees/{treeId}/activity` (`owner`, R-02).
+  3. Lokaler Loopback-Sitzungs-Bootstrap (`radix_session` via Einmal-Launch-Token + Host-/Origin-Middleware), konkretisiert in [ADR 0012](decisions/0012-sicherheit-und-lokale-sitzung.md) (R-06).
+  4. Permanente Unlöschbarkeit aktiver Merge-Ziele + fehlendes `person_redirect` in `ObjectKind` (R-03), `focus_person_id`-Löschverhalten (R-09), `portraitMediaId`-Projektion (R-04) und Tippfehler `listPlaceHierarchys` (R-15).
+  5. Freigabe des gestaffelten Etappe-4-MVP-Schnitts (72 priorisierte Kernoperationen zuerst) sowie Pinning von `sqlc 1.32.0` (R-10).
+- Die sechs offenen GEDCOM-Architekturentscheidungen (Importoriginale, Aufträge, Dateijournal, Datumsgrenzen, Datenschutzfelder, additive REST-Endpunkte & UI) wurden konkretisiert ([gedcom-decisions.md](audit/gedcom-decisions.md)); nur das Dateijournal empfiehlt sich bereits ab Etappe 4.8 für Medien, der Rest bleibt sauber in Etappe 6.
+- Es wurden keine produktiven Schema-, API- oder Anwendungscode-Änderungen vorgenommen; alle isolierten DB-Messproben liefen außerhalb des Repositories über `go test -overlay`.
+
+| Prüfung | Ergebnis |
+| --- | --- |
+| `go mod verify`, `go generate ./internal/httpapi` + `cmp`, `CGO_ENABLED=0 go vet ./...`, `CGO_ENABLED=0 go test -count=1 -v ./...` in `apps/api` (Go 1.26.1, SQLite 3.54.1, `GOMODCACHE=/tmp/radix-go-mod`) | **Bestanden.** Byte-identische Codegen; alle SQLite-Integritäts-, Migrations-, WAL-, Merge-, Zyklus-, FTS5- und 42 OpenAPI-Vertragstests grün. |
+| `/tmp/radix-sqlc-1.32/sqlc compile && sqlc generate` (`sqlc 1.32.0`) | **Bestanden** (17 Abfragen; `traversal.sql` handgeschrieben). |
+| Isolierte Audit-Proben (`dbstat` bei 5k/50k Personen; `ON UPDATE CASCADE`-Triggerprüfung) | **Bestanden.** 50k = 461,55 MiB (nach `VACUUM` 423,09 MiB), 75,7 % Indizes (349,53 MiB). `ON UPDATE CASCADE` feuert `preferred_ancestry_update` (kein Zyklus-Bypass); drei geringe CHECK-Feinlücken (`start_era=''`, Whitespace-`place_text`, `place_parts='[]'`) nachgewiesen. |
+| `python3 tests/gedcom/binary_fixtures.py`, `check_fixtures.py`, `node tests/gedcom/independent_validator.cjs /tmp/radix-gedcom-validation`, `go test tests/gedcom/stream_test.go` | **Bestanden.** 8 Binärartefakte, 30 Fixtures, 12/12 Standarddateien ohne Diagnosen (`@domorium/validator 2.4.0`), 50.000-Zeilen-Stream-Probe grün. |
+| `npm run api:check`, `npm run lint`, `npm run typecheck`, `npm run test`, `npm run build`, `npm run build:mock` in `apps/web` (Node 24.10.0, npm 11.6.0) | **Bestanden.** **27/27** Vitest-Tests; beide Builds grün (bekannter Hinweis `use no memo` ohne Risiko). |
+| Sauberes `npm ci`, `npm run test:prod` und `npm run test:e2e -- --workers=1 --retries=0` im Docker-Container `mcr.microsoft.com/playwright:v1.66.1-noble` (Node 26.15.1, npm 11.21.3) | **Bestanden.** 401 Pakete sauber installiert, **1/1** Produktions-Smoke-Test, **54/54** Mock-Browsertests in 3,2 min (0 Retries, 0 Fehler, Hell/Dunkel/System + `axe-core`). |
+| Online-CVE-Prüfung (`govulncheck`, `npm audit`) | **Offen** (Offline-Sandbox ohne Registry-Zugang; in Etappe 4.1 / CI nachzuholen). |
+
+[Architekturprüfbericht & Abschlussbericht Etappe 3](audit/architecture-review.md) · [Traceability, Schema & REST](audit/traceability-and-contracts.md) · [Sicherheit & Betrieb](audit/security-and-operations.md) · [GEDCOM-Entscheidungen](audit/gedcom-decisions.md) · [MVP, Etappe 4/5 & Tests](audit/roadmap-and-testing.md) · [Technisches Prüfprotokoll](audit/verification-report.md). Etappe 3.5 ist abgeschlossen und wartet auf ausdrückliche Freigabe vor Beginn von Etappe 4.
