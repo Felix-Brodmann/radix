@@ -66,7 +66,7 @@ Etappe 1 ist zur Abnahme bereit. Etappe 2 wartet auf Freigabe.
 
 ## 28. Dezember 2026 · Etappe 2 · API-Lesegrundlage
 
-- [OpenAPI 3.1](../openapi/openapi.yaml) beschreibt drei GET-Endpunkte unter `/api/v1`. Die Projektliste liefert ID und Name, der Arbeitsbereich bündelt die Daten für Übersicht, Personenliste, Profile, globale Suche und Archiv. Der Graph liefert sichtbare Personen-IDs nach Generation und nimmt Fokus, Richtung und Tiefe entgegen.
+- [OpenAPI 3.1 des Prototyps](../openapi/legacy/prototype-0.4.1.yaml) beschreibt drei GET-Endpunkte unter `/api/v1`. Die Projektliste liefert ID und Name, der Arbeitsbereich bündelt die Daten für Übersicht, Personenliste, Profile, globale Suche und Archiv. Der Graph liefert sichtbare Personen-IDs nach Generation und nimmt Fokus, Richtung und Tiefe entgegen.
 - `npm run api:generate` erzeugt `apps/web/src/api/schema.d.ts`. openapi-fetch verwendet diesen Typvertrag. TanStack Query verwaltet Cache und Ladezustände mit projektbezogenen Schlüsseln und gibt Abbruchsignale an den Client weiter. Die Oberfläche zeigt Ladefehler mit einer Aktion zum Wiederholen.
 - Die MSW-Handler beziehen ihre Antworten aus `apps/web/src/mocks/store.ts`. Browser-MSW ist im Vite-Dev-Modus und im ausdrücklich gebauten Demo-Modus aktiv. Der Demo-Build schreibt nach `dist-mock/`. Der Produktions-Build schreibt nach `dist/` und erwartet eine gleichursprüngliche API. Node-MSW nutzt in Tests dieselben Handler.
 - Der Arbeitsbereich liefert bewusst den vollständigen kleinen Demo-Datensatz. Für größere Datenbestände sind paginierte oder gezielte Einzelabfragen vorgesehen. Die bestehende temporäre Personenerfassung und Favoriten bleiben lokaler Zustand im Tab.
@@ -159,3 +159,144 @@ Die lokale [Screenshot-Galerie](../apps/web/playwright-report/etappe-2-4/index.h
 | Visueller Audit und axe-core | Hell und Dunkel bei 1440 × 900, 1280 × 800 und 390 × 844 geprüft. Keine automatisiert erkannten Verstöße. 90 Aufnahmen im lokalen Prüfarchiv. |
 
 Der Frontend- und Mock-API-Prototyp ist als Referenz für Etappe 3 zur Abnahme bereit.
+
+## 29. Dezember 2026 · Etappe 3.1 · Genealogisches Domänenmodell
+
+- Arbeitsbranch `feat/data-model` wurde vom integrierten Stand der Etappe 2 (`f8922a4`) erstellt. Der [Abgleich des Prototyps](domain-model-transition.md) basiert auf dem OpenAPI-Vertrag 0.4.1 sowie Formularen, Abfragen, Projektionen, MSW-Schreibpfaden und Local-Storage-Migrationen.
+- Das [Domänenmodell](domain-model.md) schlägt typisierte Aussagen mit stabiler ID, einen Auswahlverweis je Fachfrage und n:m-Bewertungen konkreter Fundstellen vor. Familienmitgliedschaft, Partnerschaftsepisode und Elternschaft haben getrennte Verantwortlichkeiten. Historische Datums- und Ortsangaben bewahren den Wortlaut und lassen ihn getrennt von Deutung und Suchprojektion prüfen.
+- Vier ER-Diagramme, ein Abstammungsdiagramm, ein [Glossar](domain-glossary.md) und [zwölf fiktive Verifikationsfälle](domain-model-examples.md) begleiten den Entwurf. Die [GEDCOM-Matrix](gedcom-compatibility.md) basiert auf FamilySearch GEDCOM 5.5.1 mit Errata, GEDCOM 7.0.18 und der zugehörigen GEDZIP-Spezifikation. Konkrete Programmkompatibilität und Roundtrip-Prüfung folgen mit der GEDCOM-Abbildung.
+- Fünf [ADRs](decisions/) dokumentieren Alternativen und Folgen. Aussage-/Belegmodell, Graphsemantik, stabile UUIDv7-Identitäten mit Merge sowie Rollen- und Auditgrenzen sind ausdrücklich zur manuellen Freigabe markiert.
+- Der Umfang des Branches ist auf Repository-Dokumentation beschränkt. SQLite-Schema, API-Vertrag, Go-Fachlogik, GEDCOM-Umsetzung und UI bleiben in ihren jeweiligen Folgeetappen. Etappe 3.2 wartet auf Freigabe.
+
+| Prüfung | Befehl / Ergebnis |
+| --- | --- |
+| Bestehende Unit-, DOM- und API-Tests | `cd apps/web` und `npm run test` mit Node 24.10.0. **24 von 24 bestanden.** |
+| Generierte API-Typen | `cd apps/web` und `npm run api:check` bestanden. `git diff --exit-code HEAD -- apps openapi` bestätigt den unveränderten Implementierungs- und Vertragsstand. |
+| Diagramme | `node /tmp/radix-domain-diagrams/check.mjs docs/domain-model.md docs/domain-model-examples.md` hat fünf Blöcke mit Mermaid 11 geparst und mit jsdom als SVG ausgegeben. Temporäre Installation außerhalb des Repositorys. Textmaße sind simuliert, die Darstellung auf GitHub wurde nicht visuell geprüft. |
+| Dokumentation und Fallprüfung | `python3 /tmp/radix-domain-diagrams/check-docs.py` und `git diff --check` bestanden. Temporärer Dokumentencheck für Links, zwölf Fallüberschriften, fünf ADRs und Leerraum. Separate Berechnung des julianischen Beispiels und Pfadprüfung der zyklischen Hypothese bestanden. Die Fälle prüfen den fachlichen Vorschlag und sind keine Backend-Tests. |
+| Frontend-Abnahme | Lint, Typecheck, Build und Browser-Matrix wurden für diese Dokumentationsetappe nicht erneut ausgeführt. Die letzte vollständige App-Abnahme steht im [Abschlussbericht der Etappe 2](frontend-abschlussbericht.md). |
+
+## 29. Dezember 2026 · Etappe 3.2 · Relationales SQLite-Datenmodell
+
+- Auf `feat/data-model` wurde das freigegebene Domänenmodell in 31 STRICT-Tabellen, zwei Lesesichten und Datenbankregeln für Präferenzen, projektgebundene Belege, Graphzyklen und Personenweiterleitungen überführt. Die Goose-Migration ist die ausführbare Definition. [Datenmodell, ER-Diagramme und Wörterbuch](relational-data-model.md)
+- Aussagen verwenden einen gemeinsamen typisierten Anker. Überlieferte Datums- und Ortsangaben werden an vorhandenen Belegpaaren in Befundgruppen gebündelt. Die reguläre Lebensdatenprojektion liest die einzeln bevorzugten Werte. [ADR 0006](decisions/0006-physische-aussagen-und-befundgruppen.md)
+- UUIDv7 bleibt kanonischer TEXT. Die Vergleichsmessung beziffert den höheren Platzbedarf gegenüber BLOB. Projektlöschung, direkte Aliasziele und atomisches Audit sind relational vorbereitet. SQLite-WAL, Wiederherstellung und koordinierte Medienbereinigung haben ein gemeinsames Betriebskonzept. [ADR 0007](decisions/0007-sqlite-identitaeten-und-transaktionen.md) · [SQLite-Betrieb](sqlite-operation.md)
+- Die [API-Übergabe](domain-model-transition.md#übergabe-aus-etappe-32) konkretisiert die spätere Projektion von Lebensdaten, Familienepisoden, bevorzugten Kanten, Belegen und Notizen. OpenAPI 0.4.1 und `apps/web` stimmen mit dem freigegebenen Ausgangsstand überein.
+
+| Prüfung | Befehl und Ergebnis |
+| --- | --- |
+| Goose und Integrität | `CGO_ENABLED=0 go test -count=1 -v ./...` in `apps/api` gegen temporäre SQLite-Dateien, Go 1.26.1, Goose 3.24.3 und modernc 1.64.0 mit SQLite 3.54.1. Up, wiederholtes Up, abgewiesenes Down bei Daten, Down bei leerem Testbestand, anschließendes Up und sämtliche 18 Fachfälle bestanden. `PRAGMA integrity_check` meldete `ok`. `foreign_key_check` blieb leer. |
+| Abfragen und Werkzeugkette | `go mod verify` und `CGO_ENABLED=0 go vet ./...` bestanden. `sqlc compile` und `sqlc generate` mit 1.32.0 bestanden, 17 erzeugte Abfragen kompiliert. Zwei rekursive SQL-Abfragen laufen direkt mit dem SQLite-Treiber und sind in der Suite enthalten. FTS5-Sondierung bestanden. Die Aufnahme des Indexes in eine spätere Suchfunktion ist offen. |
+| Messung | `RADIX_SCHEMA_BENCH=1 CGO_ENABLED=0 go test -count=1 -v ./internal/database -run 'TestQueryPlansAndSyntheticScale|TestUUIDStorageComparison'`. 100, 5.000 und 50.000 Personen, jeweils mit analysiertem Abfrageplan und warmem Laufzeitmedian. Gesonderter UUID-Vergleich. [Messwerte und Grenzen](sqlite-verification.md#abfragekosten) |
+| Frontend lokal | `npm run lint`, `npm run typecheck`, `npm run test`, `npm run build` und `npm run api:check` in `apps/web`, Node 24.10.0 und npm 11.6.0. Alle erfolgreich, 24 von 24 Tests. Der bekannte Vite-Hinweis zur Direktive `"use no memo"` besteht fort. |
+| Frontend im Browser | Sauberes `npm ci`, `npm run test:prod` und `npm run test:e2e -- --workers=3` in `mcr.microsoft.com/playwright:v1.66.1-noble`, Node 26.15.1 und npm 11.21.3. 1 Produktions-Smoke-Test und 54 Mock-Browsertests bestanden, inklusive Hell/Dunkel, axe-core und 1440 × 900, 1280 × 800 und 390 × 844. Mobiler Dark-Stammbaum und Desktop-Profil im Light Mode stichprobenartig visuell geprüft. |
+| Entwicklungsstand | `git diff --exit-code HEAD -- apps/web openapi`, `git diff --check` und Mermaid-11-Prüfung. Drei neue ER-Blöcke geparst und mit jsdom als SVG gerendert. Die Textmaße der Diagrammprüfung sind simuliert. |
+
+Die ausdrücklich offenen Fachregeln stehen bei den [Integritätszuständigkeiten](relational-data-model.md#aufteilung-der-invarianten). Die relationale Etappe liegt zur Abnahme vor. Der REST-Vertrag folgt nach Freigabe.
+
+## 29. Dezember 2026 · Etappe 3.3 · Verbindliche REST-API
+
+- `feat/data-model` enthält den [REST-Vertrag 1.0.0](../openapi/openapi.yaml) mit 120 Operationen auf 64 Pfaden. Die gemeinsame Basis ist `/api/v1` mit UUIDv7, paginierten Fachlisten, projektbezogenen Lesemodellen, Revisionsvorbedingungen und RFC-9457-Problemen. Personen bieten atomare Namen-/Lebensdatenänderungen. Familienbefehle erfassen Mitgliedschaft, Episode und Elternschaft getrennt. Präferenzwechsel und Befundherkunft bleiben je Aussage sichtbar. Medien und Merge haben eigene HTTP-Abläufe. [Konventionen, Rollen und Fehler](rest-api.md)
+- oapi-codegen 2.9.0, runtime 1.10.1, nullable 1.2.0, Chi 5.5.0 und kin-openapi 0.153.0 sind über das Go-Modul und seine Prüfsummen gebunden. Der Web-Generator bleibt bei openapi-typescript 7.13.0 mit openapi-fetch 0.17.0 und bestehendem npm-Lockfile. [Werkzeugentscheidung](decisions/0008-rest-contract-and-tooling.md) · [Fachbefehle, Revision und Alias](decisions/0009-rest-commands.md)
+- Der bisherige Prototyp erzeugt und nutzt seinen eigenen eingefrorenen Typvertrag 0.4.1. Die [Migrationsmatrix](rest-api-migration.md) ordnet alle Altoperationen ein und beschreibt die spätere Umstellung von Daten, Views, MSW und Caches. [Abfragen, Transaktionen und Grenzen des SQLite-Modells](rest-api-persistence.md) dokumentiert u. a. bevorzugte Verneinung in `PreferredLifeFacts`, Graphaufwand, Löschschutz historischer Familienzuordnungen und Merge-Blocker für strukturelle Selbsthypothesen. Die freigegebene Goose-Migration und die vorhandenen SQL-Dateien sind identisch zum Ausgangsstand.
+
+| Prüfung | Befehl und Ergebnis |
+| --- | --- |
+| Verbindlicher OpenAPI-Vertrag | `CGO_ENABLED=0 go test -count=1 -v ./internal/httpapi` in `apps/api`. Formale Validierung von 120 Operationen, Rollenmetadaten und Problemformaten. **42 fiktive HTTP-Beispiele** validiert, darunter **9 absichtlich ungültige Requests** und **18 Problemantworten**. Die Beispiele prüfen u. a. mehrere Namen, widersprüchliche Geburtsdaten, Befundgruppen, Präferenzen, Adoption, zyklische Hypothesen, gemeinsame Vorfahren, Kalender, Projektisolation, Referenzschutz, Merge, Alt-IDs, Revision und Suche. |
+| Go-Codegen und isolierter Transport | `go generate ./internal/httpapi` und `cmp` gegen den vorigen Output bestanden. Go 1.26.1 auf macOS arm64, CGO aus. Drei tatsächliche Aufrufe am generierten Chi-Testadapter prüfen Personenanlage-Transport, explizit leere Präferenz mit typisierter Konfliktantwort und Multipart-Upload eines synthetischen Dokuments. Ein Typprüfungstest prüft ausgelassen/null/Wert und geschachtelte Go-Union. Die Testantworten stammen aus Fixtures, es läuft kein produktiver Handler. |
+| Alternative OpenAPI-Versionen | Temporäre 3.1.2-Kopie mit Standard-Nullbarkeit erzeugte in beiden Generatoren Typen und bestand den isolierten Go-Vertragslauf. Eine 3.2.0-Probe erzeugte in Go eine `QUERY`-Operation, die der TypeScript-Generator in seinem Ergebnis ausließ. Der endgültige Vertrag bleibt bei 3.0.4. |
+| SQLite und sqlc | `go mod verify`, `CGO_ENABLED=0 go test -count=1 -v ./...` und `CGO_ENABLED=0 go vet ./...` bestanden. Bestehende Goose-, Fremdschlüssel-, WAL-, Integritäts-, Forschung-, Elternschafts- und Merge-Suite unter SQLite 3.54.1. `sqlc compile` und `sqlc generate` mit sqlc 1.32.0 bestanden, kompletter Go-Testlauf kompiliert die 17 generierten Abfragen. |
+| SQLite-Messregression | `RADIX_SCHEMA_BENCH=1 CGO_ENABLED=0 go test -count=1 ./internal/database -run 'TestQueryPlansAndSyntheticScale\|TestUUIDStorageComparison'` bestanden. Bestehende synthetische Größenstufen und UUID-Vergleich. |
+| Web und OpenAPI-Typen | `npm run lint`, `npm run typecheck`, `npm run api:generate`, `npm run api:check`, `npm run test` und `npm run build` in `apps/web` bestanden. Node 24.10.0 und npm 11.6.0. **27/27** Vitest-Tests, davon drei neue openapi-fetch-Transporttests und 24 bestehende Prototyptests. Der bekannte Vite-Hinweis zur Direktive `use no memo` besteht fort. |
+| Produktions-Smoke im Browser | **1/1 bestanden** im lokal vorhandenen `mcr.microsoft.com/playwright:v1.66.1-noble`, Node 26.15.1, npm 11.21.3. Nach `npm ci --no-audit --no-fund --fetch-retries=1` prüfte `npm run test:prod` die gleichursprünglichen REST-Testantworten und den fehlenden aktiven Service Worker. |
+| Browserregression, erster Lauf | `npm run test:e2e -- --workers=3` im selben Container gestartet. Drei dokumentierte Fälle bestanden, drei Fälle meldeten Fehler, anschließend verlor der Docker-Dienst die Verbindung (`unexpected EOF`). Lokale Chromium- und Edge-Ersatzläufe brachen bereits beim Browserstart ab (`SIGTRAP` bzw. `SIGABRT`). Der vollständige Wiederholungslauf steht im nachfolgenden Prüfprotokoll. |
+| Ergänzende Browser-Sichtprüfung | `npm run dev -- --host 127.0.0.1 --port 5173 --strictPort` in `apps/web`. In Yab die Übersicht, Emils Profil und den widersprüchlichen Schulregisterbeleg geöffnet, Fokuswechsel zum Stammbaum mit sichtbarer Adoptionslinie und Listenansicht geprüft. Systemdarstellung dunkel, Graph in Hell und abschließend Rückkehr zu System. Screenshots von Belegdialog und Graph visuell geprüft. Diese Stichprobe deckt die vollständige Geräte- und axe-Matrix nicht ab. |
+| Bestand und Patch | `git diff --check` und Vergleich mit `HEAD` bestanden. Legacy-YAML und eingefrorene TypeScript-Typen bleiben bytegleich. Keine Frontend-Ansicht und kein MSW-Handler mussten für den neuen Vertrag umgebaut werden. |
+
+Die Vertragsproben ersetzen keine produktiven Fachoperationen. Etappe 4 benötigt insbesondere die echte Projekt-/Revisionsprüfung, die Ausführung der SQLite-Transaktionen, Fehlerabbildung, Kalenderarithmetik und Dateiveröffentlichung.
+
+### Prüfprotokoll der Browser-Nachprüfung für Etappe 3.3
+
+Docker Engine 29.0.1 war wieder erreichbar und meldete 8 CPUs sowie rund 6 GiB RAM. Der vollständige Lauf nutzte das lokal vorhandene Image `mcr.microsoft.com/playwright:v1.66.1-noble` für Linux arm64 mit Playwright 1.66.1, Chromium Headless Shell 161.0.8219.4, Node 26.15.1 und npm 11.21.3. Das Repository war schreibgeschützt eingebunden. Die Installation und der Mock-Build liefen in einer frischen Kopie im Container. Der Container erhielt 3 CPUs, 3 GiB RAM und 512 MiB Shared Memory.
+
+```sh
+npm ci --no-audit --no-fund --fetch-retries=1
+npm run test:e2e -- --workers=1 --retries=0 --reporter=line,json
+```
+
+| Playwright-Projekt | Viewport | Ergebnis |
+| --- | --- | --- |
+| `desktop-1440` | 1440 × 900 | 18 von 18 bestanden |
+| `desktop-1280` | 1280 × 800 | 18 von 18 bestanden |
+| `schmal-390` | 390 × 844 mit Touch-Simulation | 18 von 18 bestanden |
+| Gesamt | Hell, Dunkel und Systemdarstellung mit den vorhandenen axe-core-Prüfungen | **54 von 54 bestanden** in 2 Min. 48 Sek. Kein ausgelassener, wiederholter oder fehlgeschlagener Test. |
+
+Die drei zuvor fehlgeschlagenen Fälle bei 1440 × 900 bestanden im ersten Versuch. Das waren die Personen- und Projektverwaltung in Hell, die Zuordnung gemeinsamer Vorfahren in Hell und der größere Familiengraph mit begrenzter Tiefe. Testfälle, Playwright-Konfiguration, Abhängigkeiten und ausgeführter Mock-Frontendcode entsprachen dem Stand vor Etappe 3.3. Der vollständige Wiederholungslauf ergab keinen Hinweis auf eine Regression aus Etappe 3.3. Die freigegebenen Architekturentscheidungen bleiben gültig.
+
+Der Lauf erzeugte 234 Screenshots. Das helle Desktop-Personenprofil und der dunkle mobile Stammbaum wurden stichprobenartig visuell geprüft. Die Artefakte liegen im lokal von Git ignorierten Playwright-Verzeichnis. [JSON-Bericht](../apps/web/playwright-report/stage33-acceptance/report.json) · [Konsolenprotokoll](../apps/web/playwright-report/stage33-acceptance/playwright.log) · [Personenprofil](../apps/web/playwright-report/stage33-acceptance/test-results/ui-audit-Arbeitsansichten-im-Systemtheme-·-light-desktop-1440/personenprofil.png) · [Mobiler Stammbaum](../apps/web/playwright-report/stage33-acceptance/test-results/ui-audit-Arbeitsansichten-im-Systemtheme-·-dark-schmal-390/stammbaum.png)
+
+Der Browser-Volltest ist abgeschlossen. Der Nutzer hat Etappe 3.3 einschließlich Architekturentscheidungen und Browser-Nachprüfung für abgeschlossen erklärt und Etappe 3.4 freigegeben.
+
+## 29. Dezember 2026 · Etappe 3.4 · GEDCOM-Kompatibilitätskonzept
+
+- Das [Konzept](gedcom-compatibility.md) legt als Ziele 5.5.1 mit Errata, 7.0 nach Referenzrevision 7.0.18 und GEDZIP 7.0 fest. [Mapping](gedcom/mapping.md), [fachliche Transformationen](gedcom/semantics.md), [Import-/Exportarchitektur](gedcom/architecture.md) und [Quellen](gedcom/references.md) basieren auf dem Ist-Stand der Goose-Migration, den SQL-Projektionen und dem freigegebenen REST-Vertrag.
+- Kompatibler Export projiziert bevorzugte Werte und legitime zusätzliche Namensformen. Alternativen und unvollständig übertragbare Befundgruppen erscheinen im Bericht. Die vorgeschlagene Forschungsoption beschreibt Alternativen explizit. Im Import bleiben Rohstrukturen und Herkunft projektgebunden. GEDZIP ist ein nachgelagerter Freigabepunkt für Medien, die native Sicherung enthält SQLite und Medienbestand.
+- [ADR 0010](decisions/0010-gedcom-projektion.md) und [ADR 0011](decisions/0011-gedcom-import-und-medien.md) liegen zur Freigabe vor. Originalbestand und Dateijournal, strukturierte Datumsgrenzen, Datenschutz- und REST-Funktionen brauchen spätere ausdrückliche Freigabe. Etappe 3.4 enthält keine produktiven Änderungen an Modell, Schema, Vertrag oder Oberfläche.
+
+| Prüfung | Ergebnis |
+| --- | --- |
+| `node tests/gedcom/independent_validator.cjs /tmp/radix-gedcom-validation` | @domorium/validator 2.4.0 ohne Diagnosen für 12 von 12 geprüften Standarddateien. Fehlende XREFs, Ebenen- und Datumsfehler erkannt. Doppelte XREFs, legacy Zeichensatzdeklaration und 7er CONC nicht lückenlos erkannt. |
+| `python3 tests/gedcom/check_fixtures.py`, `python3 tests/gedcom/binary_fixtures.py` | 30 Testtexte inkl. Binärkodierungen, 8 reproduzierbare Artefakte, GEDZIP und Kalenderrechenprobe geprüft. Lokale Projektion aus zwei Geburtsblöcken über die echte SQLite-Migration und Prüfung der Befundgruppenzuordnung bestanden. |
+| `GOCACHE=/tmp/radix-go-build go test -count=1 -v tests/gedcom/stream_test.go` | Zwei isolierte Go-Proben für 50.000 Personenmarker und Abbruch bei überlanger Zeile bestanden. |
+| `CGO_ENABLED=0 GOMODCACHE=/tmp/radix-go-mod GOCACHE=/tmp/radix-go-build go test -count=1 -v ./...` und `go vet ./...` mit denselben Variablen in `apps/api`, `/tmp/radix-sqlc-1.32/sqlc compile` | SQLite-, REST- und SQL-Prüfungen bestanden. |
+| `npm run lint`, `npm run typecheck`, `npm run api:check`, `npm run test`, `npm run build` in `apps/web` | Bestanden, 27 von 27 Vitest-Tests. Bekannter Vite-Hinweis bleibt. Die bereits freigegebene Browser-Matrix wurde für die Dokumentationsetappe nicht erneut ausgeführt. |
+
+[Prüfgrenzen und Roundtrip-Abnahme](gedcom/verification.md) · [Fiktive Testdateien und erwartete Ergebnisse](../tests/fixtures/gedcom/README.md). Etappe 3.4 ist abgeschlossen und grundsätzlich freigegeben.
+
+## 29. Dezember 2026 · Etappe 3.5 · Architekturprüfung und Freigabevorbereitung
+
+- Unabhängiger Architektur- und Qualitätsaudit über Domänenmodell, SQLite-Schema (31 STRICT-Tabellen), SQL-Abfragen, REST-Vertrag 1.0.0 (120 Operationen auf 64 Pfaden), GEDCOM-Strategie, Sicherheit, Datenschutz, Betrieb/Backup, Frontend-Prototyp und Werkzeugkette auf `feat/data-model` (Ausgangscommit `ca05cf0`).
+- **Abschlussempfehlung: `CONDITIONAL GO`** für Etappe 4. Die Grundarchitektur (Domänenmodell, SQLite-Integrität, Local-first-Stack, GEDCOM-Konzept) ist tragfähig; fünf konkrete, nachgewiesene Ebenenbrüche bzw. offene Punkte müssen vor Start bzw. im jeweiligen Etappe-4-Teilabschnitt ausdrücklich freigegeben werden:
+  1. `Assertion.supersedesId` ohne DB-Spalte (R-01) und fehlender Index `audit_log(operation_id)` für `POST /trees` (R-05) sowie ungenutzter Autoindex `sqlite_autoindex_questions_2` (17,66 MiB bei 50k, R-08).
+  2. Rollen- und Inhaltswiderspruch zwischen `TreeOverview.recentActivity` (`viewer`) und `GET /trees/{treeId}/activity` (`owner`, R-02).
+  3. Lokaler Loopback-Sitzungs-Bootstrap (`radix_session` via Einmal-Launch-Token + Host-/Origin-Middleware), konkretisiert in [ADR 0012](decisions/0012-sicherheit-und-lokale-sitzung.md) (R-06).
+  4. Permanente Unlöschbarkeit aktiver Merge-Ziele + fehlendes `person_redirect` in `ObjectKind` (R-03), `focus_person_id`-Löschverhalten (R-09), `portraitMediaId`-Projektion (R-04) und Tippfehler `listPlaceHierarchys` (R-15).
+  5. Freigabe des gestaffelten Etappe-4-MVP-Schnitts (72 priorisierte Kernoperationen zuerst) sowie Pinning von `sqlc 1.32.0` (R-10).
+- Die sechs offenen GEDCOM-Architekturentscheidungen (Importoriginale, Aufträge, Dateijournal, Datumsgrenzen, Datenschutzfelder, additive REST-Endpunkte & UI) wurden konkretisiert ([gedcom-decisions.md](audit/gedcom-decisions.md)); nur das Dateijournal empfiehlt sich bereits ab Etappe 4.8 für Medien, der Rest bleibt sauber in Etappe 6.
+- Es wurden keine produktiven Schema-, API- oder Anwendungscode-Änderungen vorgenommen; alle isolierten DB-Messproben liefen außerhalb des Repositories über `go test -overlay`.
+
+| Prüfung | Ergebnis |
+| --- | --- |
+| `go mod verify`, `go generate ./internal/httpapi` + `cmp`, `CGO_ENABLED=0 go vet ./...`, `CGO_ENABLED=0 go test -count=1 -v ./...` in `apps/api` (Go 1.26.1, SQLite 3.54.1, `GOMODCACHE=/tmp/radix-go-mod`) | **Bestanden.** Byte-identische Codegen; alle SQLite-Integritäts-, Migrations-, WAL-, Merge-, Zyklus-, FTS5- und 42 OpenAPI-Vertragstests grün. |
+| `/tmp/radix-sqlc-1.32/sqlc compile && sqlc generate` (`sqlc 1.32.0`) | **Bestanden** (17 Abfragen; `traversal.sql` handgeschrieben). |
+| Isolierte Audit-Proben (`dbstat` bei 5k/50k Personen; `ON UPDATE CASCADE`-Triggerprüfung) | **Bestanden.** 50k = 461,55 MiB (nach `VACUUM` 423,09 MiB), 75,7 % Indizes (349,53 MiB). `ON UPDATE CASCADE` feuert `preferred_ancestry_update` (kein Zyklus-Bypass); drei geringe CHECK-Feinlücken (`start_era=''`, Whitespace-`place_text`, `place_parts='[]'`) nachgewiesen. |
+| `python3 tests/gedcom/binary_fixtures.py`, `check_fixtures.py`, `node tests/gedcom/independent_validator.cjs /tmp/radix-gedcom-validation`, `go test tests/gedcom/stream_test.go` | **Bestanden.** 8 Binärartefakte, 30 Fixtures, 12/12 Standarddateien ohne Diagnosen (`@domorium/validator 2.4.0`), 50.000-Zeilen-Stream-Probe grün. |
+| `npm run api:check`, `npm run lint`, `npm run typecheck`, `npm run test`, `npm run build`, `npm run build:mock` in `apps/web` (Node 24.10.0, npm 11.6.0) | **Bestanden.** **27/27** Vitest-Tests; beide Builds grün (bekannter Hinweis `use no memo` ohne Risiko). |
+| Sauberes `npm ci`, `npm run test:prod` und `npm run test:e2e -- --workers=1 --retries=0` im Docker-Container `mcr.microsoft.com/playwright:v1.66.1-noble` (Node 26.15.1, npm 11.21.3) | **Bestanden.** 401 Pakete sauber installiert, **1/1** Produktions-Smoke-Test, **54/54** Mock-Browsertests in 3,2 min (0 Retries, 0 Fehler, Hell/Dunkel/System + `axe-core`). |
+| Online-CVE-Prüfung (`govulncheck`, `npm audit`) | **Offen** (Offline-Sandbox ohne Registry-Zugang; in Etappe 4.1 / CI nachzuholen). |
+
+[Architekturprüfbericht & Abschlussbericht Etappe 3](audit/architecture-review.md) · [Traceability, Schema & REST](audit/traceability-and-contracts.md) · [Sicherheit & Betrieb](audit/security-and-operations.md) · [GEDCOM-Entscheidungen](audit/gedcom-decisions.md) · [MVP, Etappe 4/5 & Tests](audit/roadmap-and-testing.md) · [Technisches Prüfprotokoll](audit/verification-report.md). Etappe 3.5 wurde abgenommen (`CONDITIONAL GO`).
+
+## 29. Dezember 2026 · Etappe 4.0 · Architekturkorrekturen und Vorbereitung der Backend-Implementierung
+
+- Umsetzung aller sieben freigegebenen Korrekturpunkte aus dem Architekturaudit (`F-01` bis `F-07`) ohne Beginn des produktiven HTTP-Servers (Etappe 4.1 bleibt explizit offen):
+  - **F-01 (`assertions.supersedes_id`):** Additive Folgemigration `apps/api/internal/database/migrations/00002_audit_refinements.sql` (ohne Änderung an `00001_initial.sql`) ergänzt `supersedes_id` mit zusammengesetztem FK `(project_id, question_id, supersedes_id)`, CHECK gegen Selbstreferenz, Zyklustriggern (`assertions_supersedes_no_cycle_insert/update`) und partiellem Index `assertions_by_supersedes`.
+  - **F-02 (`ProjectActivity` vs. `AuditEntry`):** Trennung der redigierten Viewer-Übersichtsaktivität (`ProjectActivity` in `TreeOverview.recentActivity`) von der vollständigen Owner-Audit-Ansicht (`AuditEntry` inkl. `actorUserId` und `reason` in `GET /trees/{treeId}/activity`).
+  - **F-03 ([ADR 0012](decisions/0012-sicherheit-und-lokale-sitzung.md)):** Lokaler Loopback-Sitzungs-Bootstrap (Einmal-Launch-Token, `HttpOnly; SameSite=Strict`-Cookie, `Host`-Allowlist, `Origin`/`Sec-Fetch-Site`) konsolidiert und als freigegeben markiert; Umsetzung & Sicherheitstests folgen in Etappe 4.1.
+  - **F-04 (Indizes & Idempotenz):** Installationsweiter partieller `UNIQUE`-Index `audit_by_operation_id` auf `audit_log(operation_id)` plus verschärfter `audit_no_replace`-Trigger und `FindAuditByOperationId`; Entfernung des nachweislich unreferenzierten `UNIQUE(project_id, id)` auf `questions` senkt die 50k-Datenbankdatei real von **461,55 MiB** auf **443,89 MiB** (−17,66 MiB / −3,8 %; nach `VACUUM` 407,59 MiB) bei vollständig erhaltenen Index-Abfrageplänen.
+  - **F-05 (Löschregeln):** `DELETE /persons/{personId}` darf `projects.focus_person_id` atomar auf `NULL` setzen; aktive Merge-Ziele bleiben für das MVP direkt löschgeschützt; `ObjectKind` ergänzt `person_redirect` für konsistente `409 delete_blocked`-Antworten; vollständige Projektlöschung entfernt Weiterleitungen weiterhin kaskadierend.
+  - **F-06 (Personenporträts):** Deterministische MVP-Projektion (`ResolvePersonPortrait`: erstes verfügbares, autorisiertes Bildmedium der Person nach Medien-UUID aufsteigend); manuelle Porträtauswahl als spätere Erweiterung dokumentiert.
+  - **F-07 (OpenAPI & Codegen):** `listPlaceHierarchys` → `listPlaceHierarchies`, Ergänzung von `CacheControlNoStore`, `Allow` und `Problem405` (`method_not_allowed`); Go- (`contract.gen.go`) und TypeScript-Schnittstellen (`apps/web/src/api/contract/schema.d.ts`) reproduzierbar neu generiert; Legacy-Vertrag `0.4.1` und `apps/web/src/api/schema.d.ts` blieben unverändert.
+- **Audit-Konsistenz & Werkzeugkette:** Alle 120 OpenAPI-Operationen wurden maschinell gegen genau einen Implementierungsabschnitt summengeprüft (**88 MVP + 4 Optional = 92** in 4.3–4.8 + 4.10, **24 MVP+** in 4.6b/4.7b/4.9, **4 Etappe 8** = **120**); `sqlc v1.32.0` wurde über `apps/api/scripts/sqlc.sh` reproduzierbar im Repository gepinnt; `npm audit` und `govulncheck` wurden nachgeholt.
+
+| Prüfung | Ergebnis |
+| --- | --- |
+| `./scripts/sqlc.sh version && ./scripts/sqlc.sh compile && ./scripts/sqlc.sh generate` in `apps/api` (`sqlc v1.32.0`) | **Bestanden.** 19 benannte SQL-Abfragen kompiliert & generiert (`SupersedesID sql.NullString`, `ResolvePersonPortrait`, `FindAuditByOperationId`). |
+| `go mod verify`, `go generate ./internal/httpapi` + `cmp`, `CGO_ENABLED=0 go vet ./...`, `CGO_ENABLED=0 go test -count=1 -v ./...` in `apps/api` (Go 1.26.1, SQLite 3.54.1) | **Bestanden.** Byte-identische Go-Codegen; alle Migrations-, Integritäts- (`integrity_check`/`foreign_key_check`), Regressions- (`TestStage40AuditRefinements`, `TestStage40ContractRefinements`) und **47/47** OpenAPI-Workflow-Tests grün. |
+| `RADIX_SCHEMA_BENCH=1 CGO_ENABLED=0 go test -count=1 -v ./internal/database -run TestQueryPlansAndSyntheticScale` & isolierte `dbstat`-Overlay-Probe (50.000 Personen, Schema v2) | **Bestanden.** 443,89 MiB (465.453.056 B, −17,66 MiB ggü. v1; nach `VACUUM` 407,59 MiB); alle 21 Abfragen indiziert (`ResolvePersonPortrait` 65 µs, `FindAuditByOperationId` 29 µs, `ListPersonTimeline` 364 µs). |
+| `python3 tests/gedcom/binary_fixtures.py`, `check_fixtures.py`, `node tests/gedcom/independent_validator.cjs /tmp/radix-gedcom-validation`, `CGO_ENABLED=0 go test -count=1 -v tests/gedcom/stream_test.go` | **Bestanden.** 8 Binärartefakte, 30 Text-Fixtures, 12/12 Standarddateien ohne Diagnosen, 50k-Stream-Probe grün. |
+| `npm run api:generate`, `npm run api:check`, `npm run lint`, `npm run typecheck`, `npm run test`, `npm run build`, `npm run build:mock` in `apps/web` | **Bestanden.** **28/28** Vitest-Tests, 0 Lint-/Typecheck-Fehler, beide Builds grün, Legacy `0.4.1` unverändert. |
+| `cd apps/web && npm audit --audit-level=low`; `cd apps/api && CGO_ENABLED=0 go run golang.org/x/vuln/cmd/govulncheck@latest ./...` | **`npm audit`: 0 Schwachstellen.** **`govulncheck`: 0** betroffene Drittanbieter-Module, aber **9 Standardbibliothek-CVEs** in der lokalen Host-Go-Toolchain `go1.26.1` (behoben in `go1.26.4`–`go1.26.12`; empfohlenes Patch-Update vor Release, R-14). |
+| Docker-Verfügbarkeit vor & nach Containerlauf + `mcr.microsoft.com/playwright:v1.66.1-noble` (`npm ci`, `npm run test:prod`, `npm run test:e2e -- --workers=1 --retries=0`) | **Bestanden.** Docker vor- und nachher stabil (`29.0.1`), 401 Pakete sauber installiert (15 s), **1/1** Produktions-Smoke-Test (9,9 s), **54/54** Mock-Browsertests (3,7 min, 0 Retries, 0 Fehler). |
+
+**Verbleibende offene Punkte:** Produktive Implementierung von ADR 0012 in Etappe 4.1 (R-06), Update der lokalen Host-Go-Toolchain auf `go1.26.12+` vor Release (R-14), Dateijournal in Etappe 4.8 (R-11) sowie GEDCOM-Erweiterungen in Etappe 6. [Aktualisierter Prüfbericht](audit/architecture-review.md) · [Prüfprotokoll](audit/verification-report.md). Etappe 4.0 ist abgeschlossen (**GO für Etappe 4.1**) und wartet auf ausdrückliche Freigabe.

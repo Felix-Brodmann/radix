@@ -1,6 +1,6 @@
 # Radix · Ahnenforschung
 
-Radix ist der vorläufige Name einer Open-Source-Anwendung für genealogische Forschung. Etappe 1 liefert einen interaktiven React-Prototyp im Modern-Heritage-Design. Alle Personen, Orte, Bilder und Belege der Demoprojekte sind fiktiv.
+Radix ist der vorläufige Name einer Open-Source-Anwendung für genealogische Forschung. Der abgenommene React- und Mock-API-Prototyp verwendet das Modern-Heritage-Design. Alle Personen, Orte, Bilder und Belege der Demoprojekte sind fiktiv.
 
 ## Lokal starten
 
@@ -38,7 +38,7 @@ Im simulierten Betrieb bleiben Änderungen pro Browserprofil und Origin über ei
 4. Eine Eltern-Kind-Kante entfernst du im Familieneditor über **Keine Zuordnung**. Das Familienprofil bietet außerdem das bestätigte Löschen des ganzen Verbands. Personen und vorhandene Ereignisse bleiben erhalten.
 5. Lade die Seite neu und prüfe den gespeicherten Stand. Vor Änderungen kannst du die fiktiven Ausgangsdaten unter **Einstellungen → Demodaten zurücksetzen** wiederherstellen.
 
-[Vorläufiges Beziehungsmodell und GEDCOM-Abbildung](docs/data-model.md)
+[Beziehungsmodell des Prototyps](docs/data-model.md)
 
 ## Quellenorientiert forschen
 
@@ -56,9 +56,10 @@ Diese Befehle laufen in `apps/web`.
 | --- | --- |
 | `npm run lint` | ESLint für Quellcode, Tests und Konfiguration |
 | `npm run typecheck` | Strikte TypeScript-Prüfung |
-| `npm run test` | Vitest für Einstieg, Demo-Daten, Beziehungen und Baumlayout |
-| `npm run api:generate` | TypeScript-Typen aus `openapi/openapi.yaml` erzeugen |
-| `npm run api:check` | Prüfen, ob die generierten Typen aktuell sind |
+| `npm run test` | Vitest für Prototyp, Beziehungen, Cache und den neuen REST-Transport |
+| `npm run api:generate` | TypeScript-Typen des verbindlichen REST-Vertrags erzeugen |
+| `npm run api:check` | Aktualität der neuen und eingefrorenen TypeScript-Typen prüfen |
+| `npm run api:legacy` | Eingefrorene Typen für den bestehenden Prototyp reproduzieren |
 | `npm run build` | Typecheck und statischer Vite-Produktions-Build nach `dist/` |
 | `npm run build:mock` | Demo-Build mit MSW nach `dist-mock/` |
 | `npm run preview -- --mode mock` | Lokale Vorschau des zuvor gebauten Demo-Frontends |
@@ -74,11 +75,33 @@ npm run test:e2e
 
 Die Browser-Tests belegen lokal Port 4173 und schreiben Screenshots der Kernansichten und Verwaltungsdialoge sowie der Familienkonstellationen nach `test-results/`.
 
-## API-Grundlage
+## REST-API
 
-Der [OpenAPI-Vertrag](openapi/openapi.yaml) beschreibt die Lese- und Schreibzugriffe unter `/api/v1`. Der generierte Typvertrag liegt in `apps/web/src/api/schema.d.ts`. Die App ruft über openapi-fetch und TanStack Query die Projektliste, den Arbeitsbereich eines Demoprojekts und den Stammbaum mit Fokus, Richtung und Tiefe ab. Der Arbeitsbereich enthält den kleinen, vollständigen Demo-Datensatz für Profile, Suche, Archiv und Übersicht. Größere Projekte benötigen später begrenzte Abfragen und paginierte Listen.
+Der [verbindliche REST-Vertrag 1.0.0](openapi/openapi.yaml) verwendet OpenAPI 3.0.4 und die gleichursprüngliche Basis `/api/v1`. Er beschreibt paginierte Lesemodelle, genealogische Aussagen und Präferenzen, Familien- und Forschungsbefehle, Medien, Merge und maschinenlesbare HTTP-Fehler. Die [API-Konventionen](docs/rest-api.md), der [SQLite-Abgleich](docs/rest-api-persistence.md) und die [fiktiven HTTP-Beispiele](openapi/examples/workflows.json) begleiten den Vertrag.
 
-MSW greift auf einen zentralen fiktiven Datenspeicher zu. Entwicklungsserver und expliziter Demo-Build aktivieren den Worker. Der Produktions-Build erwartet eine gleichursprüngliche API. TanStack Query aktualisiert den Arbeitsbereich aus Schreibantworten und invalidiert betroffene Graphen oder Projektlisten. MSW speichert den Datenstand versioniert in Local Storage.
+Die Go-Modelle und Chi-Schnittstellen liegen in `apps/api/internal/httpapi`, die TypeScript-Typen für den neuen Vertrag in `apps/web/src/api/contract`. Go 1.26 oder neuer wird für die Go-Generierung verwendet.
+
+```sh
+cd apps/api
+go generate ./internal/httpapi
+CGO_ENABLED=0 go test -count=1 -v ./internal/httpapi
+```
+
+Der startfähige React-Prototyp verwendet bis zur Umstellung weiterhin den [eingefrorenen Vertrag 0.4.1](openapi/legacy/prototype-0.4.1.yaml) mit seinem Demo-Arbeitsbereich und MSW. Seine versionierten Browserdaten und die bisherigen Workflows sind weiterhin prüfbar. Die [Migrationsmatrix](docs/rest-api-migration.md) dokumentiert den Wechsel. Der neue Vertrag enthält in dieser Etappe generierten Transportcode und isolierte Vertragsprüfungen. Der produktive Go-Server folgt in Etappe 4.
+
+## Relationales Schema prüfen
+
+In `apps/api` liegen die Goose-Migrationen (`00001_initial.sql`, `00002_audit_refinements.sql`) mit repräsentativen SQL-Abfragen und isolierten Datenbankprüfungen. Das Go-Modul verwendet ausschließlich fiktive Daten in temporären SQLite-Dateien.
+
+```sh
+cd apps/api
+CGO_ENABLED=0 go test -count=1 -v ./...
+RADIX_SCHEMA_BENCH=1 CGO_ENABLED=0 go test -count=1 -v ./internal/database -run 'TestQueryPlansAndSyntheticScale|TestUUIDStorageComparison'
+./scripts/sqlc.sh compile
+./scripts/sqlc.sh generate
+```
+
+[Werkzeugversionen, Messergebnisse und Testabdeckung](docs/sqlite-verification.md) · [Datenmodell und Wörterbuch](docs/relational-data-model.md) · [Betriebs- und Transaktionskonzept](docs/sqlite-operation.md)
 
 ## Projektstand und Grundlagen
 
@@ -89,5 +112,16 @@ MSW greift auf einen zentralen fiktiven Datenspeicher zu. Entwicklungsserver und
 - [Plan für den fiktiven Demo-Datensatz](docs/demo-daten-plan.md)
 - [Abschlussbericht zum Frontend- und Mock-API-Prototyp](docs/frontend-abschlussbericht.md)
 - [Technische Bestandsaufnahme für Etappe 3](docs/backend-bestandsaufnahme.md)
+- [Domänenmodell und offene Entscheidungen für Etappe 3.1](docs/domain-model.md)
+- [Fachliches Glossar](docs/domain-glossary.md) und [zwölf Modellierungsbeispiele](docs/domain-model-examples.md)
+- [Abgleich des Domänenmodells mit Mock-API und Frontend](docs/domain-model-transition.md)
+- [GEDCOM-Kompatibilitätskonzept](docs/gedcom-compatibility.md), [Fixtures](tests/fixtures/gedcom/README.md) und [Prüfprotokoll](docs/gedcom/verification.md)
+- [Architekturprüfung Etappe 3.5 & Stand nach Etappe 4.0 (GO für Etappe 4.1)](docs/audit/architecture-review.md)
+- [Traceability-Matrix, Schema-, Vertrags- & Berechtigungsprüfung](docs/audit/traceability-and-contracts.md)
+- [Threat Model, Sicherheit, Datenschutz & Betriebskonzept](docs/audit/security-and-operations.md)
+- [Konkretisierung offener GEDCOM-Architekturentscheidungen](docs/audit/gedcom-decisions.md)
+- [MVP-Abgrenzung, Implementierungspläne (Etappe 4 & 5) & Teststrategie](docs/audit/roadmap-and-testing.md)
+- [Technisches Prüfprotokoll Etappe 3.5 & 4.0](docs/audit/verification-report.md)
+- [Architekturentscheidungen (ADRs 0001–0012)](docs/decisions/)
 
-Etappen 2.1 bis 2.5 schließen den Frontend- und Mock-API-Prototyp ab. Der Abschlussbericht enthält die manuelle Gesamtabnahme und den Übergabestand für Etappe 3. Im Repository liegt eine GPLv3-Lizenzdatei. Die Projektvorgaben führen die endgültige Lizenzentscheidung noch als offen.
+Etappen 2, 3.1–3.5 und 4.0 (Architekturkorrekturen F-01 bis F-07) sind umgesetzt. Migration `00002_audit_refinements.sql`, die bereinigte OpenAPI-Spezifikation (`1.0.0`), die reproduzierbare `sqlc`-Pinning-Konfiguration (`v1.32.0`) und der abgeglichene 120-Operationen-Implementierungsplan für Etappe 4 wurden vollständig verifiziert (Go/SQLite-Integritäts- und 50k-Planprüfungen, 47 OpenAPI-Workflow-Beispiele, GEDCOM-Fixtures, Frontend-Lint/Typecheck/Build, 28 Vitest-Tests, `npm audit` mit 0 Befunden, 1 Produktions-Smoke-Test und 54/54 Mock-Browsertests im Playwright-Container). Die erneute Empfehlung lautet **GO für Etappe 4.1**; als Betriebshinweis aus `govulncheck` wird ein Patch-Update der lokalen Go-Toolchain (`go1.26.1` → `go1.26.12+`) vor produktiver Auslieferung empfohlen. Der produktive Go-Server beginnt erst nach Freigabe in Etappe 4.1. Im Repository liegt eine GPLv3-Lizenzdatei; die endgültige Lizenzentscheidung wird weiterhin als offener Punkt geführt. [Technisches Prüfprotokoll](docs/audit/verification-report.md)

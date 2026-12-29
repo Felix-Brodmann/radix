@@ -1,5 +1,7 @@
 # Vorläufiges genealogisches Datenmodell
 
+> Dieser Stand dokumentiert die Mock-API aus Etappe 2. Die Grundlage für den Fachkern bilden das [Domänenmodell aus Etappe 3.1](domain-model.md) und seine [relationale Umsetzung aus Etappe 3.2](relational-data-model.md).
+
 ```mermaid
 erDiagram
     PROJEKT ||--o{ PERSON : enthaelt

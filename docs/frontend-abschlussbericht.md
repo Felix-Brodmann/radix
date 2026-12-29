@@ -11,7 +11,7 @@ Radix verbindet Projekt- und Personenverwaltung, Familienbeziehungen und genealo
 
 ## Technische Bestandsaufnahme
 
-Der Vertrag und seine generierten Typen bilden die Schnittstelle zwischen React und REST. TanStack Query verwaltet Serverzustand und Mutationen. UI-Komponenten greifen auf Fachfunktionen und den Client zu. Der persistente Demo-Datenspeicher bleibt hinter MSW. Im Produktions-Build sprechen dieselben Abfragen eine API auf derselben Origin an. [OpenAPI-Vertrag](../openapi/openapi.yaml) · [Entitäten, Kardinalitäten, API und SQLite-Anforderungen](backend-bestandsaufnahme.md)
+Der Vertrag und seine generierten Typen bilden die Schnittstelle zwischen React und REST. TanStack Query verwaltet Serverzustand und Mutationen. UI-Komponenten greifen auf Fachfunktionen und den Client zu. Der persistente Demo-Datenspeicher bleibt hinter MSW. Im Produktions-Build sprechen dieselben Abfragen eine API auf derselben Origin an. [OpenAPI-Vertrag](../openapi/legacy/prototype-0.4.1.yaml) · [Entitäten, Kardinalitäten, API und SQLite-Anforderungen](backend-bestandsaufnahme.md)
 
 Die direkten Laufzeitabhängigkeiten tragen aktuelle Funktionen. Die vorhandenen Bibliotheken für UI, Query, Routing, Graph und Tests bleiben im Einsatz. Es kamen keine neuen npm-Pakete hinzu. Die Prüfung deckte sowohl Quellcode und Abhängigkeitsbaum als auch das tatsächlich erzeugte Produktionsbundle ab.
 
@@ -55,6 +55,8 @@ Der Frontend- und Mock-Prototyp ist als Referenz für die Fachmodell- und Backen
 | Mock-Browser-Suite | `npm run test:e2e -- --workers=3` mit **54 von 54** bestanden. Der durchgängige Forschungsablauf nutzt in jedem der drei Viewports ein neu angelegtes Projekt. Der vollständige Arbeitsbereich stimmt nach dem Reload und nach dem Projektwechsel mit dem zuvor gespeicherten Stand überein. |
 | Produktionsprüfung | `npm run build` und `npm run test:prod` bestanden. Der Browser lud Projektliste und Arbeitsbereich über die angegebene Origin. Die produktiven JavaScript-Bundles enthalten weder den Mock-Speicher noch seine Worker-Initialisierung. Vite kopiert das generische Worker-Skript aus `public/` als statisches Asset. Die Produktions-App lädt und registriert dieses Skript nicht. |
 | Sicht- und Barrierefreiheitsprüfung | 84 Aufnahmen der Arbeitsansichten bei 1440 × 900, 1280 × 800 und 390 × 844 in Hell und Dunkel plus sechs Grenzfallaufnahmen. axe-core erkannte in der abschließenden Suite keine Verstöße. Die Browserläufe verwenden Chromium aus `mcr.microsoft.com/playwright:v1.66.1-noble`. |
+
+Die Browser-Nachprüfung für Etappe 3.3 bestätigt **54 von 54** Mock-Browsertests in den drei Projekt-Viewports. Der vollständige Lauf erfolgte im Playwright-Container mit einem Worker und ohne automatische Wiederholungen. [Prüfprotokoll der Nachprüfung](development-log.md#prüfprotokoll-der-browser-nachprüfung-für-etappe-33)
 
 ## Screenshots
 

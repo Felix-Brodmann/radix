@@ -25,6 +25,16 @@ backups/
 *.ged
 *.gdz
 
+# Synthetic exchange test inputs only
+!/tests/fixtures/gedcom/standard/*.ged
+!/tests/fixtures/gedcom/standard/media-bundle-7.gdz
+!/tests/fixtures/gedcom/variants/*.ged
+!/tests/fixtures/gedcom/invalid/*.ged
+
 # IDE / OS
 .DS_Store
 Thumbs.db
+
+# sqlc output while verifying the relational model
+/apps/api/internal/database/schemagen/
+/apps/api/.tools/

@@ -1,0 +1,1956 @@
+[
+  {
+    "name": "Person mit zwei Namensformen",
+    "operationId": "createPerson",
+    "request": {
+      "method": "POST",
+      "path": "/api/v1/trees/01939cc9-0800-7000-8000-000000000001/persons",
+      "headers": {
+        "If-Project-Revision": "11",
+        "Operation-Id": "01939cc9-0800-7000-8000-00000000005b"
+      },
+      "body": {
+        "names": [
+          {
+            "ref": "geburt",
+            "kind": "birth",
+            "name": {
+              "full": "Mara Sand"
+            }
+          },
+          {
+            "ref": "ehe",
+            "kind": "married",
+            "name": {
+              "full": "Mara Sander"
+            }
+          }
+        ],
+        "displayNameRef": "geburt"
+      }
+    },
+    "response": {
+      "status": 201,
+      "headers": {
+        "Project-Revision": "12",
+        "Location": "/api/v1/trees/01939cc9-0800-7000-8000-000000000001/persons/01939cc9-0800-7000-8000-000000000002"
+      },
+      "body": {
+        "revision": 12,
+        "auditId": "01939cc9-0800-7000-8000-00000000005a",
+        "created": [
+          {
+            "kind": "person",
+            "id": "01939cc9-0800-7000-8000-000000000002"
+          },
+          {
+            "kind": "assertion",
+            "id": "01939cc9-0800-7000-8000-0000000003ea",
+            "ref": "geburt"
+          },
+          {
+            "kind": "assertion",
+            "id": "01939cc9-0800-7000-8000-000000000050",
+            "ref": "ehe"
+          }
+        ],
+        "affected": [],
+        "moreAffected": false
+      }
+    }
+  },
+  {
+    "name": "Atomarer Personenedit für Rufname und Lebensdatum",
+    "operationId": "applyPersonChanges",
+    "request": {
+      "method": "POST",
+      "path": "/api/v1/trees/01939cc9-0800-7000-8000-000000000001/persons/01939cc9-0800-7000-8000-000000000002/changes",
+      "headers": {
+        "If-Project-Revision": "11",
+        "Operation-Id": "01939cc9-0800-7000-8000-00000000005b"
+      },
+      "body": {
+        "reason": "Ergebnisse der Registerprüfung übernehmen",
+        "changes": [
+          {
+            "kind": "add_name",
+            "ref": "rufname",
+            "nameKind": "given",
+            "name": {
+              "full": "Mara"
+            },
+            "prefer": true
+          },
+          {
+            "kind": "display_new",
+            "ref": "rufname"
+          },
+          {
+            "kind": "record_life",
+            "eventKind": "birth",
+            "date": {
+              "kind": "single",
+              "qualifier": "unqualified",
+              "start": {
+                "calendar": "gregorian",
+                "year": 1911
+              }
+            },
+            "occurred": true
+          }
+        ]
+      }
+    },
+    "response": {
+      "status": 200,
+      "headers": {
+        "Project-Revision": "12"
+      },
+      "body": {
+        "revision": 12,
+        "auditId": "01939cc9-0800-7000-8000-00000000005a",
+        "created": [
+          {
+            "kind": "assertion",
+            "id": "01939cc9-0800-7000-8000-0000000003ea",
+            "ref": "rufname"
+          }
+        ],
+        "affected": [
+          {
+            "kind": "person",
+            "id": "01939cc9-0800-7000-8000-000000000002"
+          },
+          {
+            "kind": "event",
+            "id": "01939cc9-0800-7000-8000-000000000008"
+          }
+        ],
+        "moreAffected": false
+      }
+    }
+  },
+  {
+    "name": "Erste Datumsvariante mit neuer Fundstelle",
+    "operationId": "createAssertion",
+    "request": {
+      "method": "POST",
+      "path": "/api/v1/trees/01939cc9-0800-7000-8000-000000000001/questions/01939cc9-0800-7000-8000-000000000009/assertions",
+      "headers": {
+        "If-Project-Revision": "11",
+        "Operation-Id": "01939cc9-0800-7000-8000-00000000005b"
+      },
+      "body": {
+        "value": {
+          "kind": "event_date",
+          "date": {
+            "kind": "single",
+            "qualifier": "unqualified",
+            "start": {
+              "calendar": "gregorian",
+              "year": 1911
+            }
+          }
+        },
+        "evidence": [
+          {
+            "kind": "new",
+            "citation": {
+              "sourceId": "01939cc9-0800-7000-8000-000000000010",
+              "locator": "Blatt 4, Eintrag 12"
+            },
+            "assessment": {
+              "direction": "supports"
+            }
+          }
+        ]
+      }
+    },
+    "response": {
+      "status": 201,
+      "headers": {
+        "Project-Revision": "12",
+        "Location": "/api/v1/trees/01939cc9-0800-7000-8000-000000000001/assertions/01939cc9-0800-7000-8000-00000000000b"
+      },
+      "body": {
+        "revision": 12,
+        "auditId": "01939cc9-0800-7000-8000-00000000005a",
+        "created": [
+          {
+            "kind": "assertion",
+            "id": "01939cc9-0800-7000-8000-00000000000b"
+          },
+          {
+            "kind": "citation",
+            "id": "01939cc9-0800-7000-8000-00000000000e"
+          }
+        ],
+        "affected": [],
+        "moreAffected": false
+      }
+    }
+  },
+  {
+    "name": "Zweite Datumsvariante aus anderer Fundstelle",
+    "operationId": "createAssertion",
+    "request": {
+      "method": "POST",
+      "path": "/api/v1/trees/01939cc9-0800-7000-8000-000000000001/questions/01939cc9-0800-7000-8000-000000000009/assertions",
+      "headers": {
+        "If-Project-Revision": "11",
+        "Operation-Id": "01939cc9-0800-7000-8000-00000000005b"
+      },
+      "body": {
+        "value": {
+          "kind": "event_date",
+          "date": {
+            "kind": "single",
+            "qualifier": "unqualified",
+            "start": {
+              "calendar": "gregorian",
+              "year": 1912
+            }
+          }
+        },
+        "evidence": [
+          {
+            "kind": "existing",
+            "citationId": "01939cc9-0800-7000-8000-00000000000f",
+            "assessment": {
+              "direction": "supports"
+            }
+          }
+        ]
+      }
+    },
+    "response": {
+      "status": 201,
+      "headers": {
+        "Project-Revision": "12",
+        "Location": "/api/v1/trees/01939cc9-0800-7000-8000-000000000001/assertions/01939cc9-0800-7000-8000-00000000000c"
+      },
+      "body": {
+        "revision": 12,
+        "auditId": "01939cc9-0800-7000-8000-00000000005a",
+        "created": [
+          {
+            "kind": "assertion",
+            "id": "01939cc9-0800-7000-8000-00000000000c"
+          }
+        ],
+        "affected": [],
+        "moreAffected": false
+      }
+    }
+  },
+  {
+    "name": "Datumsalternativen einer Fachfrage",
+    "operationId": "listAssertions",
+    "request": {
+      "method": "GET",
+      "path": "/api/v1/trees/01939cc9-0800-7000-8000-000000000001/questions/01939cc9-0800-7000-8000-000000000009/assertions"
+    },
+    "response": {
+      "status": 200,
+      "headers": {
+        "Project-Revision": "11"
+      },
+      "body": {
+        "items": [
+          {
+            "id": "01939cc9-0800-7000-8000-00000000000b",
+            "questionId": "01939cc9-0800-7000-8000-000000000009",
+            "value": {
+              "kind": "event_date",
+              "date": {
+                "value": {
+                  "kind": "single",
+                  "qualifier": "unqualified",
+                  "start": {
+                    "calendar": "gregorian",
+                    "year": 1911
+                  }
+                }
+              }
+            },
+            "state": "active",
+            "researchStatus": "open",
+            "createdAt": "2026-12-29T10:00:00.000Z",
+            "evidenceCount": 2
+          },
+          {
+            "id": "01939cc9-0800-7000-8000-00000000000c",
+            "questionId": "01939cc9-0800-7000-8000-000000000009",
+            "value": {
+              "kind": "event_date",
+              "date": {
+                "value": {
+                  "kind": "single",
+                  "qualifier": "unqualified",
+                  "start": {
+                    "calendar": "gregorian",
+                    "year": 1912
+                  }
+                }
+              }
+            },
+            "state": "active",
+            "researchStatus": "open",
+            "createdAt": "2026-12-29T10:00:00.000Z",
+            "evidenceCount": 1
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "Eine Fundstelle widerspricht der ersten Aussage",
+    "operationId": "setEvidence",
+    "request": {
+      "method": "PUT",
+      "path": "/api/v1/trees/01939cc9-0800-7000-8000-000000000001/assertions/01939cc9-0800-7000-8000-00000000000b/evidence/01939cc9-0800-7000-8000-00000000000f",
+      "headers": {
+        "If-Project-Revision": "11",
+        "Operation-Id": "01939cc9-0800-7000-8000-00000000005b"
+      },
+      "body": {
+        "direction": "contradicts",
+        "reason": "Anderes Geburtsjahr im Schulregister"
+      }
+    },
+    "response": {
+      "status": 200,
+      "headers": {
+        "Project-Revision": "12"
+      },
+      "body": {
+        "revision": 12,
+        "auditId": "01939cc9-0800-7000-8000-00000000005a",
+        "created": [],
+        "affected": [],
+        "moreAffected": false
+      }
+    }
+  },
+  {
+    "name": "Belege behalten getrennte Bewertungen",
+    "operationId": "listAssertionEvidence",
+    "request": {
+      "method": "GET",
+      "path": "/api/v1/trees/01939cc9-0800-7000-8000-000000000001/assertions/01939cc9-0800-7000-8000-00000000000b/evidence"
+    },
+    "response": {
+      "status": 200,
+      "headers": {
+        "Project-Revision": "11"
+      },
+      "body": {
+        "items": [
+          {
+            "assertionId": "01939cc9-0800-7000-8000-00000000000b",
+            "citationId": "01939cc9-0800-7000-8000-00000000000e",
+            "sourceId": "01939cc9-0800-7000-8000-000000000010",
+            "sourceTitle": "Geburtsregister von Falkenwiese",
+            "locator": "Blatt 4",
+            "direction": "supports"
+          },
+          {
+            "assertionId": "01939cc9-0800-7000-8000-00000000000b",
+            "citationId": "01939cc9-0800-7000-8000-00000000000f",
+            "sourceId": "01939cc9-0800-7000-8000-000000000051",
+            "sourceTitle": "Schulregister von Falkenwiese",
+            "locator": "Blatt 7",
+            "direction": "contradicts"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "Expliziter Präferenzwechsel",
+    "operationId": "changePreferences",
+    "request": {
+      "method": "POST",
+      "path": "/api/v1/trees/01939cc9-0800-7000-8000-000000000001/preferences",
+      "headers": {
+        "If-Project-Revision": "11",
+        "Operation-Id": "01939cc9-0800-7000-8000-00000000005b"
+      },
+      "body": {
+        "choices": [
+          {
+            "questionId": "01939cc9-0800-7000-8000-000000000009",
+            "assertionId": "01939cc9-0800-7000-8000-00000000000c"
+          }
+        ],
+        "reason": "Berichtigter Eintrag"
+      }
+    },
+    "response": {
+      "status": 200,
+      "headers": {
+        "Project-Revision": "12"
+      },
+      "body": {
+        "revision": 12,
+        "auditId": "01939cc9-0800-7000-8000-00000000005a",
+        "created": [],
+        "affected": [
+          {
+            "kind": "assertion",
+            "id": "01939cc9-0800-7000-8000-00000000000b"
+          },
+          {
+            "kind": "assertion",
+            "id": "01939cc9-0800-7000-8000-00000000000c"
+          },
+          {
+            "kind": "event",
+            "id": "01939cc9-0800-7000-8000-000000000008"
+          },
+          {
+            "kind": "person",
+            "id": "01939cc9-0800-7000-8000-000000000002"
+          }
+        ],
+        "moreAffected": false
+      }
+    }
+  },
+  {
+    "name": "Präferenz ausdrücklich aufheben",
+    "operationId": "changePreferences",
+    "request": {
+      "method": "POST",
+      "path": "/api/v1/trees/01939cc9-0800-7000-8000-000000000001/preferences",
+      "headers": {
+        "If-Project-Revision": "11",
+        "Operation-Id": "01939cc9-0800-7000-8000-00000000005b"
+      },
+      "body": {
+        "choices": [
+          {
+            "questionId": "01939cc9-0800-7000-8000-000000000009",
+            "assertionId": null
+          }
+        ],
+        "reason": "Beide Lesarten werden geprüft"
+      }
+    },
+    "response": {
+      "status": 200,
+      "headers": {
+        "Project-Revision": "12"
+      },
+      "body": {
+        "revision": 12,
+        "auditId": "01939cc9-0800-7000-8000-00000000005a",
+        "created": [],
+        "affected": [],
+        "moreAffected": false
+      }
+    }
+  },
+  {
+    "name": "Befundgruppe verknüpft Datum und Ort",
+    "operationId": "createReportGroup",
+    "request": {
+      "method": "POST",
+      "path": "/api/v1/trees/01939cc9-0800-7000-8000-000000000001/events/01939cc9-0800-7000-8000-000000000008/report-groups",
+      "headers": {
+        "If-Project-Revision": "11",
+        "Operation-Id": "01939cc9-0800-7000-8000-00000000005b"
+      },
+      "body": {
+        "citationId": "01939cc9-0800-7000-8000-00000000000e",
+        "locator": "Zeilen 1–3",
+        "members": [
+          {
+            "questionId": "01939cc9-0800-7000-8000-000000000009",
+            "assertionId": "01939cc9-0800-7000-8000-00000000000b"
+          },
+          {
+            "questionId": "01939cc9-0800-7000-8000-00000000000a",
+            "assertionId": "01939cc9-0800-7000-8000-00000000000d"
+          }
+        ]
+      }
+    },
+    "response": {
+      "status": 201,
+      "headers": {
+        "Project-Revision": "12",
+        "Location": "/api/v1/trees/01939cc9-0800-7000-8000-000000000001/events/01939cc9-0800-7000-8000-000000000008/report-groups/01939cc9-0800-7000-8000-000000000011"
+      },
+      "body": {
+        "revision": 12,
+        "auditId": "01939cc9-0800-7000-8000-00000000005a",
+        "created": [
+          {
+            "kind": "report_group",
+            "id": "01939cc9-0800-7000-8000-000000000011"
+          }
+        ],
+        "affected": [],
+        "moreAffected": false
+      }
+    }
+  },
+  {
+    "name": "Befundgruppe zeigt einzeln gewählte Varianten",
+    "operationId": "listReportGroups",
+    "request": {
+      "method": "GET",
+      "path": "/api/v1/trees/01939cc9-0800-7000-8000-000000000001/events/01939cc9-0800-7000-8000-000000000008/report-groups"
+    },
+    "response": {
+      "status": 200,
+      "headers": {
+        "Project-Revision": "11"
+      },
+      "body": {
+        "items": [
+          {
+            "id": "01939cc9-0800-7000-8000-000000000011",
+            "eventId": "01939cc9-0800-7000-8000-000000000008",
+            "citationId": "01939cc9-0800-7000-8000-00000000000e",
+            "locator": "Zeilen 1–3",
+            "members": [
+              {
+                "questionId": "01939cc9-0800-7000-8000-000000000009",
+                "assertionId": "01939cc9-0800-7000-8000-00000000000b",
+                "preferred": false,
+                "direction": "supports"
+              },
+              {
+                "questionId": "01939cc9-0800-7000-8000-00000000000a",
+                "assertionId": "01939cc9-0800-7000-8000-00000000000d",
+                "preferred": true,
+                "direction": "supports"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "Zeitleiste zeigt Alternativen und gemischte Herkunft",
+    "operationId": "getPersonTimeline",
+    "request": {
+      "method": "GET",
+      "path": "/api/v1/trees/01939cc9-0800-7000-8000-000000000001/persons/01939cc9-0800-7000-8000-000000000002/timeline"
+    },
+    "response": {
+      "status": 200,
+      "headers": {
+        "Project-Revision": "11"
+      },
+      "body": {
+        "items": [
+          {
+            "event": {
+              "id": "01939cc9-0800-7000-8000-000000000008",
+              "kind": "birth",
+              "subject": {
+                "kind": "person",
+                "id": "01939cc9-0800-7000-8000-000000000002"
+              },
+              "occurrence": "affirmed",
+              "alternativeCount": 1,
+              "mixedReportOrigins": true,
+              "date": {
+                "value": {
+                  "kind": "single",
+                  "qualifier": "unqualified",
+                  "start": {
+                    "calendar": "gregorian",
+                    "year": 1912,
+                    "month": 3,
+                    "day": 12
+                  }
+                },
+                "projection": {
+                  "version": 1,
+                  "lowerDay": -21114,
+                  "upperDayExclusive": -21113,
+                  "sortDay": -21114
+                }
+              },
+              "dateAssertionId": "01939cc9-0800-7000-8000-00000000000c",
+              "dateOrigins": {
+                "groupIds": [
+                  "01939cc9-0800-7000-8000-000000000012"
+                ],
+                "moreGroups": false
+              },
+              "place": {
+                "value": {
+                  "originalText": "zu Falkenwiese"
+                }
+              },
+              "placeAssertionId": "01939cc9-0800-7000-8000-00000000000d",
+              "placeOrigins": {
+                "groupIds": [
+                  "01939cc9-0800-7000-8000-000000000011"
+                ],
+                "moreGroups": false
+              }
+            },
+            "moreAlternatives": false,
+            "alternatives": [
+              {
+                "assertionId": "01939cc9-0800-7000-8000-00000000000b",
+                "questionId": "01939cc9-0800-7000-8000-000000000009",
+                "value": {
+                  "kind": "event_date",
+                  "date": {
+                    "value": {
+                      "kind": "single",
+                      "qualifier": "unqualified",
+                      "start": {
+                        "calendar": "gregorian",
+                        "year": 1911
+                      }
+                    }
+                  }
+                },
+                "researchStatus": "open",
+                "evidenceCount": 2
+              }
+            ]
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "Dasselbe Paar beginnt zwei getrennte Partnerschaftsepisoden",
+    "operationId": "applyFamilyChanges",
+    "request": {
+      "method": "POST",
+      "path": "/api/v1/trees/01939cc9-0800-7000-8000-000000000001/families/01939cc9-0800-7000-8000-000000000013/changes",
+      "headers": {
+        "If-Project-Revision": "11",
+        "Operation-Id": "01939cc9-0800-7000-8000-00000000005b"
+      },
+      "body": {
+        "reason": "Erste Ehe und spätere Wiederheirat",
+        "changes": [
+          {
+            "kind": "add_episode",
+            "ref": "erste",
+            "partners": [
+              {
+                "kind": "existing",
+                "personId": "01939cc9-0800-7000-8000-000000000003"
+              },
+              {
+                "kind": "existing",
+                "personId": "01939cc9-0800-7000-8000-000000000004"
+              }
+            ]
+          },
+          {
+            "kind": "add_episode",
+            "ref": "zweite",
+            "partners": [
+              {
+                "kind": "existing",
+                "personId": "01939cc9-0800-7000-8000-000000000003"
+              },
+              {
+                "kind": "existing",
+                "personId": "01939cc9-0800-7000-8000-000000000004"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "response": {
+      "status": 200,
+      "headers": {
+        "Project-Revision": "12"
+      },
+      "body": {
+        "revision": 12,
+        "auditId": "01939cc9-0800-7000-8000-00000000005a",
+        "created": [
+          {
+            "kind": "episode",
+            "id": "01939cc9-0800-7000-8000-000000000014",
+            "ref": "erste"
+          },
+          {
+            "kind": "episode",
+            "id": "01939cc9-0800-7000-8000-000000000015",
+            "ref": "zweite"
+          }
+        ],
+        "affected": [],
+        "moreAffected": false
+      }
+    }
+  },
+  {
+    "name": "Biologische und adoptive Elternschaft samt Inline-Person",
+    "operationId": "applyFamilyChanges",
+    "request": {
+      "method": "POST",
+      "path": "/api/v1/trees/01939cc9-0800-7000-8000-000000000001/families/01939cc9-0800-7000-8000-000000000013/changes",
+      "headers": {
+        "If-Project-Revision": "11",
+        "Operation-Id": "01939cc9-0800-7000-8000-00000000005b"
+      },
+      "body": {
+        "reason": "Geburts- und Adoptivfamilie zuordnen",
+        "newPersons": [
+          {
+            "ref": "otto",
+            "person": {
+              "names": [
+                {
+                  "ref": "name",
+                  "kind": "birth",
+                  "name": {
+                    "full": "Otto Darne"
+                  }
+                }
+              ],
+              "displayNameRef": "name"
+            }
+          }
+        ],
+        "changes": [
+          {
+            "kind": "add_parentage",
+            "child": {
+              "kind": "existing",
+              "personId": "01939cc9-0800-7000-8000-000000000002"
+            },
+            "parentageKind": "biological",
+            "prefer": true,
+            "parent": {
+              "kind": "existing",
+              "personId": "01939cc9-0800-7000-8000-000000000003"
+            }
+          },
+          {
+            "kind": "add_parentage",
+            "child": {
+              "kind": "existing",
+              "personId": "01939cc9-0800-7000-8000-000000000002"
+            },
+            "parentageKind": "adoptive",
+            "prefer": true,
+            "parent": {
+              "kind": "new",
+              "ref": "otto"
+            }
+          }
+        ]
+      }
+    },
+    "response": {
+      "status": 200,
+      "headers": {
+        "Project-Revision": "12"
+      },
+      "body": {
+        "revision": 12,
+        "auditId": "01939cc9-0800-7000-8000-00000000005a",
+        "created": [
+          {
+            "kind": "person",
+            "id": "01939cc9-0800-7000-8000-000000000005",
+            "ref": "otto"
+          },
+          {
+            "kind": "assertion",
+            "id": "01939cc9-0800-7000-8000-000000000078"
+          },
+          {
+            "kind": "assertion",
+            "id": "01939cc9-0800-7000-8000-000000000079"
+          }
+        ],
+        "affected": [],
+        "moreAffected": false
+      }
+    }
+  },
+  {
+    "name": "Zyklische Hypothese zunächst als Alternative speichern",
+    "operationId": "createAssertion",
+    "request": {
+      "method": "POST",
+      "path": "/api/v1/trees/01939cc9-0800-7000-8000-000000000001/questions/01939cc9-0800-7000-8000-00000000001f/assertions",
+      "headers": {
+        "If-Project-Revision": "11",
+        "Operation-Id": "01939cc9-0800-7000-8000-00000000005b"
+      },
+      "body": {
+        "value": {
+          "kind": "parentage",
+          "parent": {
+            "kind": "known",
+            "personId": "01939cc9-0800-7000-8000-000000000002"
+          }
+        }
+      }
+    },
+    "response": {
+      "status": 201,
+      "headers": {
+        "Project-Revision": "12",
+        "Location": "/api/v1/trees/01939cc9-0800-7000-8000-000000000001/assertions/01939cc9-0800-7000-8000-000000000020"
+      },
+      "body": {
+        "revision": 12,
+        "auditId": "01939cc9-0800-7000-8000-00000000005a",
+        "created": [
+          {
+            "kind": "assertion",
+            "id": "01939cc9-0800-7000-8000-000000000020"
+          }
+        ],
+        "affected": [],
+        "moreAffected": false
+      }
+    }
+  },
+  {
+    "name": "Zyklus bei Auswahl ablehnen",
+    "operationId": "changePreferences",
+    "request": {
+      "method": "POST",
+      "path": "/api/v1/trees/01939cc9-0800-7000-8000-000000000001/preferences",
+      "headers": {
+        "If-Project-Revision": "11",
+        "Operation-Id": "01939cc9-0800-7000-8000-00000000005b"
+      },
+      "body": {
+        "choices": [
+          {
+            "questionId": "01939cc9-0800-7000-8000-00000000001f",
+            "assertionId": "01939cc9-0800-7000-8000-000000000020"
+          }
+        ],
+        "reason": "Hypothese prüfen"
+      }
+    },
+    "response": {
+      "status": 409,
+      "headers": {},
+      "body": {
+        "type": "/api/problems/preference_cycle",
+        "title": "Die bevorzugte Abstammung enthielte einen Zyklus",
+        "status": 409,
+        "code": "preference_cycle",
+        "cycle": [
+          {
+            "assertionId": "01939cc9-0800-7000-8000-000000000020",
+            "parentId": "01939cc9-0800-7000-8000-000000000002",
+            "childId": "01939cc9-0800-7000-8000-000000000003"
+          },
+          {
+            "assertionId": "01939cc9-0800-7000-8000-000000000021",
+            "parentId": "01939cc9-0800-7000-8000-000000000003",
+            "childId": "01939cc9-0800-7000-8000-000000000002"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "Gemeinsamer biologischer Vorfahr hat eine Personen-ID",
+    "operationId": "getGraph",
+    "request": {
+      "method": "GET",
+      "path": "/api/v1/trees/01939cc9-0800-7000-8000-000000000001/graph?focus=01939cc9-0800-7000-8000-000000000002&direction=ancestors&depth=2&maxNodes=20"
+    },
+    "response": {
+      "status": 200,
+      "headers": {
+        "Project-Revision": "11"
+      },
+      "body": {
+        "focus": {
+          "requestedPersonId": "01939cc9-0800-7000-8000-000000000002",
+          "canonicalPersonId": "01939cc9-0800-7000-8000-000000000002",
+          "kind": "active"
+        },
+        "direction": "ancestors",
+        "depth": 2,
+        "nodes": [
+          {
+            "person": {
+              "id": "01939cc9-0800-7000-8000-000000000002",
+              "displayName": {
+                "label": "Mara Sand",
+                "selection": "selected",
+                "assertionId": "01939cc9-0800-7000-8000-0000000003ea"
+              }
+            },
+            "generation": 0,
+            "sharedAncestor": false,
+            "role": "focus"
+          },
+          {
+            "person": {
+              "id": "01939cc9-0800-7000-8000-000000000003",
+              "displayName": {
+                "label": "Nils Sand",
+                "selection": "selected",
+                "assertionId": "01939cc9-0800-7000-8000-0000000003eb"
+              }
+            },
+            "generation": -1,
+            "sharedAncestor": false,
+            "role": "relative"
+          },
+          {
+            "person": {
+              "id": "01939cc9-0800-7000-8000-000000000004",
+              "displayName": {
+                "label": "Lina Born",
+                "selection": "selected",
+                "assertionId": "01939cc9-0800-7000-8000-0000000003ec"
+              }
+            },
+            "generation": -1,
+            "sharedAncestor": false,
+            "role": "relative"
+          },
+          {
+            "person": {
+              "id": "01939cc9-0800-7000-8000-000000000005",
+              "displayName": {
+                "label": "Willem Darne",
+                "selection": "selected",
+                "assertionId": "01939cc9-0800-7000-8000-0000000003ed"
+              }
+            },
+            "generation": -1,
+            "sharedAncestor": false,
+            "role": "relative"
+          },
+          {
+            "person": {
+              "id": "01939cc9-0800-7000-8000-000000000006",
+              "displayName": {
+                "label": "Jan Sand",
+                "selection": "selected",
+                "assertionId": "01939cc9-0800-7000-8000-0000000003ee"
+              }
+            },
+            "generation": -2,
+            "sharedAncestor": true,
+            "role": "relative"
+          }
+        ],
+        "parentEdges": [
+          {
+            "assertionId": "01939cc9-0800-7000-8000-000000000078",
+            "questionId": "01939cc9-0800-7000-8000-0000000000dc",
+            "parentId": "01939cc9-0800-7000-8000-000000000003",
+            "childId": "01939cc9-0800-7000-8000-000000000002",
+            "kind": "biological"
+          },
+          {
+            "assertionId": "01939cc9-0800-7000-8000-000000000079",
+            "questionId": "01939cc9-0800-7000-8000-0000000000dd",
+            "parentId": "01939cc9-0800-7000-8000-000000000004",
+            "childId": "01939cc9-0800-7000-8000-000000000002",
+            "kind": "biological"
+          },
+          {
+            "assertionId": "01939cc9-0800-7000-8000-00000000007a",
+            "questionId": "01939cc9-0800-7000-8000-0000000000de",
+            "parentId": "01939cc9-0800-7000-8000-000000000005",
+            "childId": "01939cc9-0800-7000-8000-000000000002",
+            "kind": "adoptive"
+          },
+          {
+            "assertionId": "01939cc9-0800-7000-8000-00000000007b",
+            "questionId": "01939cc9-0800-7000-8000-0000000000df",
+            "parentId": "01939cc9-0800-7000-8000-000000000006",
+            "childId": "01939cc9-0800-7000-8000-000000000003",
+            "kind": "biological"
+          },
+          {
+            "assertionId": "01939cc9-0800-7000-8000-00000000007c",
+            "questionId": "01939cc9-0800-7000-8000-0000000000e0",
+            "parentId": "01939cc9-0800-7000-8000-000000000006",
+            "childId": "01939cc9-0800-7000-8000-000000000004",
+            "kind": "biological"
+          }
+        ],
+        "partnerEdges": [],
+        "families": [],
+        "frontier": [
+          {
+            "personId": "01939cc9-0800-7000-8000-000000000006",
+            "direction": "ancestors",
+            "reason": "depth"
+          }
+        ],
+        "truncated": true,
+        "ancestorCountsComplete": true
+      }
+    }
+  },
+  {
+    "name": "Julianische und gregorianische Werte als eigenes Intervall",
+    "operationId": "createAssertion",
+    "request": {
+      "method": "POST",
+      "path": "/api/v1/trees/01939cc9-0800-7000-8000-000000000001/questions/01939cc9-0800-7000-8000-000000000009/assertions",
+      "headers": {
+        "If-Project-Revision": "11",
+        "Operation-Id": "01939cc9-0800-7000-8000-00000000005b"
+      },
+      "body": {
+        "value": {
+          "kind": "event_date",
+          "date": {
+            "kind": "between",
+            "qualifier": "estimated",
+            "originalText": "  29. Februar alten Stils bis 14. März 1700  ",
+            "start": {
+              "calendar": "julian",
+              "year": 1700,
+              "month": 2,
+              "day": 29
+            },
+            "end": {
+              "calendar": "gregorian",
+              "year": 1700,
+              "month": 3,
+              "day": 14
+            }
+          }
+        }
+      }
+    },
+    "response": {
+      "status": 201,
+      "headers": {
+        "Project-Revision": "12",
+        "Location": "/api/v1/trees/01939cc9-0800-7000-8000-000000000001/assertions/01939cc9-0800-7000-8000-000000000030"
+      },
+      "body": {
+        "revision": 12,
+        "auditId": "01939cc9-0800-7000-8000-00000000005a",
+        "created": [
+          {
+            "kind": "assertion",
+            "id": "01939cc9-0800-7000-8000-000000000030"
+          }
+        ],
+        "affected": [],
+        "moreAffected": false
+      }
+    }
+  },
+  {
+    "name": "Hebräisches Monatsfragment bleibt ohne absolute Projektion",
+    "operationId": "getAssertion",
+    "request": {
+      "method": "GET",
+      "path": "/api/v1/trees/01939cc9-0800-7000-8000-000000000001/assertions/01939cc9-0800-7000-8000-000000000031"
+    },
+    "response": {
+      "status": 200,
+      "headers": {
+        "Project-Revision": "11"
+      },
+      "body": {
+        "id": "01939cc9-0800-7000-8000-000000000031",
+        "questionId": "01939cc9-0800-7000-8000-000000000009",
+        "value": {
+          "kind": "event_date",
+          "date": {
+            "value": {
+              "kind": "single",
+              "qualifier": "unqualified",
+              "start": {
+                "calendar": "hebrew",
+                "month": 13
+              }
+            }
+          }
+        },
+        "state": "active",
+        "researchStatus": "open",
+        "createdAt": "2026-12-29T10:00:00.000Z",
+        "evidenceCount": 0
+      }
+    }
+  },
+  {
+    "name": "Projektfremder Bezug ohne Offenlegung des Zielprojekts",
+    "operationId": "setEvidence",
+    "request": {
+      "method": "PUT",
+      "path": "/api/v1/trees/01939cc9-0800-7000-8000-000000000001/assertions/01939cc9-0800-7000-8000-00000000000b/evidence/01939cc9-0800-7000-8000-0000000004c6",
+      "headers": {
+        "If-Project-Revision": "11",
+        "Operation-Id": "01939cc9-0800-7000-8000-00000000005b"
+      },
+      "body": {
+        "direction": "supports"
+      }
+    },
+    "response": {
+      "status": 409,
+      "headers": {},
+      "body": {
+        "type": "/api/problems/reference_conflict",
+        "title": "Die Fundstelle ist im Projekt nicht verfügbar",
+        "status": 409,
+        "code": "reference_conflict",
+        "errors": [
+          {
+            "location": "path",
+            "pointer": "citationId",
+            "code": "unavailable_reference",
+            "detail": "Wähle eine Fundstelle aus diesem Projekt."
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "Referenzierte Quelle bleibt geschützt",
+    "operationId": "deleteSource",
+    "request": {
+      "method": "DELETE",
+      "path": "/api/v1/trees/01939cc9-0800-7000-8000-000000000001/sources/01939cc9-0800-7000-8000-000000000010",
+      "headers": {
+        "If-Project-Revision": "11",
+        "Operation-Id": "01939cc9-0800-7000-8000-00000000005b"
+      }
+    },
+    "response": {
+      "status": 409,
+      "headers": {},
+      "body": {
+        "type": "/api/problems/delete_blocked",
+        "title": "Die Quelle wird noch verwendet",
+        "status": 409,
+        "code": "delete_blocked",
+        "blockers": [
+          {
+            "kind": "citation",
+            "id": "01939cc9-0800-7000-8000-00000000000e"
+          }
+        ],
+        "moreBlockers": false
+      }
+    }
+  },
+  {
+    "name": "Merge-Vorschau mit Zuordnungen und Konflikt",
+    "operationId": "previewPersonMerge",
+    "request": {
+      "method": "POST",
+      "path": "/api/v1/trees/01939cc9-0800-7000-8000-000000000001/person-merges/preview",
+      "body": {
+        "sourcePersonId": "01939cc9-0800-7000-8000-000000000007",
+        "targetPersonId": "01939cc9-0800-7000-8000-000000000002"
+      }
+    },
+    "response": {
+      "status": 200,
+      "headers": {
+        "Project-Revision": "11"
+      },
+      "body": {
+        "pair": {
+          "sourcePersonId": "01939cc9-0800-7000-8000-000000000007",
+          "targetPersonId": "01939cc9-0800-7000-8000-000000000002"
+        },
+        "basedOnRevision": 11,
+        "source": {
+          "id": "01939cc9-0800-7000-8000-000000000007",
+          "displayName": {
+            "label": "Mara Sander",
+            "selection": "selected",
+            "assertionId": "01939cc9-0800-7000-8000-0000000003ef"
+          }
+        },
+        "target": {
+          "id": "01939cc9-0800-7000-8000-000000000002",
+          "displayName": {
+            "label": "Mara Sand",
+            "selection": "selected",
+            "assertionId": "01939cc9-0800-7000-8000-0000000003ea"
+          }
+        },
+        "impact": {
+          "names": 2,
+          "questions": 0,
+          "assertions": 3,
+          "events": 1,
+          "memberAssignments": 0,
+          "partnerships": 0,
+          "parentages": 1,
+          "citationContexts": 0,
+          "evidenceLinks": 2,
+          "reportGroups": 0,
+          "notes": 1,
+          "mediaLinks": 0,
+          "externalIdentifiers": 1,
+          "aliases": 0,
+          "movesProjectFocus": true
+        },
+        "conflicts": [
+          {
+            "key": "birth-choice",
+            "kind": "preference",
+            "message": "Die Geburtsdaten weichen voneinander ab.",
+            "affected": [
+              {
+                "kind": "assertion",
+                "id": "01939cc9-0800-7000-8000-00000000000b"
+              },
+              {
+                "kind": "assertion",
+                "id": "01939cc9-0800-7000-8000-00000000000c"
+              }
+            ],
+            "allowedActions": [
+              "choose_assertion",
+              "clear_preference"
+            ]
+          }
+        ],
+        "moreConflicts": false,
+        "canCommit": false
+      }
+    }
+  },
+  {
+    "name": "Merge mit ungelöster Auswahl bleibt atomar blockiert",
+    "operationId": "mergePersons",
+    "request": {
+      "method": "POST",
+      "path": "/api/v1/trees/01939cc9-0800-7000-8000-000000000001/person-merges",
+      "headers": {
+        "If-Project-Revision": "11",
+        "Operation-Id": "01939cc9-0800-7000-8000-00000000005b"
+      },
+      "body": {
+        "previewRevision": 11,
+        "pair": {
+          "sourcePersonId": "01939cc9-0800-7000-8000-000000000007",
+          "targetPersonId": "01939cc9-0800-7000-8000-000000000002"
+        },
+        "decisions": [],
+        "reason": "Doppelte Erfassung aus zwei Registern"
+      }
+    },
+    "response": {
+      "status": 409,
+      "headers": {},
+      "body": {
+        "type": "/api/problems/merge_conflict",
+        "title": "Die Geburtsdatumspräferenz ist noch offen",
+        "status": 409,
+        "code": "merge_conflict",
+        "mergeConflictKeys": [
+          "birth-choice"
+        ]
+      }
+    }
+  },
+  {
+    "name": "Explizit entschiedener Merge liefert Alias und Audit",
+    "operationId": "mergePersons",
+    "request": {
+      "method": "POST",
+      "path": "/api/v1/trees/01939cc9-0800-7000-8000-000000000001/person-merges",
+      "headers": {
+        "If-Project-Revision": "11",
+        "Operation-Id": "01939cc9-0800-7000-8000-00000000005b"
+      },
+      "body": {
+        "previewRevision": 11,
+        "pair": {
+          "sourcePersonId": "01939cc9-0800-7000-8000-000000000007",
+          "targetPersonId": "01939cc9-0800-7000-8000-000000000002"
+        },
+        "decisions": [
+          {
+            "conflictKey": "birth-choice",
+            "action": "choose_assertion",
+            "assertionId": "01939cc9-0800-7000-8000-00000000000c"
+          }
+        ],
+        "reason": "Doppelte Erfassung aus zwei Registern"
+      }
+    },
+    "response": {
+      "status": 200,
+      "headers": {
+        "Project-Revision": "12"
+      },
+      "body": {
+        "revision": 12,
+        "auditId": "01939cc9-0800-7000-8000-00000000005a",
+        "created": [],
+        "affected": [],
+        "moreAffected": false,
+        "resolution": {
+          "requestedPersonId": "01939cc9-0800-7000-8000-000000000007",
+          "canonicalPersonId": "01939cc9-0800-7000-8000-000000000002",
+          "kind": "merged"
+        }
+      }
+    }
+  },
+  {
+    "name": "Alte Personen-ID explizit auflösen",
+    "operationId": "resolvePerson",
+    "request": {
+      "method": "GET",
+      "path": "/api/v1/trees/01939cc9-0800-7000-8000-000000000001/persons/01939cc9-0800-7000-8000-000000000007/resolution"
+    },
+    "response": {
+      "status": 200,
+      "headers": {
+        "Project-Revision": "11"
+      },
+      "body": {
+        "requestedPersonId": "01939cc9-0800-7000-8000-000000000007",
+        "canonicalPersonId": "01939cc9-0800-7000-8000-000000000002",
+        "kind": "merged"
+      }
+    }
+  },
+  {
+    "name": "Schreibzugriff auf alte Personen-ID zurückweisen",
+    "operationId": "setPersonDisplayName",
+    "request": {
+      "method": "PUT",
+      "path": "/api/v1/trees/01939cc9-0800-7000-8000-000000000001/persons/01939cc9-0800-7000-8000-000000000007/display-name",
+      "headers": {
+        "If-Project-Revision": "11",
+        "Operation-Id": "01939cc9-0800-7000-8000-00000000005b"
+      },
+      "body": {
+        "assertionId": null,
+        "reason": "Anzeige zurücksetzen"
+      }
+    },
+    "response": {
+      "status": 409,
+      "headers": {},
+      "body": {
+        "type": "/api/problems/person_merged",
+        "title": "Die Personen-ID wurde zusammengeführt",
+        "status": 409,
+        "code": "person_merged",
+        "requestedPersonId": "01939cc9-0800-7000-8000-000000000007",
+        "canonicalPersonId": "01939cc9-0800-7000-8000-000000000002"
+      }
+    }
+  },
+  {
+    "name": "Revision eines zweiten Tabs ist veraltet",
+    "operationId": "changePreferences",
+    "request": {
+      "method": "POST",
+      "path": "/api/v1/trees/01939cc9-0800-7000-8000-000000000001/preferences",
+      "headers": {
+        "If-Project-Revision": "11",
+        "Operation-Id": "01939cc9-0800-7000-8000-00000000005b"
+      },
+      "body": {
+        "choices": [
+          {
+            "questionId": "01939cc9-0800-7000-8000-000000000009",
+            "assertionId": "01939cc9-0800-7000-8000-00000000000c"
+          }
+        ],
+        "reason": "Berichtigter Eintrag"
+      }
+    },
+    "response": {
+      "status": 412,
+      "headers": {},
+      "body": {
+        "type": "/api/problems/revision_conflict",
+        "title": "Der Projektstand hat sich geändert",
+        "status": 412,
+        "code": "revision_conflict",
+        "currentRevision": 12
+      }
+    }
+  },
+  {
+    "name": "Zwei Trefferseiten mit Personenpräfix und Ortsfilter",
+    "operationId": "listPersons",
+    "request": {
+      "method": "GET",
+      "path": "/api/v1/trees/01939cc9-0800-7000-8000-000000000001/persons?q=ma&birthPlaceId=01939cc9-0800-7000-8000-000000000005&sort=name&limit=2"
+    },
+    "response": {
+      "status": 200,
+      "headers": {
+        "Project-Revision": "11"
+      },
+      "body": {
+        "items": [
+          {
+            "id": "01939cc9-0800-7000-8000-000000000002",
+            "displayName": {
+              "label": "Mara Sand",
+              "selection": "selected",
+              "assertionId": "01939cc9-0800-7000-8000-0000000003ea"
+            }
+          },
+          {
+            "id": "01939cc9-0800-7000-8000-000000000003",
+            "displayName": {
+              "label": "Marian Born",
+              "selection": "selected",
+              "assertionId": "01939cc9-0800-7000-8000-0000000003eb"
+            }
+          }
+        ],
+        "nextCursor": "c2VpdGUy"
+      }
+    }
+  },
+  {
+    "name": "Fortsetzung derselben Suche",
+    "operationId": "listPersons",
+    "request": {
+      "method": "GET",
+      "path": "/api/v1/trees/01939cc9-0800-7000-8000-000000000001/persons?q=ma&birthPlaceId=01939cc9-0800-7000-8000-000000000005&sort=name&limit=2&cursor=c2VpdGUy"
+    },
+    "response": {
+      "status": 200,
+      "headers": {
+        "Project-Revision": "11"
+      },
+      "body": {
+        "items": [
+          {
+            "id": "01939cc9-0800-7000-8000-000000000004",
+            "displayName": {
+              "label": "Marta Sand",
+              "selection": "selected",
+              "assertionId": "01939cc9-0800-7000-8000-0000000003ec"
+            }
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "Projektweite Suche liefert typisierten Treffer",
+    "operationId": "searchProject",
+    "request": {
+      "method": "GET",
+      "path": "/api/v1/trees/01939cc9-0800-7000-8000-000000000001/search?q=fa&kind=source&limit=10"
+    },
+    "response": {
+      "status": 200,
+      "headers": {
+        "Project-Revision": "11"
+      },
+      "body": {
+        "items": [
+          {
+            "kind": "source",
+            "matchedText": "Falkenwiese, Register",
+            "item": {
+              "id": "01939cc9-0800-7000-8000-000000000010",
+              "title": "Falkenwiese, Register",
+              "kind": "civil",
+              "citationCount": 2
+            }
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "Suchwort und Seitengröße außerhalb des Vertrags",
+    "operationId": "listPersons",
+    "request": {
+      "method": "GET",
+      "path": "/api/v1/trees/01939cc9-0800-7000-8000-000000000001/persons?q=m&limit=101"
+    },
+    "invalidRequest": true,
+    "response": {
+      "status": 400,
+      "headers": {},
+      "body": {
+        "type": "/api/problems/invalid_request",
+        "title": "Ungültiger Suchparameter",
+        "status": 400,
+        "code": "invalid_request",
+        "errors": [
+          {
+            "location": "query",
+            "pointer": "limit",
+            "code": "maximum",
+            "detail": "Die maximale Seitengröße ist 100."
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "Pflichtfeld zur Präferenz fehlt",
+    "operationId": "changePreferences",
+    "request": {
+      "method": "POST",
+      "path": "/api/v1/trees/01939cc9-0800-7000-8000-000000000001/preferences",
+      "headers": {
+        "If-Project-Revision": "11",
+        "Operation-Id": "01939cc9-0800-7000-8000-00000000005b"
+      },
+      "body": {
+        "choices": [
+          {
+            "questionId": "01939cc9-0800-7000-8000-000000000009"
+          }
+        ],
+        "reason": "Offene Forschung"
+      }
+    },
+    "invalidRequest": true,
+    "response": {
+      "status": 400,
+      "headers": {},
+      "body": {
+        "type": "/api/problems/invalid_request",
+        "title": "Die Aussageauswahl fehlt",
+        "status": 400,
+        "code": "invalid_request"
+      }
+    }
+  },
+  {
+    "name": "Optionale Schreibfelder akzeptieren kein null",
+    "operationId": "createPerson",
+    "request": {
+      "method": "POST",
+      "path": "/api/v1/trees/01939cc9-0800-7000-8000-000000000001/persons",
+      "headers": {
+        "If-Project-Revision": "11",
+        "Operation-Id": "01939cc9-0800-7000-8000-00000000005b"
+      },
+      "body": {
+        "names": [],
+        "displayNameRef": null
+      }
+    },
+    "invalidRequest": true,
+    "response": {
+      "status": 400,
+      "headers": {},
+      "body": {
+        "type": "/api/problems/invalid_request",
+        "title": "Die lokale Referenz muss ein Textwert sein",
+        "status": 400,
+        "code": "invalid_request"
+      }
+    }
+  },
+  {
+    "name": "Bedeutungsfremde Nutzspalte wird abgewiesen",
+    "operationId": "createAssertion",
+    "request": {
+      "method": "POST",
+      "path": "/api/v1/trees/01939cc9-0800-7000-8000-000000000001/questions/01939cc9-0800-7000-8000-000000000009/assertions",
+      "headers": {
+        "If-Project-Revision": "11",
+        "Operation-Id": "01939cc9-0800-7000-8000-00000000005b"
+      },
+      "body": {
+        "value": {
+          "kind": "event_date",
+          "date": {
+            "kind": "single",
+            "qualifier": "unqualified",
+            "start": {
+              "calendar": "gregorian",
+              "year": 1911
+            }
+          },
+          "occurred": true
+        }
+      }
+    },
+    "invalidRequest": true,
+    "response": {
+      "status": 400,
+      "headers": {},
+      "body": {
+        "type": "/api/problems/invalid_request",
+        "title": "Das Feld gehört zu einem anderen Aussagetyp",
+        "status": 400,
+        "code": "invalid_request"
+      }
+    }
+  },
+  {
+    "name": "Schreibreferenz verlangt UUIDv7",
+    "operationId": "changePreferences",
+    "request": {
+      "method": "POST",
+      "path": "/api/v1/trees/01939cc9-0800-7000-8000-000000000001/preferences",
+      "headers": {
+        "If-Project-Revision": "11",
+        "Operation-Id": "01939cc9-0800-7000-8000-00000000005b"
+      },
+      "body": {
+        "choices": [
+          {
+            "questionId": "01939cc9-0800-4000-8000-000000000001",
+            "assertionId": null
+          }
+        ],
+        "reason": "Auswahl ändern"
+      }
+    },
+    "invalidRequest": true,
+    "response": {
+      "status": 400,
+      "headers": {},
+      "body": {
+        "type": "/api/problems/invalid_request",
+        "title": "Erwartet wird eine kanonische UUIDv7",
+        "status": 400,
+        "code": "invalid_request"
+      }
+    }
+  },
+  {
+    "name": "Schreiben ohne Revisionsvorbedingung",
+    "operationId": "changePreferences",
+    "request": {
+      "method": "POST",
+      "path": "/api/v1/trees/01939cc9-0800-7000-8000-000000000001/preferences",
+      "headers": {
+        "Operation-Id": "01939cc9-0800-7000-8000-00000000005b"
+      },
+      "body": {
+        "choices": [
+          {
+            "questionId": "01939cc9-0800-7000-8000-000000000009",
+            "assertionId": "01939cc9-0800-7000-8000-00000000000c"
+          }
+        ],
+        "reason": "Berichtigter Eintrag"
+      }
+    },
+    "invalidRequest": true,
+    "response": {
+      "status": 428,
+      "headers": {},
+      "body": {
+        "type": "/api/problems/revision_required",
+        "title": "Die Projekt-Revision fehlt",
+        "status": 428,
+        "code": "revision_required"
+      }
+    }
+  },
+  {
+    "name": "Revision wird am sicheren JSON-Ganzzahlbereich begrenzt",
+    "operationId": "changePreferences",
+    "request": {
+      "method": "POST",
+      "path": "/api/v1/trees/01939cc9-0800-7000-8000-000000000001/preferences",
+      "headers": {
+        "If-Project-Revision": "9007199254740992",
+        "Operation-Id": "01939cc9-0800-7000-8000-00000000005b"
+      },
+      "body": {
+        "choices": [
+          {
+            "questionId": "01939cc9-0800-7000-8000-000000000009",
+            "assertionId": "01939cc9-0800-7000-8000-00000000000c"
+          }
+        ],
+        "reason": "Berichtigter Eintrag"
+      }
+    },
+    "invalidRequest": true,
+    "response": {
+      "status": 400,
+      "headers": {},
+      "body": {
+        "type": "/api/problems/invalid_request",
+        "title": "Die Revision ist außerhalb des gültigen Bereichs",
+        "status": 400,
+        "code": "invalid_request"
+      }
+    }
+  },
+  {
+    "name": "Graph-Tiefe oberhalb des Limits",
+    "operationId": "getGraph",
+    "request": {
+      "method": "GET",
+      "path": "/api/v1/trees/01939cc9-0800-7000-8000-000000000001/graph?focus=01939cc9-0800-7000-8000-000000000002&depth=9"
+    },
+    "invalidRequest": true,
+    "response": {
+      "status": 400,
+      "headers": {},
+      "body": {
+        "type": "/api/problems/invalid_request",
+        "title": "Die maximale Graph-Tiefe beträgt 8",
+        "status": 400,
+        "code": "invalid_request"
+      }
+    }
+  },
+  {
+    "name": "Server verweigert eine nicht vollständig begrenzbare Graphauswertung",
+    "operationId": "getGraph",
+    "request": {
+      "method": "GET",
+      "path": "/api/v1/trees/01939cc9-0800-7000-8000-000000000001/graph?focus=01939cc9-0800-7000-8000-000000000002&depth=8"
+    },
+    "response": {
+      "status": 422,
+      "headers": {},
+      "body": {
+        "type": "/api/problems/graph_too_large",
+        "title": "Bitte wähle eine geringere Tiefe.",
+        "status": 422,
+        "code": "graph_too_large"
+      }
+    }
+  },
+  {
+    "name": "Dateityp für Projektmedium abgewiesen",
+    "operationId": "uploadMedia",
+    "request": {
+      "method": "POST",
+      "path": "/api/v1/trees/01939cc9-0800-7000-8000-000000000001/media",
+      "headers": {
+        "Content-Type": "application/zip",
+        "If-Project-Revision": "11",
+        "Operation-Id": "01939cc9-0800-7000-8000-00000000005b"
+      }
+    },
+    "invalidRequest": true,
+    "response": {
+      "status": 415,
+      "headers": {},
+      "body": {
+        "type": "/api/problems/unsupported_media_type",
+        "title": "Dieser Dateityp wird nicht unterstützt.",
+        "status": 415,
+        "code": "unsupported_media_type"
+      }
+    }
+  },
+  {
+    "name": "Fehlende Rolle ohne intern sichtbare Gründe",
+    "operationId": "listProjectMembers",
+    "request": {
+      "method": "GET",
+      "path": "/api/v1/trees/01939cc9-0800-7000-8000-000000000001/members"
+    },
+    "response": {
+      "status": 403,
+      "headers": {},
+      "body": {
+        "type": "/api/problems/permission_denied",
+        "title": "Diese Aktion erfordert die Owner-Rolle.",
+        "status": 403,
+        "code": "permission_denied"
+      }
+    }
+  },
+  {
+    "name": "Fehlende Sitzung fordert eine gültige Sitzung an",
+    "operationId": "listProjectMembers",
+    "request": {
+      "method": "GET",
+      "path": "/api/v1/trees/01939cc9-0800-7000-8000-000000000001/members"
+    },
+    "response": {
+      "status": 401,
+      "headers": {
+        "WWW-Authenticate": "Session realm=\"Radix\""
+      },
+      "body": {
+        "type": "/api/problems/session_required",
+        "title": "Eine gültige Sitzung ist erforderlich.",
+        "status": 401,
+        "code": "session_required"
+      }
+    }
+  },
+  {
+    "name": "Projektübersicht liefert redigierte Aktivität ohne Benutzer- und Grunddaten",
+    "operationId": "getTree",
+    "request": {
+      "method": "GET",
+      "path": "/api/v1/trees/01939cc9-0800-7000-8000-000000000001"
+    },
+    "response": {
+      "status": 200,
+      "headers": {
+        "Project-Revision": "12"
+      },
+      "body": {
+        "tree": {
+          "id": "01939cc9-0800-7000-8000-000000000001",
+          "name": "Familie Sand",
+          "role": "viewer"
+        },
+        "createdAt": "2026-12-29T10:00:00.000Z",
+        "counts": {
+          "persons": 4,
+          "families": 1,
+          "events": 3,
+          "places": 1,
+          "sources": 2,
+          "openNotes": 1
+        },
+        "recentActivity": [
+          {
+            "id": "01939cc9-0800-7000-8000-00000000005a",
+            "action": "preferences.change",
+            "createdAt": "2026-12-29T10:05:00.000Z",
+            "revision": 12,
+            "affected": [
+              {
+                "kind": "assertion",
+                "id": "01939cc9-0800-7000-8000-00000000000b"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "Owner-Auditansicht liefert Akteur und Änderungsgrund getrennt von der Übersicht",
+    "operationId": "listProjectActivity",
+    "request": {
+      "method": "GET",
+      "path": "/api/v1/trees/01939cc9-0800-7000-8000-000000000001/activity?limit=10"
+    },
+    "response": {
+      "status": 200,
+      "headers": {
+        "Project-Revision": "12"
+      },
+      "body": {
+        "items": [
+          {
+            "id": "01939cc9-0800-7000-8000-00000000005a",
+            "action": "preferences.change",
+            "createdAt": "2026-12-29T10:05:00.000Z",
+            "revision": 12,
+            "actorUserId": "01939cc9-0800-7000-8000-000000000090",
+            "reason": "Primärregister nach Vergleich bevorzugt",
+            "affected": [
+              {
+                "kind": "assertion",
+                "id": "01939cc9-0800-7000-8000-00000000000b"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "Aktives Merge-Ziel meldet person_redirect als Löschblocker",
+    "operationId": "deletePerson",
+    "request": {
+      "method": "DELETE",
+      "path": "/api/v1/trees/01939cc9-0800-7000-8000-000000000001/persons/01939cc9-0800-7000-8000-000000000002",
+      "headers": {
+        "If-Project-Revision": "12",
+        "Operation-Id": "01939cc9-0800-7000-8000-000000000091"
+      }
+    },
+    "response": {
+      "status": 409,
+      "headers": {},
+      "body": {
+        "type": "/api/problems/delete_blocked",
+        "title": "Die Person ist Ziel einer Personenweiterleitung und kann nicht einzeln gelöscht werden.",
+        "status": 409,
+        "code": "delete_blocked",
+        "blockers": [
+          {
+            "kind": "person_redirect",
+            "id": "01939cc9-0800-7000-8000-000000000003"
+          }
+        ],
+        "moreBlockers": false
+      }
+    }
+  },
+  {
+    "name": "Nachfolgeaussage trägt referenzielle supersedesId im Lesemodell",
+    "operationId": "getAssertion",
+    "request": {
+      "method": "GET",
+      "path": "/api/v1/trees/01939cc9-0800-7000-8000-000000000001/assertions/01939cc9-0800-7000-8000-00000000000c"
+    },
+    "response": {
+      "status": 200,
+      "headers": {
+        "Project-Revision": "12"
+      },
+      "body": {
+        "id": "01939cc9-0800-7000-8000-00000000000c",
+        "questionId": "01939cc9-0800-7000-8000-000000000009",
+        "value": {
+          "kind": "event_date",
+          "date": {
+            "value": {
+              "kind": "single",
+              "qualifier": "unqualified",
+              "start": {
+                "calendar": "gregorian",
+                "year": 1912
+              }
+            }
+          }
+        },
+        "state": "active",
+        "researchStatus": "provisional",
+        "createdAt": "2026-12-29T10:02:00.000Z",
+        "evidenceCount": 1,
+        "supersedesId": "01939cc9-0800-7000-8000-00000000000b"
+      }
+    }
+  },
+  {
+    "name": "Orts-Hierarchien verwenden die bereinigte OperationId listPlaceHierarchies",
+    "operationId": "listPlaceHierarchies",
+    "request": {
+      "method": "GET",
+      "path": "/api/v1/trees/01939cc9-0800-7000-8000-000000000001/places/01939cc9-0800-7000-8000-000000000030/hierarchies?limit=10"
+    },
+    "response": {
+      "status": 200,
+      "headers": {
+        "Project-Revision": "12"
+      },
+      "body": {
+        "items": []
+      }
+    }
+  }
+]

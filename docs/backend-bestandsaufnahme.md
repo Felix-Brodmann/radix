@@ -1,6 +1,6 @@
 # Technische Bestandsaufnahme für Etappe 3
 
-Stand nach dem Frontend- und Mock-API-Prototyp. Die offenen Fragen beschreiben Entscheidungspunkte für das Fachmodell und die spätere SQLite-Integration. [API-Vertrag](../openapi/openapi.yaml) · [Vorläufiges Datenmodell](data-model.md)
+Stand nach dem Frontend- und Mock-API-Prototyp. Die offenen Fragen beschreiben Entscheidungspunkte für das Fachmodell und die spätere SQLite-Integration. [API-Vertrag](../openapi/legacy/prototype-0.4.1.yaml) · [Vorläufiges Datenmodell](data-model.md)
 
 ## Entitäten und Verantwortlichkeiten
 

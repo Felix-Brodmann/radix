@@ -1,0 +1,41 @@
+0 HEAD
+1 GEDC
+2 VERS 7.0.18
+1 SOUR https://example.invalid/radix-fixtures
+0 @I1@ INDI
+1 NAME Liv /Zeitfikt/
+1 BIRT
+2 DATE ABT 1800
+1 BAPM
+2 DATE JULIAN 29 FEB 1800
+1 EVEN Probeangabe
+2 TYPE Probebeleg
+2 DATE 1810
+3 PHRASE beim Eisbruch
+1 RESI Wohnaufenthalt
+2 DATE FROM 1820
+2 PLAC Fiktivhafen
+1 OCCU Kartenzeichnerin
+2 DATE TO 1830
+1 GRAD
+2 DATE AFT MAR 1821
+1 IMMI
+2 DATE BEF 1825
+1 CENS
+2 DATE CAL 1830
+1 EMIG
+2 DATE BET 1831 AND 1833
+1 WILL
+2 DATE EST 1840
+1 EVEN Probeangabe zum Kalender
+2 TYPE Probebeleg
+2 DATE HEBREW 1 TSH 5601
+1 EVEN Probeangabe zum Kalender
+2 TYPE Probebeleg
+2 DATE FRENCH_R 1 VEND 3
+1 DEAT
+2 DATE
+3 PHRASE nach dem Eisbruch
+1 NO ADOP
+2 DATE TO 1818
+0 TRLR

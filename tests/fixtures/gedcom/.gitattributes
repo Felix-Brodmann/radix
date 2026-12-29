@@ -1,0 +1,5 @@
+*.ged text eol=lf
+/standard/encoding-ansel-5.ged binary
+/standard/encoding-utf16le-5.ged binary
+/invalid/encoding-utf8-*.ged binary
+*.gdz binary

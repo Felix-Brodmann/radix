@@ -1,0 +1,13 @@
+version: "2"
+sql:
+  - engine: sqlite
+    schema: internal/database/migrations
+    # The SQLite analyzer does not resolve recursive self-references in traversal.sql.
+    queries:
+      - internal/database/queries/people.sql
+      - internal/database/queries/families.sql
+      - internal/database/queries/research.sql
+    gen:
+      go:
+        package: schemagen
+        out: internal/database/schemagen
