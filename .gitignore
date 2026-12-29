@@ -28,3 +28,6 @@ backups/
 # IDE / OS
 .DS_Store
 Thumbs.db
+
+# sqlc output while verifying the relational model
+/apps/api/internal/database/schemagen/

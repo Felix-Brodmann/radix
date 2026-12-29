@@ -1,0 +1,116 @@
+# SQLite-Verifikation · Etappe 3.2
+
+Alle Daten werden für den jeweiligen Test erzeugt und liegen in temporären SQLite-Dateien. Die Suite betreibt den geplanten CGO-freien Go-Treiber über `database/sql` und führt die echte Goose-SQL-Migration gegen eine neue Datei aus. Sie enthält keinen Server, REST-Handler oder produktiven Schreibdienst.
+
+## Reproduktion
+
+```sh
+cd apps/api
+go mod verify
+CGO_ENABLED=0 go test -count=1 -v ./...
+RADIX_SCHEMA_BENCH=1 CGO_ENABLED=0 go test -count=1 -v ./internal/database -run 'TestQueryPlansAndSyntheticScale|TestUUIDStorageComparison'
+sqlc compile
+sqlc generate
+CGO_ENABLED=0 go test -count=1 ./...
+```
+
+Der Prüflauf verwendete macOS 26.6 (arm64), Go 1.26.1 mit `CGO_ENABLED=0`, Goose 3.24.3 und `modernc.org/sqlite` 1.64.0 mit der eingebetteten Engine SQLite 3.54.1. Das Modul setzt Go 1.26 voraus und führt die geprüften Modul-Prüfsummen mit. `go mod verify` und `go vet ./...` waren erfolgreich. sqlc 1.32.0 wird separat als Entwicklungswerkzeug verwendet. Die Prüfungen erstrecken sich auf diese Go-Plattform. [Goose-Provider](https://pkg.go.dev/github.com/pressly/goose/v3) · [modernc-Treiber](https://pkg.go.dev/modernc.org/sqlite) · [sqlc-Releases](https://github.com/sqlc-dev/sqlc/releases)
+
+`sqlc compile` und `sqlc generate` lesen die Goose-Migration direkt und verarbeiten 17 Abfragen. Die beiden rekursiven CTEs in `queries/traversal.sql` bleiben handgeschriebene SQL-Abfragen. Beim probeweisen Einschluss meldeten sqlc 1.29.0 und 1.32.0 einen unbekannten rekursiven Alias. SQLite führt beide Abfragen erfolgreich aus. Der letzte Befehl kompiliert auch den zuvor generierten Go-Abfragecode. Das Testprogramm lädt die benannten SQL-Abfragen aus den tatsächlichen Dateien und ersetzt nur die sqlc-Parameterdarstellung durch native SQLite-Parameter. Es liest alle Ergebniszeilen. Die Versionen und das Laufprotokoll stehen unten.
+
+Das Schema nutzt STRICT-Tabellen (seit SQLite 3.37) sowie standardmäßig verfügbare JSON-Funktionen und `unixepoch()` (seit 3.38). Partielle Indizes, rekursive CTEs, Tupelvergleiche und `NULLS LAST` sind älter. Die optionale UUID-Messung verwendet zusätzlich `unhex()` und `dbstat`. Der technische Mindestumfang der SQL-Syntax ist vom betrieblichen Pin mit WAL-Korrektur zu unterscheiden. [SQLite-STRICT-Dokumentation](https://sqlite.org/stricttables.html) · [SQLite 3.38.0](https://sqlite.org/releaselog/3_38_0.html) · [SQLite WAL](https://sqlite.org/wal.html)
+
+## Automatisierte Verifikationsmatrix
+
+| Fall | Konkrete Prüfung |
+| --- | --- |
+| 1 · Leeres Projekt | Projekteintrag mit null Personen. Die Anwendung wird den lokalen Owner atomar mit der Projektanlage zuordnen. Fremdschlüssel lehnen fehlende Projekte ab. |
+| 2 · Mehrere Namen | Zwei Namensfragen derselben Person, genau ein Anzeigename, Suche über aktive Namen, abgelehnte falsche Frage und abgelehnter sachfremder Nutzwert. |
+| 3 · Widersprüchliche Geburtsdaten | Eine Geburt und eine Datumsfrage, zwei Varianten mit verschiedenen Fundstellen. Ein zweiter Geburtsanker wird abgewiesen. |
+| 4 · Präferenzwechsel | Vorher-/Nachher-Projektion über `event_facts`, vollständige Belegzahl nach dem Wechsel. Zweite gleichzeitige Auswahl und Rückzug der aktuell gewählten Aussage abgewiesen. |
+| 5 · Zusammengehörige Angaben | Datum und unaufgelöster Ort desselben Geburtsereignisses aus derselben Passage. Falsche Fundstelle, fehlendes Belegpaar, falsche Frage und fremdes Ereignis werden abgewiesen. |
+| 6 · Partnerschaftsepisoden | Dasselbe Paar mit zwei Episoden, Heirat, Scheidung und erneuter Heirat. Dieselbe Person auf beiden Paarseiten wird abgewiesen. |
+| 7 · Biologische und adoptive Eltern | Beide Arten und zusätzliche Sozialkante derselben biologischen Elternperson. Kontextlink zum Verband erzeugt keine Kante. |
+| 8 · Alternative und unbekannte Eltern | Alternative Kandidaten in derselben Frage, zurückgestellte zyklische Hypothese und eine bevorzugte unbekannte Elternperson ohne Knoten. |
+| 9 · Bevorzugte Zyklen | Trigger lehnen sowohl INSERT mit bevorzugtem Zyklus als auch Aktivierung bzw. Umschreiben einer Kante ab. Die Prüfung umfasst mehrere Elternschaftstypen, Selbstkante und doppelte bevorzugte Kante. |
+| 10 · Halbgeschwister und Ahnenimplex | SQL-Projektion für Halbgeschwister mit bestätigtem Erfassungsstand. Zwei biologische Pfade zur gleichen Vorfahren-ID geprüft. Pfadzählung im kleinen Test-DAG, rekursiver Zustandsausschnitt für die Leseabfrage. |
+| 11 · Historische Datumswerte | Julianischer Schalttag mit unverändertem Original, gregorianische Projektion, hebräisches Monatsfragment, offene Grenzen. Inkonsistente Komponenten und vertauschte Suchgrenzen abgewiesen. |
+| 12 · Wechselnde Ortszugehörigkeit | Verschiedene Verwaltungsbezüge vor und nach einer Zeitgrenze, historischer Ortsname und unaufgelöster Wortlaut. Die zeitliche Überlappungs- und Zyklusprüfung folgt in Go. |
+| 13 · Wiederverwendbare Fundstelle | Ein Beleg stützt Datum und Ort. Eine andere Fundstelle stützt die zweite Variante und widerspricht der ersten. Unpassende Transkriptionsfassung und Aufbewahrung abgewiesen. |
+| 14 · Datenisolation | Projektfremde Belegpaare, Elternperson, Aliasziel, Notizlink und Fokus abgewiesen. Gleiche GEDCOM-XREF in zwei getrennten Importen erlaubt, Doppel-XREF im selben Lauf abgewiesen. Auch unzulässige UUID und angehängtes NUL werden abgewiesen. |
+| 15 · Löschschutz | Referenzierte Person, Quelle, Fundstelle, Aussage, Belegverknüpfung und Medium geschützt. Versuche, Audit oder Redirects am Besitzweg vorbei umzuschreiben bzw. zu löschen, abgewiesen. |
+| 16 · Personenmerge | Relationale Schritte für zwei Geburtsanker mit konkurrierenden Aussagen, Befundgruppe, Beleg, Importkennung, Forschungsnotiz und Fokus. Namens- und Elternfrage mit den bisherigen Aussage-IDs verschieben. SQLite aktualisiert die gespiegelten Fragebezüge und weist einen unabhängigen Schreibversuch auf einen inkonsistenten Bezug ab. Älteren Alias direkt umbiegen, neue Alt-ID auflösen und aktive Aliasquellen, fremde Aliasziele und Alias-Ketten abweisen. Diese Fixture belegt die Transaktionsoperationen, sie implementiert keine Merge-Vorschau. |
+| 17 · Rollback | Nach einem gelungenen Wechsel innerhalb derselben Transaktion einen zyklischen Wechsel versuchen. Gesamte Transaktion zurückrollen und ursprüngliche Auswahl danach lesen. |
+| 18 · Projektlöschung | Gefüllte Projekte mit Forschung, Medienmetadaten, Links sowie Audit und Alias kaskadieren vollständig. Test durchläuft automatisch alle projektbezogenen Tabellen. Daten des zweiten Projekts und Installationsbenutzer bleiben vorhanden. |
+| Weitere DB-Prüfungen | Up, wiederholtes Up, abgewiesenes Down mit Daten, Down auf leerem Testbestand, anschließendes Up. STRICT, FK-Konfiguration, SQLite-Single-Writer mit WAL und paralleler Leseverbindung. `PRAGMA integrity_check` liefert `ok`. `PRAGMA foreign_key_check` liefert keine Zeilen. |
+
+Die Tests verifizieren Datenbankgarantien und ausgewählte Leseprojektionen. Produktive Anwendungsschichten bleiben insbesondere für Kalenderarithmetik, zeitabhängige Ortszyklen, Ownership und Zugriffsrechte, Erfassungsstand nach Auswahländerungen, fachliche Dubletten, Merge-Vorschau und Revisionslogik, Import-/Exportregeln, Dateiverarbeitung sowie Backup/Restore zuständig. [Matrix aller Schichten](relational-data-model.md#aufteilung-der-invarianten)
+
+## Abfragekosten
+
+Die Schreibprüfung verwendet `CROSS JOIN` innerhalb der rekursiven CTE, damit SQLite für die jeweils erreichte Person die ausgehenden Kanten im Index sucht. In einem Vorlauf mit SQLite 3.50.3 benötigte der synthetische Aufbau mit 5.000 Personen und frei gewählter Join-Reihenfolge 38,17 s. Mit der geänderten Join-Reihenfolge und dem angepasst sortierten Frageindex benötigte dieselbe Fixture mit dieser Engine 1,30 s. Das sind End-to-End-Zeiten für das Laden und Analysieren der Fixture und keine isolierten Trigger-Mikrobenchmarks. Der Ausführungsplan der alten Triggerform enthielt nur den Projektfilter und eine Untergrenze am Elternindex. Nach der Korrektur nutzt er die konkrete Eltern-ID als Gleichheitsbedingung.
+
+Die Namen verwenden eine binär sortierte, später in Go Unicode-normalisierte Suchprojektion. Die Messung sucht nach dem Anfang einer aktiven Namensform mit einem halb offenen Präfixintervall. Substring, Suche nach einem inneren Wort und sprachspezifische Sortierung sind mögliche spätere API-/Suchanforderungen. Personenliste und Quellenübersicht verwenden stabile Cursor. Die Prüfprojektion für Namenssuche begrenzt die Trefferzahl. Die normale Zeitleiste sortiert die betroffenen Zeilen nach optionaler Suchzeit und UUID. Für ein öffentliches größeres Zeitachsenfenster wäre ein Kurspunkt mit Richtung oder Datumsintervall zu wählen. Das Traversierungsbudget begrenzt ausgegebene Zustände. Ein Knoten mit sehr vielen direkten Kanten kann trotzdem eine größere Zwischenmenge erzeugen.
+
+Die Messung verwendet `EXPLAIN QUERY PLAN` auf denselben Statement-Texten und Parametern wie im Test, nach `ANALYZE`. Laufzeitmessungen sind Mediane aus 21 warmen Einzelabfragen nach einem Einlauflauf. Sie umfassen Treiber und das Materialisieren sämtlicher Ergebniszeilen. Größen sind die Hauptdateien nach abgeschlossenem Commit, ANALYZE und WAL-Checkpoint. Das synthetische Muster enthält mehrere Namensformen, Belege, alternative Datumswerte, Notizen, Episoden, Befundgruppen und einen verzweigten DAG. Der Test fährt eine Instanz mit einer Messverbindung. Die Zahlen sind keine Produktions- oder Kaltstartmessungen.
+
+### Messlauf mit SQLite 3.54.1
+
+| Personen | Aussagen | Elternkanten | Fundstellen | Bewertungen | Notizen | SQLite-Datei | Laden und ANALYZE |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 100 | 408 | 148 | 100 | 120 | 10 | 1,84 MiB | 28 ms |
+| 5.000 | 20.498 | 7.498 | 5.000 | 6.000 | 500 | 46,72 MiB | 1,011 s |
+| 50.000 | 204.998 | 74.998 | 50.000 | 60.000 | 5.000 | 461,55 MiB | 15,694 s |
+
+| Abfrage | 100 Personen | 5.000 Personen | 50.000 Personen |
+| --- | ---: | ---: | ---: |
+| `ListPersons` | 88 µs · 50 | 78 µs · 50 | 83 µs · 50 |
+| `SearchPersons` | 105 µs · 5 | 842 µs · 50 | 9,993 ms · 50 |
+| `PreferredLifeFacts` | 325 µs · 1 | 233 µs · 1 | 245 µs · 1 |
+| `ListQuestionAssertions` | 55 µs · 2 | 52 µs · 2 | 53 µs · 2 |
+| `ListFamilyMembers` | 67 µs · 1 | 64 µs · 1 | 64 µs · 1 |
+| `ListPartnershipEpisodes` | 66 µs · 1 | 59 µs · 1 | 62 µs · 1 |
+| `ListParents` | 41 µs · 2 | 36 µs · 2 | 38 µs · 2 |
+| `ListChildren` | 43 µs · 3 | 39 µs · 3 | 40 µs · 3 |
+| `ListBiologicalSiblings` | 308 µs · 2 | 263 µs · 2 | 267 µs · 2 |
+| `ListAncestors` | 92 µs · 12 | 101 µs · 24 | 107 µs · 25 |
+| `ListDescendants` | 395 µs · 157 | 1,913 ms · 513 | 2,043 ms · 513 |
+| `ListAssertionEvidence` | 64 µs · 1 | 59 µs · 1 | 58 µs · 1 |
+| `ListEventReports` | 86 µs · 1 | 81 µs · 1 | 80 µs · 1 |
+| `ListPersonTimeline` | 337 µs · 1 | 323 µs · 1 | 319 µs · 1 |
+| `ListSources` | 47 µs · 10 | 111 µs · 50 | 113 µs · 50 |
+| `ListResearchNotes` | 26 µs · 10 | 52 µs · 50 | 53 µs · 50 |
+
+Je Zelle stehen Median und Zahl der gelesenen Ergebniszeilen. Beim Nachfahrenausschnitt liegt das Testbudget bei 513 Zuständen.
+
+### Beobachtete Indexpfade bei 50.000 Personen
+
+| Zugriff | Ausführungsplan und Kosten |
+| --- | --- |
+| Personenliste | Projekt und UUID-Cursor über den abdeckenden eindeutigen Personenindex. Anzeigename per partiellem Index `assertions_one_display_name`. |
+| Namenssuche | Bereichssuche auf `assertions_name_search`, danach Personen- und Anzeigenamensschlüssel. `DISTINCT` und ID-Sortierung verwenden temporäre B-Trees. Der selektierte Präfix trifft in der größten Fixture rund 2.500 Namensformen, die vor Anwendung des Limits als Kandidaten anfallen. |
+| Lebensdaten | `events_by_person`, je Feld `questions_by_event` und Index der Frageauswahl, anschließend projektbezogener Zugriff auf `historical_dates`. |
+| Eltern, Kinder und Geschwister | `parent_edges_by_child` und `parent_edges_by_parent` für direkte Abfragen. Die Geschwisterabfrage kombiniert beide Richtungen und gruppiert die Kandidaten. |
+| Rekursion | Fokus per Projektschlüssel, je Zustand Kind- bzw. Elternindex. SQLite verwendet je nach Abfrage `parent_edges_by_child`, `parent_edges_by_parent` oder den allgemeinen Index `assertions_person_value` mit exakter Eltern-ID. |
+| Beleg und Befundgruppe | Belegpaar über den Primärschlüssel. Fundstelle und Quelle über eindeutige Projektschlüssel. `reports_by_event` begrenzt Gruppen, dann Gruppenmitglied und vorhandenes Belegpaar per Schlüssel. |
+| Zeitleiste | Indexierter Personen- bzw. Beteiligungsbezug, temporäre Deduplikation der Ereignisse, indizierte Faktprojektion und temporäre Sortierung. Die gemessene Person hat eine Zeitleistenzeile. Dieser Fall misst keine dichten Einzelbiografien. |
+| Quellenübersicht | Tupelbereich auf `sources_by_title`. Belegzahl je gefundener Quelle per abdeckendem `citations_by_source`. |
+
+### FTS5
+
+Die Testdatenbank prüft FTS5 mit `unicode61 remove_diacritics 2` und Präfixsuche. Bei »Änne« trifft `anne*`, bei »Müller« trifft `muller`, während »Straße« und `strasse` in diesem Tokenizer unterschiedlich bleiben. Eine spätere globale Suche über Namen, Quellen, Orte und Forschungsnotizen kann ein projektspezifisches Suchdokument mit mehreren Textfeldern materialisieren. Projektgrenzen gehören in jede Trefferausgabe und der Index braucht eine nachprüfbare Aktualisierung und Löschung. Die tatsächliche Mehrfeldsuche, Abfragegrammatik und sprachliche Normalisierung sind künftig zu testen. sqlc 1.32.0 akzeptierte in einem separaten Probe-Schema die spaltenbezogene Form `name MATCH …`, meldete beim tabellenbezogenen `search_probe MATCH …` aber eine unbekannte Spalte. Eine Mehrfeldsuche muss deshalb später auch gegen den konkreten generierten oder handgeschriebenen SQL-Pfad geprüft werden. Das Initialschema bleibt bei indizierter Präfixsuche. [SQLite FTS5](https://sqlite.org/fts5.html)
+
+### UUID-Kodierung
+
+Die isolierte Vergleichstabelle hält 50.000 identische Schlüsselwerte und Namen. In beiden Formen liegen ein Primärschlüssel, ein eindeutiger Projekt-ID-Verbund und ein Suchindex mit Projekt, Name und ID vor. Die von `dbstat` gemessenen Seiten enthalten die Schlüsselwerte, B-Tree-Metadaten und freie Positionen. Der BLOB-Zugriff des Vergleichs bindet einen kanonischen Textwert und wandelt ihn in der Abfrage zur einfach reproduzierbaren Binärform um. Ein späterer Go-BLOB-Client würde direkt 16 Bytes binden.
+
+| B-Tree-Seiten bei 50.000 UUIDs | TEXT | BLOB |
+| --- | ---: | ---: |
+| Tabelle | 4,56 MiB | 2,64 MiB |
+| Primärschlüssel | 2,44 MiB | 1,34 MiB |
+| Projekt+ID | 4,48 MiB | 2,27 MiB |
+| Projekt+Name+ID | 5,20 MiB | 3,03 MiB |
+| Summe | 16,67 MiB | 9,27 MiB |
+| Warmer Schlüsselzugriff | 8 µs | 11 µs |
+
+BLOB beansprucht in diesem isolierten Vergleich 44 % weniger Seitenplatz. Der Einzelzugriff ist wegen Messrauschen und der BLOB-Konversion im SQL kein belastbarer Geschwindigkeitsvergleich.

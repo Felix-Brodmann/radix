@@ -54,3 +54,21 @@ Der Demo-Speicher ist ein fiktiver Testbestand. Für spätere Tests kann er bewu
 | Optional später | Separate Forschungsszenarien, geführte Merge-Vorschau, spezielle Ortsgeschichtsforschung, erweiterte Medienansichten, Kontenverwaltung und Auditansicht. Auswertungen und Suche können nach Messung ausgebaut werden. |
 
 Die beschriebenen Richtungen dienen späteren API-Entscheidungen. Der Code, die generierten Typen und der Vertrag 0.4.1 werden in Etappe 3.1 unverändert referenziert.
+
+## Übergabe aus Etappe 3.2
+
+Die [relationale Umsetzung](relational-data-model.md) konkretisiert die früheren Korrekturvorschläge. Endpunkte, HTTP-Status und Nutzlasten gehören zur Abnahme von Etappe 3.3.
+
+| Anwendungsteil | Später erforderliche Anpassung |
+| --- | --- |
+| OpenAPI | Projektbezogene, paginierte Lesemodelle für Liste, Suche und Detail. Historische Datums- und Ortswerte, UUIDs, Fragen, typisierte Aussagen, Fundstellen, Bewertungen, Befundgruppen und explizite Auswahl definieren. Schreibbefehle mit Projekt-Revision und ggf. Operations-ID entwerfen. Konflikte für Referenzschutz, Zyklus, falsche Vorrevision und unzulässige Ziele strukturiert ausgeben. Die Aliasauflösung bei Lese- und Schreibzugriffen bewusst spezifizieren. |
+| Generierte TypeScript-Typen und Client | Aus dem abgenommenen Vertrag neu generieren. Client, Formularzustände und TanStack Query auf die getrennten Ressourcentypen, konsistente Revisionen, Abbruch und gezielte Cache-Invalidierung umstellen. |
+| Mock-API und Snapshot | Fragen, Aussagen und Fundstellen unabhängig speichern. Mock-Schreibregeln und Snapshot-Leseprüfung an dieselben Invarianten angleichen. Mutationen und Revisionskonflikte mit fiktiven Daten prüfen. Legacy-Freitext prüfen, Originalwerte bewahren und mehrdeutige Zuordnungen melden. Ein explizit dokumentierter Reset bzw. neue Fixtures bleiben für die Demo möglich. |
+| Personenprofile | Anzeigename aus der eigenen Namensauswahl, Suche über alle aktiven Namen. Bearbeitung erzeugt bei historisch ausgewerteten Angaben eine Variante. Mehrere Namensformen, Hinweise zum Forschungsstand und Fundstellen in der Profilansicht darstellen. |
+| Lebensdatenanzeige und Orte | Personenzusammenfassung, Liste, Filter, Profil und Stammbaum teilen dieselbe Geburts-/Todesprojektion. Den bisherigen Fallback aus `Person.birth/death/place` bewusst überführen. Geburt ohne Datum, unsicheres Vorkommen und bevorzugte Verneinung unterscheidbar anzeigen. Originaldatum, Kalender, Genauigkeit und historisch gültige Ortszuordnung erhalten. |
+| Familienverwaltung | Verband und Mitgliedschaft von den Partnerschaftsepisoden und Elternfragen trennen. Erfassen mehrerer Phasen eines Paars, unbekannter Eltern, konkurrierender Kandidaten und gemischter Elternschaft ermöglichen. Für die Verbandsauflösung Abhängigkeiten und beabsichtigte Umverknüpfungen anzeigen. |
+| Stammbaum | Begrenzter Ausschnitt liefert bevorzugte Eltern- und Partnerkanten samt Art und ggf. Episodenbezug, Fokus, Tiefe, Budget und Abschneidehinweis. Hypothesen bleiben Kontext des Profils. Gemeinsame Vorfahren nach biologischen Pfaden kennzeichnen, Geschwisterlabels auf den biologischen Erfassungsstand stützen. |
+| Quellenbelege | Fundstelle einmal erfassen und mehrere Aussagen getrennt bewerten. Freitext-Status des alten Zitats als Herkunft bewahren und bei der Überführung fachlich einordnen. Bevorzugung erfolgt am Fakt. Befundgruppen zeigen gemeinsam überlieferte Varianten und den Herkunftsmix der aktuellen Auswahl. |
+| Forschungsnotizen | Typisierte Links auf Ort, Fundstelle, Episode und konkrete Aussage ergänzen. Alte relative Zeitangaben als Originaltext zeigen. Neue technische Zeitstempel getrennt behandeln. Den Löschschutz der referenzierten Ziele in der Oberfläche erklären. |
+
+Ein vorläufiger Arbeitsbereich kann während der Umstellung als abgeleitete Projektion dienen. Die Auswahl der API-Ressourcen, Feldenumerationen, Fehler- und Cacheverträge ist eine nachfolgende Entscheidung. Der Vertrag 0.4.1 und seine Implementierung sind in Etappe 3.2 die Referenz für Regressionstests.

@@ -80,6 +80,20 @@ Der [OpenAPI-Vertrag](openapi/openapi.yaml) beschreibt die Lese- und Schreibzugr
 
 MSW greift auf einen zentralen fiktiven Datenspeicher zu. Entwicklungsserver und expliziter Demo-Build aktivieren den Worker. Der Produktions-Build erwartet eine gleichursprüngliche API. TanStack Query aktualisiert den Arbeitsbereich aus Schreibantworten und invalidiert betroffene Graphen oder Projektlisten. MSW speichert den Datenstand versioniert in Local Storage.
 
+## Relationales Schema prüfen
+
+In `apps/api` liegt die erste Goose-Migration mit repräsentativen SQL-Abfragen und einer isolierten Datenbankprüfung. Das Go-Modul verwendet ausschließlich fiktive Daten in temporären SQLite-Dateien.
+
+```sh
+cd apps/api
+CGO_ENABLED=0 go test -count=1 -v ./...
+RADIX_SCHEMA_BENCH=1 CGO_ENABLED=0 go test -count=1 -v ./internal/database -run 'TestQueryPlansAndSyntheticScale|TestUUIDStorageComparison'
+sqlc compile
+sqlc generate
+```
+
+[Werkzeugversionen, Messergebnisse und Testabdeckung](docs/sqlite-verification.md) · [Datenmodell und Wörterbuch](docs/relational-data-model.md) · [Betriebs- und Transaktionskonzept](docs/sqlite-operation.md)
+
 ## Projektstand und Grundlagen
 
 - [Projektkontext und Roadmap](projekt-kontext.md)
@@ -94,4 +108,4 @@ MSW greift auf einen zentralen fiktiven Datenspeicher zu. Entwicklungsserver und
 - [Abgleich des Domänenmodells mit Mock-API und Frontend](docs/domain-model-transition.md)
 - [GEDCOM-Kompatibilität](docs/gedcom-compatibility.md) und [Architekturentscheidungen](docs/decisions/)
 
-Etappe 2 ist abgenommen und in `main` integriert. Der fachliche Entwurf aus Etappe 3.1 liegt zur Freigabe vor. Die relationale Modellierung folgt mit Etappe 3.2 nach Freigabe. Im Repository liegt eine GPLv3-Lizenzdatei. Die Projektvorgaben führen die endgültige Lizenzentscheidung noch als offen.
+Etappe 2 und das Domänenmodell aus Etappe 3.1 sind freigegeben. Etappe 3.2 legt das SQLite-Schema mit Goose-Migration, sqlc-Konfiguration und Schema-Verifikation zur Abnahme vor. Die Finalisierung des REST-Vertrags folgt nach der Freigabe. Im Repository liegt eine GPLv3-Lizenzdatei. Die Projektvorgaben führen die endgültige Lizenzentscheidung noch als offen.
