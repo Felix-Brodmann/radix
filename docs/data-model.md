@@ -1,5 +1,7 @@
 # Vorläufiges genealogisches Datenmodell
 
+> Dieser Stand dokumentiert die Mock-API aus Etappe 2. Der Entwurf für den produktiven Fachkern steht im [Domänenmodell aus Etappe 3.1](domain-model.md).
+
 ```mermaid
 erDiagram
     PROJEKT ||--o{ PERSON : enthaelt

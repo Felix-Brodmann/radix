@@ -1,6 +1,6 @@
 # Radix · Ahnenforschung
 
-Radix ist der vorläufige Name einer Open-Source-Anwendung für genealogische Forschung. Etappe 1 liefert einen interaktiven React-Prototyp im Modern-Heritage-Design. Alle Personen, Orte, Bilder und Belege der Demoprojekte sind fiktiv.
+Radix ist der vorläufige Name einer Open-Source-Anwendung für genealogische Forschung. Der abgenommene React- und Mock-API-Prototyp verwendet das Modern-Heritage-Design. Alle Personen, Orte, Bilder und Belege der Demoprojekte sind fiktiv.
 
 ## Lokal starten
 
@@ -38,7 +38,7 @@ Im simulierten Betrieb bleiben Änderungen pro Browserprofil und Origin über ei
 4. Eine Eltern-Kind-Kante entfernst du im Familieneditor über **Keine Zuordnung**. Das Familienprofil bietet außerdem das bestätigte Löschen des ganzen Verbands. Personen und vorhandene Ereignisse bleiben erhalten.
 5. Lade die Seite neu und prüfe den gespeicherten Stand. Vor Änderungen kannst du die fiktiven Ausgangsdaten unter **Einstellungen → Demodaten zurücksetzen** wiederherstellen.
 
-[Vorläufiges Beziehungsmodell und GEDCOM-Abbildung](docs/data-model.md)
+[Beziehungsmodell des Prototyps](docs/data-model.md)
 
 ## Quellenorientiert forschen
 
@@ -89,5 +89,9 @@ MSW greift auf einen zentralen fiktiven Datenspeicher zu. Entwicklungsserver und
 - [Plan für den fiktiven Demo-Datensatz](docs/demo-daten-plan.md)
 - [Abschlussbericht zum Frontend- und Mock-API-Prototyp](docs/frontend-abschlussbericht.md)
 - [Technische Bestandsaufnahme für Etappe 3](docs/backend-bestandsaufnahme.md)
+- [Domänenmodell und offene Entscheidungen für Etappe 3.1](docs/domain-model.md)
+- [Fachliches Glossar](docs/domain-glossary.md) und [zwölf Modellierungsbeispiele](docs/domain-model-examples.md)
+- [Abgleich des Domänenmodells mit Mock-API und Frontend](docs/domain-model-transition.md)
+- [GEDCOM-Kompatibilität](docs/gedcom-compatibility.md) und [Architekturentscheidungen](docs/decisions/)
 
-Etappen 2.1 bis 2.5 schließen den Frontend- und Mock-API-Prototyp ab. Der Abschlussbericht enthält die manuelle Gesamtabnahme und den Übergabestand für Etappe 3. Im Repository liegt eine GPLv3-Lizenzdatei. Die Projektvorgaben führen die endgültige Lizenzentscheidung noch als offen.
+Etappe 2 ist abgenommen und in `main` integriert. Der fachliche Entwurf aus Etappe 3.1 liegt zur Freigabe vor. Die relationale Modellierung folgt mit Etappe 3.2 nach Freigabe. Im Repository liegt eine GPLv3-Lizenzdatei. Die Projektvorgaben führen die endgültige Lizenzentscheidung noch als offen.

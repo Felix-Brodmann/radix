@@ -159,3 +159,19 @@ Die lokale [Screenshot-Galerie](../apps/web/playwright-report/etappe-2-4/index.h
 | Visueller Audit und axe-core | Hell und Dunkel bei 1440 × 900, 1280 × 800 und 390 × 844 geprüft. Keine automatisiert erkannten Verstöße. 90 Aufnahmen im lokalen Prüfarchiv. |
 
 Der Frontend- und Mock-API-Prototyp ist als Referenz für Etappe 3 zur Abnahme bereit.
+
+## 29. Dezember 2026 · Etappe 3.1 · Genealogisches Domänenmodell
+
+- Arbeitsbranch `feat/data-model` wurde vom integrierten Stand der Etappe 2 (`f8922a4`) erstellt. Der [Abgleich des Prototyps](domain-model-transition.md) basiert auf dem OpenAPI-Vertrag 0.4.1 sowie Formularen, Abfragen, Projektionen, MSW-Schreibpfaden und Local-Storage-Migrationen.
+- Das [Domänenmodell](domain-model.md) schlägt typisierte Aussagen mit stabiler ID, einen Auswahlverweis je Fachfrage und n:m-Bewertungen konkreter Fundstellen vor. Familienmitgliedschaft, Partnerschaftsepisode und Elternschaft haben getrennte Verantwortlichkeiten. Historische Datums- und Ortsangaben bewahren den Wortlaut und lassen ihn getrennt von Deutung und Suchprojektion prüfen.
+- Vier ER-Diagramme, ein Abstammungsdiagramm, ein [Glossar](domain-glossary.md) und [zwölf fiktive Verifikationsfälle](domain-model-examples.md) begleiten den Entwurf. Die [GEDCOM-Matrix](gedcom-compatibility.md) basiert auf FamilySearch GEDCOM 5.5.1 mit Errata, GEDCOM 7.0.18 und der zugehörigen GEDZIP-Spezifikation. Konkrete Programmkompatibilität und Roundtrip-Prüfung folgen mit der GEDCOM-Abbildung.
+- Fünf [ADRs](decisions/) dokumentieren Alternativen und Folgen. Aussage-/Belegmodell, Graphsemantik, stabile UUIDv7-Identitäten mit Merge sowie Rollen- und Auditgrenzen sind ausdrücklich zur manuellen Freigabe markiert.
+- Der Umfang des Branches ist auf Repository-Dokumentation beschränkt. SQLite-Schema, API-Vertrag, Go-Fachlogik, GEDCOM-Umsetzung und UI bleiben in ihren jeweiligen Folgeetappen. Etappe 3.2 wartet auf Freigabe.
+
+| Prüfung | Befehl / Ergebnis |
+| --- | --- |
+| Bestehende Unit-, DOM- und API-Tests | `cd apps/web` und `npm run test` mit Node 24.10.0. **24 von 24 bestanden.** |
+| Generierte API-Typen | `cd apps/web` und `npm run api:check` bestanden. `git diff --exit-code HEAD -- apps openapi` bestätigt den unveränderten Implementierungs- und Vertragsstand. |
+| Diagramme | `node /tmp/radix-domain-diagrams/check.mjs docs/domain-model.md docs/domain-model-examples.md` hat fünf Blöcke mit Mermaid 11 geparst und mit jsdom als SVG ausgegeben. Temporäre Installation außerhalb des Repositorys. Textmaße sind simuliert, die Darstellung auf GitHub wurde nicht visuell geprüft. |
+| Dokumentation und Fallprüfung | `python3 /tmp/radix-domain-diagrams/check-docs.py` und `git diff --check` bestanden. Temporärer Dokumentencheck für Links, zwölf Fallüberschriften, fünf ADRs und Leerraum. Separate Berechnung des julianischen Beispiels und Pfadprüfung der zyklischen Hypothese bestanden. Die Fälle prüfen den fachlichen Vorschlag und sind keine Backend-Tests. |
+| Frontend-Abnahme | Lint, Typecheck, Build und Browser-Matrix wurden für diese Dokumentationsetappe nicht erneut ausgeführt. Die letzte vollständige App-Abnahme steht im [Abschlussbericht der Etappe 2](frontend-abschlussbericht.md). |
