@@ -115,6 +115,7 @@ sqlc generate
 - [Domänenmodell und offene Entscheidungen für Etappe 3.1](docs/domain-model.md)
 - [Fachliches Glossar](docs/domain-glossary.md) und [zwölf Modellierungsbeispiele](docs/domain-model-examples.md)
 - [Abgleich des Domänenmodells mit Mock-API und Frontend](docs/domain-model-transition.md)
-- [GEDCOM-Kompatibilität](docs/gedcom-compatibility.md) und [Architekturentscheidungen](docs/decisions/)
+- [GEDCOM-Kompatibilitätskonzept](docs/gedcom-compatibility.md), [Fixtures](tests/fixtures/gedcom/README.md) und [Prüfprotokoll](docs/gedcom/verification.md)
+- [Architekturentscheidungen](docs/decisions/)
 
-Etappen 2, 3.1 und 3.2 sind freigegeben. Die Architekturentscheidungen aus Etappe 3.3 sind grundsätzlich freigegeben. Der vollständige Wiederholungslauf der Mock-Browsertests ist mit 54 von 54 bestandenen Tests abgeschlossen. Die endgültige Freigabe von Etappe 3.3 steht aus. Im Repository liegt eine GPLv3-Lizenzdatei. Die Projektvorgaben führen die endgültige Lizenzentscheidung noch als offen. [Prüfprotokoll der Nachprüfung](docs/development-log.md#prüfprotokoll-der-browser-nachprüfung-für-etappe-33)
+Etappen 2 und 3.1–3.3 sind freigegeben. Der vollständige Wiederholungslauf der Mock-Browsertests bestand 54 von 54 Tests. Etappe 3.4 liegt mit dem GEDCOM-Kompatibilitätskonzept, der Mapping-Matrix und fiktiven GEDCOM-/GEDZIP-Fixtures zur Abnahme vor. Der produktive Datenaustausch folgt in Etappe 6. Im Repository liegt eine GPLv3-Lizenzdatei. Die Projektvorgaben führen die endgültige Lizenzentscheidung noch als offen. [Prüfprotokoll der Nachprüfung](docs/development-log.md#prüfprotokoll-der-browser-nachprüfung-für-etappe-33)

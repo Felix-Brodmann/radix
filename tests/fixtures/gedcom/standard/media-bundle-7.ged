@@ -1,0 +1,12 @@
+0 HEAD
+1 GEDC
+2 VERS 7.0
+1 SOUR https://example.invalid/radix-fixtures
+0 @I1@ INDI
+1 NAME Jo /Paketfikt/
+1 OBJE @M1@
+0 @M1@ OBJE
+1 FILE medien/Blatt%201.png
+2 FORM image/png
+2 TITL Synthetisches Testbild
+0 TRLR

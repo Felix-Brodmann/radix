@@ -1,0 +1,9 @@
+0 HEAD
+1 GEDC
+2 VERS 7.0
+1 SOUR https://example.invalid/radix-fixtures
+0 @I1@ INDI
+1 NAME Nela /Doppelfikt/
+0 @I1@ INDI
+1 NAME Luan /Doppelfikt/
+0 TRLR

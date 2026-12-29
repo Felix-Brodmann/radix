@@ -1,0 +1,77 @@
+0 HEAD
+1 SOUR RADIXFIX
+1 SUBM @SUB1@
+1 GEDC
+2 VERS 5.5.1
+2 FORM LINEAGE-LINKED
+1 CHAR UTF-8
+0 @I1@ INDI
+1 NAME Dr. Änne /von Wolkenfikt/ Jr.
+2 TYPE birth
+2 NPFX Dr.
+2 GIVN Änne
+2 SPFX von
+2 SURN Wolkenfikt
+2 NSFX Jr.
+2 SOUR @S1@
+3 PAGE Blatt 14
+1 NAME Änne /Sternfikt/
+2 TYPE married
+1 NAME Anne /Wolkenfikt/
+2 TYPE aka
+1 BIRT
+2 DATE @#DJULIAN@ 29 FEB 1700
+2 PLAC Altbirkenfikt, , Fiktivmark
+3 FORM Ort, Kreis, Land
+3 MAP
+4 LATI N52.10
+4 LONG E10.20
+2 SOUR @S1@
+3 PAGE Blatt 14
+3 DATA
+4 TEXT Die Urkunde nennt Tag und Ort in einer Zeile.
+3 QUAY 3
+3 OBJE @M1@
+1 BIRT
+2 DATE MAR 1701
+2 PLAC Neubirkenfikt, Fiktivmark
+2 SOUR @S1@
+3 PAGE Blatt 51
+3 DATA
+4 TEXT Abweichende Datierung und Ortsangabe der Abschrift.
+1 RESI
+2 DATE FROM 1721 TO 1725
+2 PLAC Neubirkenfikt, Fiktivmark
+1 DEAT
+2 DATE ABT 1760
+1 NOTE @N1@
+1 OBJE @M1@
+1 _RADIXTEST Versuchserweiterung
+0 @I2@ INDI
+1 RESN confidential
+1 NAME Elin /Wolkenfikt/
+1 BIRT
+2 DATE 2012
+1 NOTE @N2@
+0 @I3@ INDI
+1 NOTE @N1@
+0 @S1@ SOUR
+1 TITL Fiktives Register der Wolkenmark
+1 AUTH Fiktives Schreibamt
+1 PUBL Synthetische Ausgabe 1900
+1 REPO @R1@
+2 CALN FIKT 2
+1 OBJE @M1@
+0 @R1@ REPO
+1 NAME Fiktivarchiv der Wolkenmark
+0 @N1@ NOTE Erste Zeile: Änne, Łucja und Großœ.
+1 CONT Zweite Zei
+1 CONC le mit Sonderzeichen.
+0 @N2@ NOTE Fiktive schützenswerte Notiz.
+0 @M1@ OBJE
+1 FILE medien/Blatt1.gif
+2 FORM gif
+2 TITL Fiktiver Scan
+0 @SUB1@ SUBM
+1 NAME Radix Testdaten
+0 TRLR

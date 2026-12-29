@@ -235,4 +235,20 @@ Die drei zuvor fehlgeschlagenen Fälle bei 1440 × 900 bestanden im ersten Versu
 
 Der Lauf erzeugte 234 Screenshots. Das helle Desktop-Personenprofil und der dunkle mobile Stammbaum wurden stichprobenartig visuell geprüft. Die Artefakte liegen im lokal von Git ignorierten Playwright-Verzeichnis. [JSON-Bericht](../apps/web/playwright-report/stage33-acceptance/report.json) · [Konsolenprotokoll](../apps/web/playwright-report/stage33-acceptance/playwright.log) · [Personenprofil](../apps/web/playwright-report/stage33-acceptance/test-results/ui-audit-Arbeitsansichten-im-Systemtheme-·-light-desktop-1440/personenprofil.png) · [Mobiler Stammbaum](../apps/web/playwright-report/stage33-acceptance/test-results/ui-audit-Arbeitsansichten-im-Systemtheme-·-dark-schmal-390/stammbaum.png)
 
-Der Browser-Volltest ist abgeschlossen. Etappe 3.3 wartet auf die endgültige Freigabe.
+Der Browser-Volltest ist abgeschlossen. Der Nutzer hat Etappe 3.3 einschließlich Architekturentscheidungen und Browser-Nachprüfung für abgeschlossen erklärt und Etappe 3.4 freigegeben.
+
+## 29. Dezember 2026 · Etappe 3.4 · GEDCOM-Kompatibilitätskonzept
+
+- Das [Konzept](gedcom-compatibility.md) legt als Ziele 5.5.1 mit Errata, 7.0 nach Referenzrevision 7.0.18 und GEDZIP 7.0 fest. [Mapping](gedcom/mapping.md), [fachliche Transformationen](gedcom/semantics.md), [Import-/Exportarchitektur](gedcom/architecture.md) und [Quellen](gedcom/references.md) basieren auf dem Ist-Stand der Goose-Migration, den SQL-Projektionen und dem freigegebenen REST-Vertrag.
+- Kompatibler Export projiziert bevorzugte Werte und legitime zusätzliche Namensformen. Alternativen und unvollständig übertragbare Befundgruppen erscheinen im Bericht. Die vorgeschlagene Forschungsoption beschreibt Alternativen explizit. Im Import bleiben Rohstrukturen und Herkunft projektgebunden. GEDZIP ist ein nachgelagerter Freigabepunkt für Medien, die native Sicherung enthält SQLite und Medienbestand.
+- [ADR 0010](decisions/0010-gedcom-projektion.md) und [ADR 0011](decisions/0011-gedcom-import-und-medien.md) liegen zur Freigabe vor. Originalbestand und Dateijournal, strukturierte Datumsgrenzen, Datenschutz- und REST-Funktionen brauchen spätere ausdrückliche Freigabe. Etappe 3.4 enthält keine produktiven Änderungen an Modell, Schema, Vertrag oder Oberfläche.
+
+| Prüfung | Ergebnis |
+| --- | --- |
+| `node tests/gedcom/independent_validator.cjs /tmp/radix-gedcom-validation` | @domorium/validator 2.4.0 ohne Diagnosen für 12 von 12 geprüften Standarddateien. Fehlende XREFs, Ebenen- und Datumsfehler erkannt. Doppelte XREFs, legacy Zeichensatzdeklaration und 7er CONC nicht lückenlos erkannt. |
+| `python3 tests/gedcom/check_fixtures.py`, `python3 tests/gedcom/binary_fixtures.py` | 30 Testtexte inkl. Binärkodierungen, 8 reproduzierbare Artefakte, GEDZIP und Kalenderrechenprobe geprüft. Lokale Projektion aus zwei Geburtsblöcken über die echte SQLite-Migration und Prüfung der Befundgruppenzuordnung bestanden. |
+| `GOCACHE=/tmp/radix-go-build go test -count=1 -v tests/gedcom/stream_test.go` | Zwei isolierte Go-Proben für 50.000 Personenmarker und Abbruch bei überlanger Zeile bestanden. |
+| `CGO_ENABLED=0 GOMODCACHE=/tmp/radix-go-mod GOCACHE=/tmp/radix-go-build go test -count=1 -v ./...` und `go vet ./...` mit denselben Variablen in `apps/api`, `/tmp/radix-sqlc-1.32/sqlc compile` | SQLite-, REST- und SQL-Prüfungen bestanden. |
+| `npm run lint`, `npm run typecheck`, `npm run api:check`, `npm run test`, `npm run build` in `apps/web` | Bestanden, 27 von 27 Vitest-Tests. Bekannter Vite-Hinweis bleibt. Die bereits freigegebene Browser-Matrix wurde für die Dokumentationsetappe nicht erneut ausgeführt. |
+
+[Prüfgrenzen und Roundtrip-Abnahme](gedcom/verification.md) · [Fiktive Testdateien und erwartete Ergebnisse](../tests/fixtures/gedcom/README.md). Etappe 3.4 liegt zur Abnahme vor.
