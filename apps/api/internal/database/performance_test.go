@@ -112,9 +112,24 @@ func fillSyntheticProject(t *testing.T, db *sql.DB, size int) string {
 		 SELECT ?, $report, $event, $citation, 'Fiktiver Auszug' FROM bench_people WHERE n%10=0`,
 		`INSERT INTO report_members(project_id,report_id,event_id,citation_id,question_id,assertion_id)
 		 SELECT ?, $report, $event, $citation, $date_q, $date_a FROM bench_people WHERE n%10=0`,
+		`INSERT INTO media(project_id,id,original_filename,mime_type,byte_size,storage_path,state)
+		 SELECT ?, printf('018ed0aa-0000-7000-8000-%012x', 27000000+n), 'portrait.jpg', 'image/jpeg', 1024,
+		 'media/' || ? || '/' || printf('018ed0aa-0000-7000-8000-%012x', 27000000+n), 'available'
+		 FROM bench_people WHERE n = (SELECT max(n) FROM bench_people)`,
+		`INSERT INTO media_links(project_id,id,linked_media_id,person_id)
+		 SELECT ?, printf('018ed0aa-0000-7000-8000-%012x', 28000000+n),
+		 printf('018ed0aa-0000-7000-8000-%012x', 27000000+n), $person
+		 FROM bench_people WHERE n = (SELECT max(n) FROM bench_people)`,
+		`INSERT INTO audit_log(project_id,id,revision,action,operation_id,affected_ids)
+		 VALUES (?, '018ed0aa-0000-7000-8000-000000000090', 1, 'tree.create', '018ed0aa-0000-7000-8000-000000000091', '[]')`,
 	} {
 		start := time.Now()
-		exec(t, tx, key.Replace(statement), project)
+		stmt := key.Replace(statement)
+		if strings.Count(stmt, "?") == 2 {
+			exec(t, tx, stmt, project, project)
+		} else {
+			exec(t, tx, stmt, project)
+		}
 		if elapsed := time.Since(start); elapsed > time.Second {
 			t.Logf("synthetic seed step %.90s: %s", statement, elapsed.Round(time.Millisecond))
 		}
@@ -145,6 +160,7 @@ func queryProbes(project string, size int) []probe {
 		{"PreferredLifeFacts", []any{p, person}},
 		{"ListQuestionAssertions", []any{p, sql.Named("question_id", id(7000000+size))}},
 		{"ResolvePerson", []any{p, person}},
+		{"ResolvePersonPortrait", []any{p, person}},
 		{"ListFamilies", []any{p, sql.Named("after_id", ""), limit}},
 		{"ListFamilyMembers", []any{p, sql.Named("family_id", id(20000000+size))}},
 		{"ListPartnershipEpisodes", []any{p, sql.Named("family_id", id(20000000+size))}},
@@ -159,6 +175,7 @@ func queryProbes(project string, size int) []probe {
 		{"ListSources", []any{p, sql.Named("after_title", ""), sql.Named("after_id", ""), limit}},
 		{"ListResearchNotes", []any{p, limit}},
 		{"ListPersonResearchNotes", []any{p, person, limit}},
+		{"FindAuditByOperationId", []any{sql.Named("operation_id", "018ed0aa-0000-7000-8000-000000000091")}},
 	}
 }
 

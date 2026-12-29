@@ -1247,6 +1247,7 @@ const (
 	ObjectKindMember             ObjectKind = "member"
 	ObjectKindNote               ObjectKind = "note"
 	ObjectKindPerson             ObjectKind = "person"
+	ObjectKindPersonRedirect     ObjectKind = "person_redirect"
 	ObjectKindPlace              ObjectKind = "place"
 	ObjectKindPlaceHierarchy     ObjectKind = "place_hierarchy"
 	ObjectKindPlaceName          ObjectKind = "place_name"
@@ -1284,6 +1285,8 @@ func (e ObjectKind) Valid() bool {
 	case ObjectKindNote:
 		return true
 	case ObjectKindPerson:
+		return true
+	case ObjectKindPersonRedirect:
 		return true
 	case ObjectKindPlace:
 		return true
@@ -2579,8 +2582,8 @@ func (e SearchProjectParamsKind) Valid() bool {
 
 // ActivityPage defines model for ActivityPage.
 type ActivityPage struct {
-	Items      []ProjectActivity `json:"items"`
-	NextCursor *Cursor           `json:"nextCursor,omitempty"`
+	Items      []AuditEntry `json:"items"`
+	NextCursor *Cursor      `json:"nextCursor,omitempty"`
 }
 
 // AddMembership defines model for AddMembership.
@@ -2656,7 +2659,7 @@ type Assertion struct {
 	Value          AssertionValueRead `json:"value"`
 }
 
-// AssertionCreate Eine Variante mit ihren Fundstellen und Belegzuordnungen atomar anlegen. Ein Nachfolgeverweis dokumentiert die Korrektur im Audit.
+// AssertionCreate Eine Variante mit ihren Fundstellen und Belegzuordnungen atomar anlegen. Ein Nachfolgeverweis wird referenziell in assertions.supersedes_id derselben Fachfrage gespeichert und zusätzlich im Audit dokumentiert.
 type AssertionCreate struct {
 	Evidence       *[]InitialEvidence `json:"evidence,omitempty"`
 	Reason         *string            `json:"reason,omitempty"`
@@ -2700,6 +2703,19 @@ type AttachParentage struct {
 
 // AttachParentageKind defines model for AttachParentage.Kind.
 type AttachParentageKind string
+
+// AuditEntry Kompakter Audit-Eintrag ausschließlich für berechtigte Owner (GET /trees/{treeId}/activity). Fehlendes actorUserId kennzeichnet einen Systemvorgang.
+type AuditEntry struct {
+	Action      string        `json:"action"`
+	ActorUserId *UuidV7       `json:"actorUserId,omitempty"`
+	Affected    []ResourceRef `json:"affected"`
+	CreatedAt   Timestamp     `json:"createdAt"`
+	Id          UuidV7        `json:"id"`
+	Reason      *string       `json:"reason,omitempty"`
+
+	// Revision Projektweiter fachlicher Commit-Stand.
+	Revision Revision `json:"revision"`
+}
 
 // BioCoverageQuestionSpec defines model for BioCoverageQuestionSpec.
 type BioCoverageQuestionSpec struct {
@@ -3086,13 +3102,15 @@ type FamilyEdit struct {
 
 // FamilyMembership defines model for FamilyMembership.
 type FamilyMembership struct {
-	AssertionId UuidV7              `json:"assertionId"`
-	Belongs     bool                `json:"belongs"`
-	Person      PersonSummary       `json:"person"`
-	Preferred   bool                `json:"preferred"`
-	QuestionId  UuidV7              `json:"questionId"`
-	Role        MembershipRole      `json:"role"`
-	Validity    *HistoricalDateRead `json:"validity,omitempty"`
+	AssertionId UuidV7 `json:"assertionId"`
+	Belongs     bool   `json:"belongs"`
+
+	// Person Einheitliche Personenprojektion. portraitMediaId ist im MVP deterministisch das erste verfügbare, autorisierte Bildmedium der Person (JPEG/PNG/WebP/TIFF), sortiert nach Medien-UUID aufsteigend.
+	Person     PersonSummary       `json:"person"`
+	Preferred  bool                `json:"preferred"`
+	QuestionId UuidV7              `json:"questionId"`
+	Role       MembershipRole      `json:"role"`
+	Validity   *HistoricalDateRead `json:"validity,omitempty"`
 }
 
 // FamilyMembershipPage defines model for FamilyMembershipPage.
@@ -3171,7 +3189,9 @@ type GraphFrontierReason string
 
 // GraphNode Eine fachliche Person je Antwort. Generation ist ein relativer Rang der kürzesten Route, keine Layoutkoordinate.
 type GraphNode struct {
-	Generation     int           `json:"generation"`
+	Generation int `json:"generation"`
+
+	// Person Einheitliche Personenprojektion. portraitMediaId ist im MVP deterministisch das erste verfügbare, autorisierte Bildmedium der Person (JPEG/PNG/WebP/TIFF), sortiert nach Medien-UUID aufsteigend.
 	Person         PersonSummary `json:"person"`
 	Role           GraphNodeRole `json:"role"`
 	SharedAncestor bool          `json:"sharedAncestor"`
@@ -3568,8 +3588,12 @@ type MergePreview struct {
 	Impact          MergeImpact     `json:"impact"`
 	MoreConflicts   bool            `json:"moreConflicts"`
 	Pair            MergePair       `json:"pair"`
-	Source          PersonSummary   `json:"source"`
-	Target          PersonSummary   `json:"target"`
+
+	// Source Einheitliche Personenprojektion. portraitMediaId ist im MVP deterministisch das erste verfügbare, autorisierte Bildmedium der Person (JPEG/PNG/WebP/TIFF), sortiert nach Medien-UUID aufsteigend.
+	Source PersonSummary `json:"source"`
+
+	// Target Einheitliche Personenprojektion. portraitMediaId ist im MVP deterministisch das erste verfügbare, autorisierte Bildmedium der Person (JPEG/PNG/WebP/TIFF), sortiert nach Medien-UUID aufsteigend.
+	Target PersonSummary `json:"target"`
 }
 
 // MergeReceipt defines model for MergeReceipt.
@@ -3874,17 +3898,19 @@ type PersonCreate struct {
 
 // PersonDetail defines model for PersonDetail.
 type PersonDetail struct {
-	CitationCount     int              `json:"citationCount"`
-	CreatedAt         Timestamp        `json:"createdAt"`
-	Families          []FamilySummary  `json:"families"`
-	FamilyCount       int              `json:"familyCount"`
-	NameQuestionCount int              `json:"nameQuestionCount"`
-	NameQuestions     []Question       `json:"nameQuestions"`
-	NoteCount         int              `json:"noteCount"`
-	Person            PersonSummary    `json:"person"`
-	RecentEvents      []TimelineEntry  `json:"recentEvents"`
-	Resolution        PersonResolution `json:"resolution"`
-	TimelineCount     int              `json:"timelineCount"`
+	CitationCount     int             `json:"citationCount"`
+	CreatedAt         Timestamp       `json:"createdAt"`
+	Families          []FamilySummary `json:"families"`
+	FamilyCount       int             `json:"familyCount"`
+	NameQuestionCount int             `json:"nameQuestionCount"`
+	NameQuestions     []Question      `json:"nameQuestions"`
+	NoteCount         int             `json:"noteCount"`
+
+	// Person Einheitliche Personenprojektion. portraitMediaId ist im MVP deterministisch das erste verfügbare, autorisierte Bildmedium der Person (JPEG/PNG/WebP/TIFF), sortiert nach Medien-UUID aufsteigend.
+	Person        PersonSummary    `json:"person"`
+	RecentEvents  []TimelineEntry  `json:"recentEvents"`
+	Resolution    PersonResolution `json:"resolution"`
+	TimelineCount int              `json:"timelineCount"`
 }
 
 // PersonName defines model for PersonName.
@@ -3932,7 +3958,7 @@ type PersonResolution struct {
 // PersonResolutionKind defines model for PersonResolution.Kind.
 type PersonResolutionKind string
 
-// PersonSummary defines model for PersonSummary.
+// PersonSummary Einheitliche Personenprojektion. portraitMediaId ist im MVP deterministisch das erste verfügbare, autorisierte Bildmedium der Person (JPEG/PNG/WebP/TIFF), sortiert nach Medien-UUID aufsteigend.
 type PersonSummary struct {
 	// Birth Bei denied fehlen Datum und Ort in dieser Projektion. Offene Vorkommen können bevorzugte Einzelwerte haben.
 	Birth *LifeFact `json:"birth,omitempty"`
@@ -4097,7 +4123,7 @@ type Problem struct {
 // ProblemCode defines model for ProblemCode.
 type ProblemCode string
 
-// ProjectActivity defines model for ProjectActivity.
+// ProjectActivity Redigierte Aktivitätszusammenfassung für die Projektübersicht (viewer-geeignet; enthält bewusst weder Akteur noch Änderungsgründe oder interne Änderungsdaten).
 type ProjectActivity struct {
 	Action    string        `json:"action"`
 	Affected  []ResourceRef `json:"affected"`
@@ -4361,6 +4387,7 @@ type SearchPage struct {
 
 // SearchPersonHit defines model for SearchPersonHit.
 type SearchPersonHit struct {
+	// Item Einheitliche Personenprojektion. portraitMediaId ist im MVP deterministisch das erste verfügbare, autorisierte Bildmedium der Person (JPEG/PNG/WebP/TIFF), sortiert nach Medien-UUID aufsteigend.
 	Item        PersonSummary       `json:"item"`
 	Kind        SearchPersonHitKind `json:"kind"`
 	MatchedText string              `json:"matchedText"`
@@ -4409,6 +4436,7 @@ type SelectPersonAssertionKind string
 
 // Sibling defines model for Sibling.
 type Sibling struct {
+	// Person Einheitliche Personenprojektion. portraitMediaId ist im MVP deterministisch das erste verfügbare, autorisierte Bildmedium der Person (JPEG/PNG/WebP/TIFF), sortiert nach Medien-UUID aufsteigend.
 	Person        PersonSummary       `json:"person"`
 	Relationship  SiblingRelationship `json:"relationship"`
 	SharedParents int                 `json:"sharedParents"`
@@ -5445,8 +5473,8 @@ type SetPlaceDisplayNameParams struct {
 	OperationId OperationId `json:"Operation-Id"`
 }
 
-// ListPlaceHierarchysParams defines parameters for ListPlaceHierarchys.
-type ListPlaceHierarchysParams struct {
+// ListPlaceHierarchiesParams defines parameters for ListPlaceHierarchies.
+type ListPlaceHierarchiesParams struct {
 	// Limit Seitengröße. Der Server liest intern einen zusätzlichen Treffer.
 	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
 
@@ -9207,7 +9235,7 @@ type ServerInterface interface {
 	// UpdateTree Projekteinstellungen ersetzen
 	// (PUT /trees/{treeId})
 	UpdateTree(w http.ResponseWriter, r *http.Request, treeId TreeId, params UpdateTreeParams)
-	// ListProjectActivity Kompakte Änderungsnachweise lesen
+	// ListProjectActivity Vollständige kompakte Änderungsnachweise für Owner lesen
 	// (GET /trees/{treeId}/activity)
 	ListProjectActivity(w http.ResponseWriter, r *http.Request, treeId TreeId, params ListProjectActivityParams)
 	// DeleteAssertion Unreferenzierte abgewählte Variante entfernen
@@ -9453,9 +9481,9 @@ type ServerInterface interface {
 	// SetPlaceDisplayName Anzeigenamen des Orts setzen oder lösen
 	// (PUT /trees/{treeId}/places/{placeId}/display-name)
 	SetPlaceDisplayName(w http.ResponseWriter, r *http.Request, treeId TreeId, placeId PlaceId, params SetPlaceDisplayNameParams)
-	// ListPlaceHierarchys Zugehörige Einträge lesen
+	// ListPlaceHierarchies Zugehörige Einträge lesen
 	// (GET /trees/{treeId}/places/{placeId}/hierarchies)
-	ListPlaceHierarchys(w http.ResponseWriter, r *http.Request, treeId TreeId, placeId PlaceId, params ListPlaceHierarchysParams)
+	ListPlaceHierarchies(w http.ResponseWriter, r *http.Request, treeId TreeId, placeId PlaceId, params ListPlaceHierarchiesParams)
 	// CreatePlaceHierarchy Eintrag anlegen
 	// (POST /trees/{treeId}/places/{placeId}/hierarchies)
 	CreatePlaceHierarchy(w http.ResponseWriter, r *http.Request, treeId TreeId, placeId PlaceId, params CreatePlaceHierarchyParams)
@@ -9587,7 +9615,7 @@ func (_ Unimplemented) UpdateTree(w http.ResponseWriter, r *http.Request, treeId
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
-// ListProjectActivity Kompakte Änderungsnachweise lesen
+// ListProjectActivity Vollständige kompakte Änderungsnachweise für Owner lesen
 // (GET /trees/{treeId}/activity)
 func (_ Unimplemented) ListProjectActivity(w http.ResponseWriter, r *http.Request, treeId TreeId, params ListProjectActivityParams) {
 	w.WriteHeader(http.StatusNotImplemented)
@@ -10079,9 +10107,9 @@ func (_ Unimplemented) SetPlaceDisplayName(w http.ResponseWriter, r *http.Reques
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
-// ListPlaceHierarchys Zugehörige Einträge lesen
+// ListPlaceHierarchies Zugehörige Einträge lesen
 // (GET /trees/{treeId}/places/{placeId}/hierarchies)
-func (_ Unimplemented) ListPlaceHierarchys(w http.ResponseWriter, r *http.Request, treeId TreeId, placeId PlaceId, params ListPlaceHierarchysParams) {
+func (_ Unimplemented) ListPlaceHierarchies(w http.ResponseWriter, r *http.Request, treeId TreeId, placeId PlaceId, params ListPlaceHierarchiesParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -16744,8 +16772,8 @@ func (siw *ServerInterfaceWrapper) SetPlaceDisplayName(w http.ResponseWriter, r 
 	handler.ServeHTTP(w, r)
 }
 
-// ListPlaceHierarchys operation middleware
-func (siw *ServerInterfaceWrapper) ListPlaceHierarchys(w http.ResponseWriter, r *http.Request) {
+// ListPlaceHierarchies operation middleware
+func (siw *ServerInterfaceWrapper) ListPlaceHierarchies(w http.ResponseWriter, r *http.Request) {
 
 	var err error
 	_ = err
@@ -16769,7 +16797,7 @@ func (siw *ServerInterfaceWrapper) ListPlaceHierarchys(w http.ResponseWriter, r 
 	}
 
 	// Parameter object where we will unmarshal all parameters from the context
-	var params ListPlaceHierarchysParams
+	var params ListPlaceHierarchiesParams
 
 	// ------------- Optional query parameter "limit" -------------
 
@@ -16798,7 +16826,7 @@ func (siw *ServerInterfaceWrapper) ListPlaceHierarchys(w http.ResponseWriter, r 
 	}
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.ListPlaceHierarchys(w, r, treeId, placeId, params)
+		siw.Handler.ListPlaceHierarchies(w, r, treeId, placeId, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -19523,7 +19551,7 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 		r.Put(options.BaseURL+"/trees/{treeId}/places/{placeId}/names/{placeNameId}", wrapper.UpdatePlaceName)
 	})
 	r.Group(func(r chi.Router) {
-		r.Get(options.BaseURL+"/trees/{treeId}/places/{placeId}/hierarchies", wrapper.ListPlaceHierarchys)
+		r.Get(options.BaseURL+"/trees/{treeId}/places/{placeId}/hierarchies", wrapper.ListPlaceHierarchies)
 	})
 	r.Group(func(r chi.Router) {
 		r.Post(options.BaseURL+"/trees/{treeId}/places/{placeId}/hierarchies", wrapper.CreatePlaceHierarchy)
@@ -37354,26 +37382,26 @@ func (response SetPlaceDisplayName503ApplicationProblemPlusJSONResponse) VisitSe
 	return err
 }
 
-type ListPlaceHierarchysRequestObject struct {
+type ListPlaceHierarchiesRequestObject struct {
 	TreeId  TreeId  `json:"treeId"`
 	PlaceId PlaceId `json:"placeId"`
-	Params  ListPlaceHierarchysParams
+	Params  ListPlaceHierarchiesParams
 }
 
-type ListPlaceHierarchysResponseObject interface {
-	VisitListPlaceHierarchysResponse(w http.ResponseWriter) error
+type ListPlaceHierarchiesResponseObject interface {
+	VisitListPlaceHierarchiesResponse(w http.ResponseWriter) error
 }
 
-type ListPlaceHierarchys200ResponseHeaders struct {
+type ListPlaceHierarchies200ResponseHeaders struct {
 	ProjectRevision Revision
 }
 
-type ListPlaceHierarchys200JSONResponse struct {
+type ListPlaceHierarchies200JSONResponse struct {
 	Body    PlaceHierarchyPage
-	Headers ListPlaceHierarchys200ResponseHeaders
+	Headers ListPlaceHierarchies200ResponseHeaders
 }
 
-func (response ListPlaceHierarchys200JSONResponse) VisitListPlaceHierarchysResponse(w http.ResponseWriter) error {
+func (response ListPlaceHierarchies200JSONResponse) VisitListPlaceHierarchiesResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
@@ -37392,11 +37420,11 @@ func (response ListPlaceHierarchys200JSONResponse) VisitListPlaceHierarchysRespo
 	return err
 }
 
-type ListPlaceHierarchys400ApplicationProblemPlusJSONResponse struct {
+type ListPlaceHierarchies400ApplicationProblemPlusJSONResponse struct {
 	Problem400ApplicationProblemPlusJSONResponse
 }
 
-func (response ListPlaceHierarchys400ApplicationProblemPlusJSONResponse) VisitListPlaceHierarchysResponse(w http.ResponseWriter) error {
+func (response ListPlaceHierarchies400ApplicationProblemPlusJSONResponse) VisitListPlaceHierarchiesResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response.Problem400ApplicationProblemPlusJSONResponse); err != nil {
@@ -37408,11 +37436,11 @@ func (response ListPlaceHierarchys400ApplicationProblemPlusJSONResponse) VisitLi
 	return err
 }
 
-type ListPlaceHierarchys401ApplicationProblemPlusJSONResponse struct {
+type ListPlaceHierarchies401ApplicationProblemPlusJSONResponse struct {
 	Problem401ApplicationProblemPlusJSONResponse
 }
 
-func (response ListPlaceHierarchys401ApplicationProblemPlusJSONResponse) VisitListPlaceHierarchysResponse(w http.ResponseWriter) error {
+func (response ListPlaceHierarchies401ApplicationProblemPlusJSONResponse) VisitListPlaceHierarchiesResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
@@ -37431,11 +37459,11 @@ func (response ListPlaceHierarchys401ApplicationProblemPlusJSONResponse) VisitLi
 	return err
 }
 
-type ListPlaceHierarchys403ApplicationProblemPlusJSONResponse struct {
+type ListPlaceHierarchies403ApplicationProblemPlusJSONResponse struct {
 	Problem403ApplicationProblemPlusJSONResponse
 }
 
-func (response ListPlaceHierarchys403ApplicationProblemPlusJSONResponse) VisitListPlaceHierarchysResponse(w http.ResponseWriter) error {
+func (response ListPlaceHierarchies403ApplicationProblemPlusJSONResponse) VisitListPlaceHierarchiesResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response.Problem403ApplicationProblemPlusJSONResponse); err != nil {
@@ -37447,11 +37475,11 @@ func (response ListPlaceHierarchys403ApplicationProblemPlusJSONResponse) VisitLi
 	return err
 }
 
-type ListPlaceHierarchys404ApplicationProblemPlusJSONResponse struct {
+type ListPlaceHierarchies404ApplicationProblemPlusJSONResponse struct {
 	Problem404ApplicationProblemPlusJSONResponse
 }
 
-func (response ListPlaceHierarchys404ApplicationProblemPlusJSONResponse) VisitListPlaceHierarchysResponse(w http.ResponseWriter) error {
+func (response ListPlaceHierarchies404ApplicationProblemPlusJSONResponse) VisitListPlaceHierarchiesResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response.Problem404ApplicationProblemPlusJSONResponse); err != nil {
@@ -37463,11 +37491,11 @@ func (response ListPlaceHierarchys404ApplicationProblemPlusJSONResponse) VisitLi
 	return err
 }
 
-type ListPlaceHierarchys409ApplicationProblemPlusJSONResponse struct {
+type ListPlaceHierarchies409ApplicationProblemPlusJSONResponse struct {
 	Problem409ApplicationProblemPlusJSONResponse
 }
 
-func (response ListPlaceHierarchys409ApplicationProblemPlusJSONResponse) VisitListPlaceHierarchysResponse(w http.ResponseWriter) error {
+func (response ListPlaceHierarchies409ApplicationProblemPlusJSONResponse) VisitListPlaceHierarchiesResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response.Problem409ApplicationProblemPlusJSONResponse); err != nil {
@@ -37479,11 +37507,11 @@ func (response ListPlaceHierarchys409ApplicationProblemPlusJSONResponse) VisitLi
 	return err
 }
 
-type ListPlaceHierarchys500ApplicationProblemPlusJSONResponse struct {
+type ListPlaceHierarchies500ApplicationProblemPlusJSONResponse struct {
 	Problem500ApplicationProblemPlusJSONResponse
 }
 
-func (response ListPlaceHierarchys500ApplicationProblemPlusJSONResponse) VisitListPlaceHierarchysResponse(w http.ResponseWriter) error {
+func (response ListPlaceHierarchies500ApplicationProblemPlusJSONResponse) VisitListPlaceHierarchiesResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response.Problem500ApplicationProblemPlusJSONResponse); err != nil {
@@ -37495,11 +37523,11 @@ func (response ListPlaceHierarchys500ApplicationProblemPlusJSONResponse) VisitLi
 	return err
 }
 
-type ListPlaceHierarchys503ApplicationProblemPlusJSONResponse struct {
+type ListPlaceHierarchies503ApplicationProblemPlusJSONResponse struct {
 	Problem503ApplicationProblemPlusJSONResponse
 }
 
-func (response ListPlaceHierarchys503ApplicationProblemPlusJSONResponse) VisitListPlaceHierarchysResponse(w http.ResponseWriter) error {
+func (response ListPlaceHierarchies503ApplicationProblemPlusJSONResponse) VisitListPlaceHierarchiesResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
@@ -44081,7 +44109,7 @@ type StrictServerInterface interface {
 	// UpdateTree Projekteinstellungen ersetzen
 	// (PUT /trees/{treeId})
 	UpdateTree(ctx context.Context, request UpdateTreeRequestObject) (UpdateTreeResponseObject, error)
-	// ListProjectActivity Kompakte Änderungsnachweise lesen
+	// ListProjectActivity Vollständige kompakte Änderungsnachweise für Owner lesen
 	// (GET /trees/{treeId}/activity)
 	ListProjectActivity(ctx context.Context, request ListProjectActivityRequestObject) (ListProjectActivityResponseObject, error)
 	// DeleteAssertion Unreferenzierte abgewählte Variante entfernen
@@ -44327,9 +44355,9 @@ type StrictServerInterface interface {
 	// SetPlaceDisplayName Anzeigenamen des Orts setzen oder lösen
 	// (PUT /trees/{treeId}/places/{placeId}/display-name)
 	SetPlaceDisplayName(ctx context.Context, request SetPlaceDisplayNameRequestObject) (SetPlaceDisplayNameResponseObject, error)
-	// ListPlaceHierarchys Zugehörige Einträge lesen
+	// ListPlaceHierarchies Zugehörige Einträge lesen
 	// (GET /trees/{treeId}/places/{placeId}/hierarchies)
-	ListPlaceHierarchys(ctx context.Context, request ListPlaceHierarchysRequestObject) (ListPlaceHierarchysResponseObject, error)
+	ListPlaceHierarchies(ctx context.Context, request ListPlaceHierarchiesRequestObject) (ListPlaceHierarchiesResponseObject, error)
 	// CreatePlaceHierarchy Eintrag anlegen
 	// (POST /trees/{treeId}/places/{placeId}/hierarchies)
 	CreatePlaceHierarchy(ctx context.Context, request CreatePlaceHierarchyRequestObject) (CreatePlaceHierarchyResponseObject, error)
@@ -47114,27 +47142,27 @@ func (sh *strictHandler) SetPlaceDisplayName(w http.ResponseWriter, r *http.Requ
 	}
 }
 
-// ListPlaceHierarchys operation middleware
-func (sh *strictHandler) ListPlaceHierarchys(w http.ResponseWriter, r *http.Request, treeId TreeId, placeId PlaceId, params ListPlaceHierarchysParams) {
-	var request ListPlaceHierarchysRequestObject
+// ListPlaceHierarchies operation middleware
+func (sh *strictHandler) ListPlaceHierarchies(w http.ResponseWriter, r *http.Request, treeId TreeId, placeId PlaceId, params ListPlaceHierarchiesParams) {
+	var request ListPlaceHierarchiesRequestObject
 
 	request.TreeId = treeId
 	request.PlaceId = placeId
 	request.Params = params
 
 	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
-		return sh.ssi.ListPlaceHierarchys(ctx, request.(ListPlaceHierarchysRequestObject))
+		return sh.ssi.ListPlaceHierarchies(ctx, request.(ListPlaceHierarchiesRequestObject))
 	}
 	for _, middleware := range sh.middlewares {
-		handler = middleware(handler, "ListPlaceHierarchys")
+		handler = middleware(handler, "ListPlaceHierarchies")
 	}
 
 	response, err := handler(r.Context(), w, r, request)
 
 	if err != nil {
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
-	} else if validResponse, ok := response.(ListPlaceHierarchysResponseObject); ok {
-		if err := validResponse.VisitListPlaceHierarchysResponse(w); err != nil {
+	} else if validResponse, ok := response.(ListPlaceHierarchiesResponseObject); ok {
+		if err := validResponse.VisitListPlaceHierarchiesResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

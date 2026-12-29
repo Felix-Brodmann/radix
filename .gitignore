@@ -37,3 +37,4 @@ Thumbs.db
 
 # sqlc output while verifying the relational model
 /apps/api/internal/database/schemagen/
+/apps/api/.tools/

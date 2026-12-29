@@ -58,3 +58,9 @@ JOIN notes n ON n.project_id = l.project_id AND n.id = l.linked_note_id
 WHERE l.project_id = sqlc.arg(project_id) AND l.person_id = sqlc.arg(person_id)
 ORDER BY n.updated_at DESC, n.id
 LIMIT sqlc.arg(page_size);
+
+-- name: FindAuditByOperationId :one
+-- Installation-wide replay lookup using partial unique index audit_by_operation_id (F-04).
+SELECT a.project_id, a.id, a.revision, a.actor_user_id, a.action, a.reason, a.operation_id, a.affected_ids, a.change_json, a.created_at
+FROM audit_log a
+WHERE a.operation_id = sqlc.arg(operation_id);

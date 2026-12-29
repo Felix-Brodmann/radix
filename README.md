@@ -91,14 +91,14 @@ Der startfähige React-Prototyp verwendet bis zur Umstellung weiterhin den [eing
 
 ## Relationales Schema prüfen
 
-In `apps/api` liegt die erste Goose-Migration mit repräsentativen SQL-Abfragen und einer isolierten Datenbankprüfung. Das Go-Modul verwendet ausschließlich fiktive Daten in temporären SQLite-Dateien.
+In `apps/api` liegen die Goose-Migrationen (`00001_initial.sql`, `00002_audit_refinements.sql`) mit repräsentativen SQL-Abfragen und isolierten Datenbankprüfungen. Das Go-Modul verwendet ausschließlich fiktive Daten in temporären SQLite-Dateien.
 
 ```sh
 cd apps/api
 CGO_ENABLED=0 go test -count=1 -v ./...
 RADIX_SCHEMA_BENCH=1 CGO_ENABLED=0 go test -count=1 -v ./internal/database -run 'TestQueryPlansAndSyntheticScale|TestUUIDStorageComparison'
-sqlc compile
-sqlc generate
+./scripts/sqlc.sh compile
+./scripts/sqlc.sh generate
 ```
 
 [Werkzeugversionen, Messergebnisse und Testabdeckung](docs/sqlite-verification.md) · [Datenmodell und Wörterbuch](docs/relational-data-model.md) · [Betriebs- und Transaktionskonzept](docs/sqlite-operation.md)
@@ -116,12 +116,12 @@ sqlc generate
 - [Fachliches Glossar](docs/domain-glossary.md) und [zwölf Modellierungsbeispiele](docs/domain-model-examples.md)
 - [Abgleich des Domänenmodells mit Mock-API und Frontend](docs/domain-model-transition.md)
 - [GEDCOM-Kompatibilitätskonzept](docs/gedcom-compatibility.md), [Fixtures](tests/fixtures/gedcom/README.md) und [Prüfprotokoll](docs/gedcom/verification.md)
-- [Architekturprüfung Etappe 3.5 (CONDITIONAL GO & Abschlussbericht Etappe 3)](docs/audit/architecture-review.md)
+- [Architekturprüfung Etappe 3.5 & Stand nach Etappe 4.0 (GO für Etappe 4.1)](docs/audit/architecture-review.md)
 - [Traceability-Matrix, Schema-, Vertrags- & Berechtigungsprüfung](docs/audit/traceability-and-contracts.md)
 - [Threat Model, Sicherheit, Datenschutz & Betriebskonzept](docs/audit/security-and-operations.md)
 - [Konkretisierung offener GEDCOM-Architekturentscheidungen](docs/audit/gedcom-decisions.md)
 - [MVP-Abgrenzung, Implementierungspläne (Etappe 4 & 5) & Teststrategie](docs/audit/roadmap-and-testing.md)
-- [Technisches Prüfprotokoll Etappe 3.5](docs/audit/verification-report.md)
+- [Technisches Prüfprotokoll Etappe 3.5 & 4.0](docs/audit/verification-report.md)
 - [Architekturentscheidungen (ADRs 0001–0012)](docs/decisions/)
 
-Etappen 2 und 3.1–3.4 sind abgeschlossen und freigegeben. Etappe 3.5 schließt die Architekturprüfung mit dem Urteil **CONDITIONAL GO** für Etappe 4 sowie einer konkreten Freigabetabelle ab. Sämtliche technischen Prüfungen (Go/SQLite, sqlc, OpenAPI-Codegen & 42 Vertragsbeispiele, GEDCOM-Fixtures, Frontend-Lint/Typecheck/Build, 27 Vitest-Tests, 1 Produktions-Smoke-Test und 54/54 Mock-Browsertests im Playwright-Container) wurden in Etappe 3.5 erfolgreich wiederholt. Der produktive Go-Server folgt erst nach Freigabe der benannten Konditionen in Etappe 4. Im Repository liegt eine GPLv3-Lizenzdatei; die endgültige Lizenzentscheidung wird weiterhin als offener Punkt geführt. [Technisches Prüfprotokoll](docs/audit/verification-report.md)
+Etappen 2, 3.1–3.5 und 4.0 (Architekturkorrekturen F-01 bis F-07) sind umgesetzt. Migration `00002_audit_refinements.sql`, die bereinigte OpenAPI-Spezifikation (`1.0.0`), die reproduzierbare `sqlc`-Pinning-Konfiguration (`v1.32.0`) und der abgeglichene 120-Operationen-Implementierungsplan für Etappe 4 wurden vollständig verifiziert (Go/SQLite-Integritäts- und 50k-Planprüfungen, 47 OpenAPI-Workflow-Beispiele, GEDCOM-Fixtures, Frontend-Lint/Typecheck/Build, 28 Vitest-Tests, `npm audit` mit 0 Befunden, 1 Produktions-Smoke-Test und 54/54 Mock-Browsertests im Playwright-Container). Die erneute Empfehlung lautet **GO für Etappe 4.1**; als Betriebshinweis aus `govulncheck` wird ein Patch-Update der lokalen Go-Toolchain (`go1.26.1` → `go1.26.12+`) vor produktiver Auslieferung empfohlen. Der produktive Go-Server beginnt erst nach Freigabe in Etappe 4.1. Im Repository liegt eine GPLv3-Lizenzdatei; die endgültige Lizenzentscheidung wird weiterhin als offener Punkt geführt. [Technisches Prüfprotokoll](docs/audit/verification-report.md)

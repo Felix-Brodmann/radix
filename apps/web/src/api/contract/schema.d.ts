@@ -97,7 +97,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Kompakte Änderungsnachweise lesen */
+        /**
+         * Vollständige kompakte Änderungsnachweise für Owner lesen
+         * @description Liefert Audit-Einträge einschließlich Akteur und Begründung ausschließlich für berechtigte Owner. Die Projektübersicht (GET /trees/{treeId}) liefert stattdessen redigierte ProjectActivity-Einträge ohne Akteur und Grund.
+         */
         get: operations["listProjectActivity"];
         put?: never;
         post?: never;
@@ -136,7 +139,10 @@ export interface paths {
         get: operations["getPerson"];
         put?: never;
         post?: never;
-        /** Unreferenzierte Person kontrolliert löschen */
+        /**
+         * Unreferenzierte Person kontrolliert löschen
+         * @description Entfernt eine unreferenzierte Person atomar. Ist die Person aktuell als projects.focus_person_id gesetzt und bestehen keine anderen Blocker, wird der Projektfokus auf NULL zurückgesetzt. Aktive Ziele vorhandener Personenweiterleitungen bleiben über delete_blocked (kind person_redirect) geschützt.
+         */
         delete: operations["deletePerson"];
         options?: never;
         head?: never;
@@ -650,7 +656,7 @@ export interface paths {
             cookie?: never;
         };
         /** Zugehörige Einträge lesen */
-        get: operations["listPlaceHierarchys"];
+        get: operations["listPlaceHierarchies"];
         put?: never;
         /** Eintrag anlegen */
         post: operations["createPlaceHierarchy"];
@@ -1185,7 +1191,7 @@ export interface components {
         /** Format: uri */
         HttpUrl: string;
         /** @enum {string} */
-        ObjectKind: "project" | "member" | "person" | "family" | "episode" | "event" | "question" | "assertion" | "place" | "place_name" | "place_hierarchy" | "source" | "repository" | "holding" | "citation" | "transcription" | "report_group" | "note" | "media" | "external_identifier" | "audit";
+        ObjectKind: "project" | "member" | "person" | "family" | "episode" | "event" | "question" | "assertion" | "place" | "place_name" | "place_hierarchy" | "source" | "repository" | "holding" | "citation" | "transcription" | "report_group" | "note" | "media" | "external_identifier" | "person_redirect" | "audit";
         ResourceRef: {
             kind: components["schemas"]["ObjectKind"];
             id: components["schemas"]["UuidV7"];
@@ -1762,7 +1768,7 @@ export interface components {
             citation: components["schemas"]["CitationInput"];
             assessment: components["schemas"]["EvidenceInput"];
         };
-        /** @description Eine Variante mit ihren Fundstellen und Belegzuordnungen atomar anlegen. Ein Nachfolgeverweis dokumentiert die Korrektur im Audit. */
+        /** @description Eine Variante mit ihren Fundstellen und Belegzuordnungen atomar anlegen. Ein Nachfolgeverweis wird referenziell in assertions.supersedes_id derselben Fachfrage gespeichert und zusätzlich im Audit dokumentiert. */
         AssertionCreate: {
             value: components["schemas"]["AssertionValue"];
             researchStatus?: components["schemas"]["ResearchStatus"];
@@ -1821,6 +1827,7 @@ export interface components {
             selection: "selected" | "suggested" | "unnamed";
             assertionId?: components["schemas"]["UuidV7"];
         };
+        /** @description Einheitliche Personenprojektion. portraitMediaId ist im MVP deterministisch das erste verfügbare, autorisierte Bildmedium der Person (JPEG/PNG/WebP/TIFF), sortiert nach Medien-UUID aufsteigend. */
         PersonSummary: {
             id: components["schemas"]["UuidV7"];
             displayName: components["schemas"]["DisplayName"];
@@ -1873,12 +1880,23 @@ export interface components {
             sources: number;
             openNotes: number;
         };
+        /** @description Redigierte Aktivitätszusammenfassung für die Projektübersicht (viewer-geeignet; enthält bewusst weder Akteur noch Änderungsgründe oder interne Änderungsdaten). */
         ProjectActivity: {
             id: components["schemas"]["UuidV7"];
             action: string;
             createdAt: components["schemas"]["Timestamp"];
             revision: components["schemas"]["Revision"];
             affected: components["schemas"]["ResourceRef"][];
+        };
+        /** @description Kompakter Audit-Eintrag ausschließlich für berechtigte Owner (GET /trees/{treeId}/activity). Fehlendes actorUserId kennzeichnet einen Systemvorgang. */
+        AuditEntry: {
+            id: components["schemas"]["UuidV7"];
+            action: string;
+            createdAt: components["schemas"]["Timestamp"];
+            revision: components["schemas"]["Revision"];
+            affected: components["schemas"]["ResourceRef"][];
+            actorUserId?: components["schemas"]["UuidV7"];
+            reason?: string;
         };
         TreeOverview: {
             tree: components["schemas"]["TreeSummary"];
@@ -2548,7 +2566,7 @@ export interface components {
             nextCursor?: components["schemas"]["Cursor"];
         };
         ActivityPage: {
-            items: components["schemas"]["ProjectActivity"][];
+            items: components["schemas"]["AuditEntry"][];
             nextCursor?: components["schemas"]["Cursor"];
         };
         PersonPage: {
@@ -2696,6 +2714,16 @@ export interface components {
                 "application/problem+json": components["schemas"]["Problem"];
             };
         };
+        /** @description method_not_allowed */
+        Problem405: {
+            headers: {
+                Allow: components["headers"]["Allow"];
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["Problem"];
+            };
+        };
         /** @description reference_conflict, delete_blocked, duplicate_relationship, duplicate_question, duplicate_event, invalid_family_change, preference_cycle, place_cycle, assertion_locked, transcription_locked, merge_conflict, person_merged, last_owner, operation_id_reused, cursor_stale, media_unavailable, citation_locked */
         Problem409: {
             headers: {
@@ -2821,6 +2849,10 @@ export interface components {
         /** @description Sicherer Downloadname in attachment; filename und bei Bedarf filename*. */
         ContentDisposition: string;
         NoSniff: "nosniff";
+        /** @description Private Projektdaten, Quittungen, Fehler und Downloads dürfen nicht zwischengespeichert werden. */
+        CacheControlNoStore: "no-store";
+        /** @description Zulässige HTTP-Methoden für den angefragten bekannten API-Pfad (HTTP 405). */
+        Allow: string;
     };
     pathItems: never;
 }
@@ -5347,7 +5379,7 @@ export interface operations {
             503: components["responses"]["Problem503"];
         };
     };
-    listPlaceHierarchys: {
+    listPlaceHierarchies: {
         parameters: {
             query?: {
                 /** @description Seitengröße. Der Server liest intern einen zusätzlichen Treffer. */

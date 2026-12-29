@@ -32,32 +32,34 @@ Ziel der ersten produktiven Version (Abschluss nach Etappe 7) ist eine **zuverl�
 
 **Erstmalige gemeinsame Ausführbarkeit (eingebettetes Frontend + lokaler Loopback-Server):** Bereits am Ende von **Etappe 4.3** sind `cmd/radix`, der lokale Loopback-HTTP-Server (`127.0.0.1`), die lokale Sitzung (ADR 0012), das per `go:embed` eingebettete React-Frontend (`apps/api/internal/webassets`) und die Projekt-CRUD-API erstmals gemeinsam als einzelnes `CGO_ENABLED=0`-Binary ausführbar (die UI-Migration auf v1 folgt in Etappe 5; ab 4.3 lässt sich der Produktions-Build über die echte Go-Origin ausliefern und per HTTP-Client/Smoke-Test prüfen).
 
-### Übersicht der 10 Teilabschnitte
+### Übersicht der abgeglichenen Implementierungsabschnitte (exakt 120 REST-Operationen)
 
-| Schritt | Titel | Enthaltene REST-Ops (Anzahl) | Ziel-Meilenstein |
-| --- | --- | ---: | --- |
-| **4.0** | Freigegebene Vorab-Korrekturen (Schema `00002` + OpenAPI-Bereinigung + `sqlc`-Pin) | 0 | Vorbereitung (nach Nutzerfreigabe F-01..F-07) |
-| **4.1** | Go-Backend-Grundstruktur, Sicherheit (ADR 0012) & Anwendungslebenszyklus | 0 (+ `/auth/local`, `/healthz`) | Startfähiges Loopback-Binary + Security-Middleware |
-| **4.2** | SQLite-Pools, Goose-Embed, Transaktions-, Revisions- & Replay-Infrastruktur | 0 | Verifizierter Writer/Reader-Kern + Audit-Helper |
-| **4.3** | Projektverwaltung, lokaler Akteur & `go:embed`-Webassets | 5 (+ 4 Auth-Stubs) | **Erster gemeinsamer Start: Binary + UI + `/api/v1/trees`** |
-| **4.4** | Personen, Namen, Fachfragen, Aussagen & Präferenzen (Basis) | 16 | Erster genealogischer Kern-Vertikalschnitt |
-| **4.5** | Familienverbände, Partnerschaftsepisoden, Elternschaft & Geschwister | 15 | Vollständige Verwandtschaft + DAG-Zykluspfade |
-| **4.6** | Ereignisse, historische Datums-/Kalenderlogik, Zeitleiste & Orte | 17 (+ 5 optional 4.6b) | Biografie, Kalenderarithmetik, historische Orte |
-| **4.7** | Quellen, Fundstellen, Transkriptionen, Belege & Kontext (+ optional Archive/Gruppen) | 17 (+ 15 optional 4.7b) | Quellenorientierte Forschung komplett |
-| **4.8** | Forschungsnotizen, Dateijournal & sichere Medienverarbeitung | 14 | Vollständige Medien- & Notizpersistenz |
-| **4.9** | Personenmerges, Alt-ID-Weiterleitung, Audit-Ansicht & Lösch-Feinprüfung | 4 | Vollständige Identitäts- und Merge-Logik *(optional nach Etappe 5 schiebbar)* |
-| **4.10** | Stammbaum-Graph, Globale Suche, Performance- & Backend-Gesamtintegration | 2 (+ Optimierungen) | Backend-Abnahme für Etappe 5 (72 MVP-Ops bzw. 116 inkl. 4.6b/4.7b/4.9) |
+| Schritt | Titel | MVP | Opt. | MVP+ | Et. 8 | Summe | Status / Meilenstein |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | --- |
+| **4.0** | Architekturkorrekturen (`00002`, OpenAPI, `sqlc`-Pin, Regressionstests) | 0 | 0 | 0 | 0 | **0** | **Abgeschlossen (Etappe 4.0)** |
+| **4.1** | Go-Backend-Grundstruktur, Sicherheit (ADR 0012) & Lebenszyklus | 0 | 0 | 0 | 0 | **0** | Startfähiges Loopback-Binary + Security-Middleware (+ `/auth/local`, `/healthz`) |
+| **4.2** | SQLite-Pools, Goose-Embed, Transaktions-, Revisions- & Replay-Kern | 0 | 0 | 0 | 0 | **0** | Verifizierter Writer/Reader-Kern + Audit-Helper |
+| **4.3** | Projektverwaltung, lokaler Akteur & `go:embed`-Webassets | 5 | 0 | 0 | 0 | **5** | **Erster gemeinsamer Start: Binary + UI + `/api/v1/trees`** |
+| **4.4** | Personen, Namen, Fachfragen, Aussagen & Präferenzen (Basis) | 16 | 0 | 0 | 0 | **16** | Erster genealogischer Kern-Vertikalschnitt |
+| **4.5** | Familienverbände, Partnerschaftsepisoden, Elternschaft & Geschwister | 13 | 2 | 0 | 0 | **15** | Vollständige Verwandtschaft + DAG-Zykluspfade |
+| **4.6** | Ereignisse, historische Kalenderlogik, Zeitleiste & Orte | 16 | 1 | 0 | 0 | **17** | Biografie, Kalenderarithmetik, historische Orte |
+| **4.6b** | *Optional / MVP+:* Historische Orts-Hierarchien | 0 | 0 | 5 | 0 | **5** | Zeitabhängige `place_hierarchies` + `place_cycle` |
+| **4.7** | Quellen, Fundstellen, Transkriptionen, Belege & Kontext | 22 | 1 | 0 | 0 | **23** | Quellenorientierte Forschung (MVP-Kern) |
+| **4.7b** | *Optional / MVP+:* Archive, Aufbewahrungen & Befundgruppen | 0 | 0 | 15 | 0 | **15** | `repositories` (5), `holdings` (5), `report-groups` (5) |
+| **4.8** | Forschungsnotizen, Dateijournal (`file_journal`) & sichere Medien | 14 | 0 | 0 | 0 | **14** | Vollständige Medien- & Notizpersistenz inkl. Crash-Recovery |
+| **4.9** | *Nachgelagert / MVP+:* Personenmerges, Alt-IDs & Owner-Auditansicht | 0 | 0 | 4 | 0 | **4** | Merge-Preview/Commit, `resolvePerson`, `listProjectActivity` |
+| **4.10** | Stammbaum-Graph, Globale Suche, Benchmarks & Backend-Abnahme | 2 | 0 | 0 | 0 | **2** | **Backend-Abnahme für Etappe 5 (88 MVP + 4 Opt. = 92 Ops)** |
+| **8** | *Etappe 8:* Mehrbenutzer-Mitgliederverwaltung & Owner-Transfer | 0 | 0 | 0 | 4 | **4** | Serverbetrieb (`members`, `owner-transfer`) |
+| **Gesamt** | **Vollständiger REST-Vertrag 1.0.0** | **88** | **4** | **24** | **4** | **120** | **Eindeutige 1:1-Zuordnung aller 120 Operationen** |
 
 ---
 
 ### Detaildefinition je Teilabschnitt
 
-#### 4.0 · Freigegebene Vorab-Korrekturen (Gate vor 4.1)
-- **Ziel:** Umsetzung der vom Nutzer freigegebenen Konditionen aus Etappe 3.5 (F-01..F-07), bevor produktive Handler generierte Interfaces implementieren.
-- **Umfang:** Migration `00002_audit_refinements.sql` (`assertions.supersedes_id` falls Option A, partieller Index `audit_by_operation_id`, optional Bereinigung `questions`), OpenAPI-Bereinigung (`listPlaceHierarchies`, `recentActivity`/`GET /activity`, `person_redirect` falls gewählt, Header-Deklarationen), Neugenerierung von `contract.gen.go` und `contract/schema.d.ts`, Pinning von `sqlc`.
-- **Abhängigkeiten:** Ausdrückliche Freigabe von F-01..F-07.
-- **Tests:** Alle bestehenden `go test ./...`, `sqlc compile/generate`, `npm run api:check`, `npm run test`.
-- **Commit-Meilenstein:** `chore(api,db): apply approved stage-3.5 schema and contract refinements`.
+#### 4.0 · Freigegebene Architekturkorrekturen (**Abgeschlossen**)
+- **Ziel:** Umsetzung der freigegebenen Korrekturen F-01 bis F-07 vor Beginn der produktiven Handler-Implementierung.
+- **Umgesetzt:** Additive Folgemigration `00002_audit_refinements.sql` (`assertions.supersedes_id` + FK + CHECK + Zyklustrigger + Index; `audit_by_operation_id` global UNIQUE + `audit_no_replace`-Update; Entfernung des unreferenzierten `UNIQUE(project_id, id)` auf `questions`), neue Abfragen `FindAuditByOperationId` & `ResolvePersonPortrait`, OpenAPI-Bereinigung (`ProjectActivity` vs. `AuditEntry`, `person_redirect`, `listPlaceHierarchies`, `Problem405`, `Allow`, `CacheControlNoStore`), reproduzierbare Neugenerierung von Go- und TS-Verträgen, Pinning von `sqlc v1.32.0` (`apps/api/scripts/sqlc.sh`) sowie gezielte Datenbank-, Vertrags- und TS-Regressionstests.
+- **Commit-Meilenstein:** `feat(api,db): apply approved stage-4.0 schema, contract and tooling refinements`.
 
 #### 4.1 · Go-Backend-Grundstruktur, Sicherheit & Anwendungslebenszyklus
 - **Ziel:** Schlankes Go-Binary (`apps/api/cmd/radix`), Konfiguration, Datenverzeichnis-Initialisierung, Einzelinstanz-Lockfile (`radix.lock`), geordneter Shutdown (`SIGINT`/`SIGTERM`), Chi-Router und Sicherheits-Middleware gemäß ADR 0012.
@@ -147,7 +149,7 @@ Ziel der ersten produktiven Version (Abschluss nach Etappe 7) ist eine **zuverl�
 - **Abhängigkeiten:** 4.6.
 - **Domänenkonzepte:** Quelle, Fundstelle, Transkription, gerichtete Belegbewertung (`evidence`), allgemeiner Kontextlink (`citation_context`), Personen-Zitate-Sicht; optional (4.7b) Archive (`repositories`), Aufbewahrungen (`holdings`) und Befundgruppen (`report_groups`/`report_members`).
 - **Tabellen:** `sources`, `citations`, `transcriptions`, `evidence`, `citation_context` (+ 4.7b: `repositories`, `holdings`, `report_groups`, `report_members`).
-- **API-Operationen (17 MVP + 15 optional 4.7b):** `sources` (5), `citations` (5), `transcriptions` (5), `listAssertionEvidence`, `listCitationEvidence`, `setEvidence`, `removeEvidence`, `listCitationContext`, `setCitationContext`, `removeCitationContext`, `listPersonCitations` (+ Erweiterung `createAssertion` um `initialEvidence`); `4.7b`: `repositories` (5), `holdings` (5), `report-groups` (5).
+- **API-Operationen (22 MVP + 1 Optional = 23; plus 15 optional in 4.7b):** `sources` (5), `citations` (5), `transcriptions` (4 MVP + `getTranscription` optional), `listAssertionEvidence`, `listCitationEvidence`, `setEvidence`, `removeEvidence`, `listCitationContext`, `setCitationContext`, `removeCitationContext`, `listPersonCitations` (+ Erweiterung `createAssertion` um `initialEvidence`); `4.7b`: `repositories` (5), `holdings` (5), `report-groups` (5).
 - **Fachlogik:** Quellengleichheit bei `holding_id`, Fundstellengleichheit bei `transcription_id`, Begründungspflicht bei `direction=mixed`, `citation_locked` / `transcription_locked` bei verwendeten Objekten, Löschschutz gegen referenzierte Transkriptionen, deduplizierte `listPersonCitations`.
 - **Tests:** Wiederverwendbare Fundstelle an 2 Aussagen mit gegensätzlicher Richtung (`supports` vs. `contradicts`), gemischte Bewertung ohne Grund (422), Löschschutz-Ketten (Quelle → Fundstelle → Transkription → Beleg → Befundgruppe), fremde Quelle/Aufbewahrung (409).
 - **Abnahmekriterien:** Kompletter quellenorientierter Workflow inkl. Befundgruppen-Beispiele aus `workflows.json` grün.
@@ -183,7 +185,7 @@ Ziel der ersten produktiven Version (Abschluss nach Etappe 7) ist eine **zuverl�
 - **Tabellen & Queries:** `preferred_parent_edges`, `partnership_episodes`, `parentage_family_context`, `traversal.sql` (oder budgetierte Go-BFS), `assertions_name_search`, `place_names_search`, Facetten-Queries.
 - **API-Operationen (2 MVP):** `getGraph`, `searchProject`.
 - **Fachlogik:** `getGraph` mit `direction`, `depth` (0..8), `maxNodes` (1..500), `includePartners`, 4.000-Zustands-Budget, 2.000-Kanten-Limit, 50.000-Kanten-/500-ms-Schutz (`422 graph_too_large`), `frontier`, `truncated`, `ancestorCountsComplete` + biologische Ahnenimplex-Zählung (sättigt bei 2); `searchProject` über 6 Facetten mit NFKD-Normalisierung und 50.000-Kandidaten-Grenze (`422 search_too_broad`).
-- **Tests:** Alle 42 `workflows.json`-Beispiele gegen den **echten** Go-Server + echtes SQLite ausführen! Star-Graph (`graph_too_large`), Ahnenimplex-Fixture, 5.000-/50.000-Personen-Messung für `GET /persons?sort=name`, `birthPlaceId`, `missingBirthDate`, `getGraph` und `searchProject`.
+- **Tests:** Alle 47 `workflows.json`-Beispiele gegen den **echten** Go-Server + echtes SQLite ausführen! Star-Graph (`graph_too_large`), Ahnenimplex-Fixture, 5.000-/50.000-Personen-Messung für `GET /persons?sort=name`, `birthPlaceId`, `missingBirthDate`, `getGraph` und `searchProject`.
 - **Abnahmekriterien:** Vollständige Etappe-4-Abnahme gemäß `projekt-kontext.md` §9 (neues Datenverzeichnis, Neustart-Persistenz, alle MVP-Endpunkte vertragskonform, Sicherheits- & Performance-Suite grün).
 - **Commit-Meilenstein:** `feat(api): implement bounded graph traversal, global search and full backend integration suite`.
 

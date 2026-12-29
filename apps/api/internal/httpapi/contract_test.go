@@ -336,3 +336,44 @@ func TestGeneratedNullableAndDiscriminator(t *testing.T) {
 		t.Fatalf("nested discriminated value was lost: %+v, %v", unknown, err)
 	}
 }
+
+func TestStage40ContractRefinements(t *testing.T) {
+	doc := loadContract(t)
+
+	// F-02: ProjectActivity (viewer overview) must NOT expose actorUserId or reason; AuditEntry (owner /activity) must.
+	projAct := doc.Components.Schemas["ProjectActivity"].Value
+	if _, leaked := projAct.Properties["actorUserId"]; leaked {
+		t.Fatal("ProjectActivity must not expose actorUserId")
+	}
+	if _, leaked := projAct.Properties["reason"]; leaked {
+		t.Fatal("ProjectActivity must not expose reason")
+	}
+	auditEntry := doc.Components.Schemas["AuditEntry"].Value
+	if _, ok := auditEntry.Properties["actorUserId"]; !ok {
+		t.Fatal("AuditEntry missing actorUserId")
+	}
+	if _, ok := auditEntry.Properties["reason"]; !ok {
+		t.Fatal("AuditEntry missing reason")
+	}
+	if ref := doc.Components.Schemas["ActivityPage"].Value.Properties["items"].Value.Items.Ref; ref != "#/components/schemas/AuditEntry" {
+		t.Fatalf("ActivityPage items ref = %q, want AuditEntry", ref)
+	}
+
+	// F-05: ObjectKind includes person_redirect (also verified via generated Go constant).
+	if ObjectKindPersonRedirect != "person_redirect" {
+		t.Fatalf("unexpected ObjectKindPersonRedirect: %q", ObjectKindPersonRedirect)
+	}
+
+	// F-07: listPlaceHierarchies typo fixed, Problem405 + Allow + CacheControlNoStore present.
+	op := doc.Paths.Value("/trees/{treeId}/places/{placeId}/hierarchies").Get
+	if op.OperationID != "listPlaceHierarchies" {
+		t.Fatalf("operationId = %q, want listPlaceHierarchies", op.OperationID)
+	}
+	var _ func(StrictServerInterface, context.Context, ListPlaceHierarchiesRequestObject) (ListPlaceHierarchiesResponseObject, error) = StrictServerInterface.ListPlaceHierarchies
+	if doc.Components.Responses["Problem405"] == nil {
+		t.Fatal("missing Problem405 component response")
+	}
+	if doc.Components.Headers["Allow"] == nil || doc.Components.Headers["CacheControlNoStore"] == nil {
+		t.Fatal("missing Allow or CacheControlNoStore component header")
+	}
+}

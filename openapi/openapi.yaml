@@ -3,7 +3,7 @@ openapi: 3.0.4
 info:
   title: Radix REST-API
   version: 1.0.0
-  description: Verbindlicher Vertragsstand aus Etappe 3.3. Fachregeln, Rollenzuordnung und Projekttransaktionen sind in docs/rest-api.md beschrieben.
+  description: Verbindlicher Vertragsstand aus Etappe 3.3, bereinigt in Etappe 4.0 (F-01 bis F-07). Fachregeln, Rollenzuordnung und Projekttransaktionen sind in docs/rest-api.md beschrieben. Alle Antworten tragen Cache-Control no-store; unbekannte Methoden liefern 405 mit Allow.
 servers: [{url: /api/v1}]
 security: [{SessionCookie: []}]
 tags:
@@ -224,7 +224,8 @@ paths:
     get:
       operationId: listProjectActivity
       tags: [Projekte]
-      summary: Kompakte Änderungsnachweise lesen
+      summary: Vollständige kompakte Änderungsnachweise für Owner lesen
+      description: Liefert Audit-Einträge einschließlich Akteur und Begründung ausschließlich für berechtigte Owner. Die Projektübersicht (GET /trees/{treeId}) liefert stattdessen redigierte ProjectActivity-Einträge ohne Akteur und Grund.
       x-radix-role: owner
       responses:
         '200':
@@ -315,6 +316,7 @@ paths:
       operationId: deletePerson
       tags: [Personen]
       summary: Unreferenzierte Person kontrolliert löschen
+      description: Entfernt eine unreferenzierte Person atomar. Ist die Person aktuell als projects.focus_person_id gesetzt und bestehen keine anderen Blocker, wird der Projektfokus auf NULL zurückgesetzt. Aktive Ziele vorhandener Personenweiterleitungen bleiben über delete_blocked (kind person_redirect) geschützt.
       x-radix-role: editor
       responses:
         '200':
@@ -1587,7 +1589,7 @@ paths:
         - {$ref: '#/components/parameters/OperationId'}
   /trees/{treeId}/places/{placeId}/hierarchies:
     get:
-      operationId: listPlaceHierarchys
+      operationId: listPlaceHierarchies
       tags: [Orte]
       summary: Zugehörige Einträge lesen
       x-radix-role: viewer
@@ -3053,6 +3055,14 @@ components:
       required: true
       schema: {type: string, minLength: 1, maxLength: 1200}
     NoSniff: {required: true, schema: {type: string, enum: [nosniff]}}
+    CacheControlNoStore:
+      description: Private Projektdaten, Quittungen, Fehler und Downloads dürfen nicht zwischengespeichert werden.
+      required: false
+      schema: {type: string, enum: [no-store]}
+    Allow:
+      description: Zulässige HTTP-Methoden für den angefragten bekannten API-Pfad (HTTP 405).
+      required: true
+      schema: {type: string, minLength: 3, maxLength: 120}
   responses:
     Problem400:
       description: invalid_request, invalid_cursor
@@ -3070,6 +3080,11 @@ components:
     Problem404:
       description: not_found
       x-radix-problem-codes: [not_found]
+      content: {application/problem+json: {schema: {$ref: '#/components/schemas/Problem'}}}
+    Problem405:
+      description: method_not_allowed
+      x-radix-problem-codes: [method_not_allowed]
+      headers: {Allow: {$ref: '#/components/headers/Allow'}}
       content: {application/problem+json: {schema: {$ref: '#/components/schemas/Problem'}}}
     Problem409:
       description: reference_conflict, delete_blocked, duplicate_relationship, duplicate_question, duplicate_event, invalid_family_change, preference_cycle, place_cycle, assertion_locked, transcription_locked, merge_conflict, person_merged, last_owner, operation_id_reused, cursor_stale, media_unavailable, citation_locked
@@ -3186,6 +3201,7 @@ components:
         - note
         - media
         - external_identifier
+        - person_redirect
         - audit
     ResourceRef:
       type: object
@@ -3899,7 +3915,7 @@ components:
         evidence: {type: array, items: {$ref: '#/components/schemas/InitialEvidence'}, maxItems: 20}
         supersedesId: {$ref: '#/components/schemas/UuidV7'}
         reason: {type: string, minLength: 1, maxLength: 500}
-      description: Eine Variante mit ihren Fundstellen und Belegzuordnungen atomar anlegen. Ein Nachfolgeverweis dokumentiert die Korrektur im Audit.
+      description: Eine Variante mit ihren Fundstellen und Belegzuordnungen atomar anlegen. Ein Nachfolgeverweis wird referenziell in assertions.supersedes_id derselben Fachfrage gespeichert und zusätzlich im Audit dokumentiert.
     AssertionEdit:
       type: object
       additionalProperties: false
@@ -3978,6 +3994,7 @@ components:
         birth: {$ref: '#/components/schemas/LifeFact'}
         death: {$ref: '#/components/schemas/LifeFact'}
         portraitMediaId: {$ref: '#/components/schemas/UuidV7'}
+      description: Einheitliche Personenprojektion. portraitMediaId ist im MVP deterministisch das erste verfügbare, autorisierte Bildmedium der Person (JPEG/PNG/WebP/TIFF), sortiert nach Medien-UUID aufsteigend.
     PersonResolution:
       type: object
       additionalProperties: false
@@ -4062,6 +4079,20 @@ components:
         createdAt: {$ref: '#/components/schemas/Timestamp'}
         revision: {$ref: '#/components/schemas/Revision'}
         affected: {type: array, items: {$ref: '#/components/schemas/ResourceRef'}, maxItems: 50}
+      description: Redigierte Aktivitätszusammenfassung für die Projektübersicht (viewer-geeignet; enthält bewusst weder Akteur noch Änderungsgründe oder interne Änderungsdaten).
+    AuditEntry:
+      type: object
+      additionalProperties: false
+      required: [id, action, createdAt, revision, affected]
+      properties:
+        id: {$ref: '#/components/schemas/UuidV7'}
+        action: {type: string, minLength: 1, maxLength: 100}
+        createdAt: {$ref: '#/components/schemas/Timestamp'}
+        revision: {$ref: '#/components/schemas/Revision'}
+        affected: {type: array, items: {$ref: '#/components/schemas/ResourceRef'}, maxItems: 50}
+        actorUserId: {$ref: '#/components/schemas/UuidV7'}
+        reason: {type: string, minLength: 1, maxLength: 500}
+      description: Kompakter Audit-Eintrag ausschließlich für berechtigte Owner (GET /trees/{treeId}/activity). Fehlendes actorUserId kennzeichnet einen Systemvorgang.
     TreeOverview:
       type: object
       additionalProperties: false
@@ -4926,7 +4957,7 @@ components:
       additionalProperties: false
       required: [items]
       properties:
-        items: {type: array, items: {$ref: '#/components/schemas/ProjectActivity'}, maxItems: 100}
+        items: {type: array, items: {$ref: '#/components/schemas/AuditEntry'}, maxItems: 100}
         nextCursor: {$ref: '#/components/schemas/Cursor'}
     PersonPage:
       type: object

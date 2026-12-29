@@ -76,4 +76,25 @@ describe('verbindlicher REST-Typvertrag mit openapi-fetch', () => {
     })
     expect(result.data?.revision).toBe(12)
   })
+
+  it('trennt redigierte Projektaktivität von Owner-Audit-Einträgen und kennt person_redirect sowie listPlaceHierarchies', async () => {
+    const overview: components['schemas']['ProjectActivity'] = {
+      id: operationId, action: 'preferences.change', createdAt: '2026-12-29T10:05:00.000Z', revision: 12,
+      affected: [{ kind: 'person_redirect', id: treeId }],
+    }
+    const audit: components['schemas']['AuditEntry'] = {
+      ...overview, actorUserId: treeId, reason: 'Primärregister bevorzugt',
+    }
+    expect(audit.actorUserId).toBe(treeId)
+    const fetch = vi.fn(async (request: Request) => {
+      const url = new URL(request.url)
+      expect(url.pathname).toBe(`/api/v1/trees/${treeId}/places/${questionId}/hierarchies`)
+      return Response.json({ items: [] }, { headers: { 'Project-Revision': '12', 'Cache-Control': 'no-store' } })
+    })
+    const client = createClient<paths>({ baseUrl, fetch })
+    const result = await client.GET('/trees/{treeId}/places/{placeId}/hierarchies', {
+      params: { path: { treeId, placeId: questionId } },
+    })
+    expect(result.data?.items).toEqual([])
+  })
 })

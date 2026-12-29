@@ -1794,5 +1794,163 @@
         "code": "session_required"
       }
     }
+  },
+  {
+    "name": "Projektübersicht liefert redigierte Aktivität ohne Benutzer- und Grunddaten",
+    "operationId": "getTree",
+    "request": {
+      "method": "GET",
+      "path": "/api/v1/trees/01939cc9-0800-7000-8000-000000000001"
+    },
+    "response": {
+      "status": 200,
+      "headers": {
+        "Project-Revision": "12"
+      },
+      "body": {
+        "tree": {
+          "id": "01939cc9-0800-7000-8000-000000000001",
+          "name": "Familie Sand",
+          "role": "viewer"
+        },
+        "createdAt": "2026-12-29T10:00:00.000Z",
+        "counts": {
+          "persons": 4,
+          "families": 1,
+          "events": 3,
+          "places": 1,
+          "sources": 2,
+          "openNotes": 1
+        },
+        "recentActivity": [
+          {
+            "id": "01939cc9-0800-7000-8000-00000000005a",
+            "action": "preferences.change",
+            "createdAt": "2026-12-29T10:05:00.000Z",
+            "revision": 12,
+            "affected": [
+              {
+                "kind": "assertion",
+                "id": "01939cc9-0800-7000-8000-00000000000b"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "Owner-Auditansicht liefert Akteur und Änderungsgrund getrennt von der Übersicht",
+    "operationId": "listProjectActivity",
+    "request": {
+      "method": "GET",
+      "path": "/api/v1/trees/01939cc9-0800-7000-8000-000000000001/activity?limit=10"
+    },
+    "response": {
+      "status": 200,
+      "headers": {
+        "Project-Revision": "12"
+      },
+      "body": {
+        "items": [
+          {
+            "id": "01939cc9-0800-7000-8000-00000000005a",
+            "action": "preferences.change",
+            "createdAt": "2026-12-29T10:05:00.000Z",
+            "revision": 12,
+            "actorUserId": "01939cc9-0800-7000-8000-000000000090",
+            "reason": "Primärregister nach Vergleich bevorzugt",
+            "affected": [
+              {
+                "kind": "assertion",
+                "id": "01939cc9-0800-7000-8000-00000000000b"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "Aktives Merge-Ziel meldet person_redirect als Löschblocker",
+    "operationId": "deletePerson",
+    "request": {
+      "method": "DELETE",
+      "path": "/api/v1/trees/01939cc9-0800-7000-8000-000000000001/persons/01939cc9-0800-7000-8000-000000000002",
+      "headers": {
+        "If-Project-Revision": "12",
+        "Operation-Id": "01939cc9-0800-7000-8000-000000000091"
+      }
+    },
+    "response": {
+      "status": 409,
+      "headers": {},
+      "body": {
+        "type": "/api/problems/delete_blocked",
+        "title": "Die Person ist Ziel einer Personenweiterleitung und kann nicht einzeln gelöscht werden.",
+        "status": 409,
+        "code": "delete_blocked",
+        "blockers": [
+          {
+            "kind": "person_redirect",
+            "id": "01939cc9-0800-7000-8000-000000000003"
+          }
+        ],
+        "moreBlockers": false
+      }
+    }
+  },
+  {
+    "name": "Nachfolgeaussage trägt referenzielle supersedesId im Lesemodell",
+    "operationId": "getAssertion",
+    "request": {
+      "method": "GET",
+      "path": "/api/v1/trees/01939cc9-0800-7000-8000-000000000001/assertions/01939cc9-0800-7000-8000-00000000000c"
+    },
+    "response": {
+      "status": 200,
+      "headers": {
+        "Project-Revision": "12"
+      },
+      "body": {
+        "id": "01939cc9-0800-7000-8000-00000000000c",
+        "questionId": "01939cc9-0800-7000-8000-000000000009",
+        "value": {
+          "kind": "event_date",
+          "date": {
+            "value": {
+              "kind": "single",
+              "qualifier": "unqualified",
+              "start": {
+                "calendar": "gregorian",
+                "year": 1912
+              }
+            }
+          }
+        },
+        "state": "active",
+        "researchStatus": "provisional",
+        "createdAt": "2026-12-29T10:02:00.000Z",
+        "evidenceCount": 1,
+        "supersedesId": "01939cc9-0800-7000-8000-00000000000b"
+      }
+    }
+  },
+  {
+    "name": "Orts-Hierarchien verwenden die bereinigte OperationId listPlaceHierarchies",
+    "operationId": "listPlaceHierarchies",
+    "request": {
+      "method": "GET",
+      "path": "/api/v1/trees/01939cc9-0800-7000-8000-000000000001/places/01939cc9-0800-7000-8000-000000000030/hierarchies?limit=10"
+    },
+    "response": {
+      "status": 200,
+      "headers": {
+        "Project-Revision": "12"
+      },
+      "body": {
+        "items": []
+      }
+    }
   }
 ]

@@ -113,7 +113,7 @@ func TestMigrationAndConnectionSettings(t *testing.T) {
 	db, _ := openDatabase(t)
 	p := migrator(t, db)
 	up, err := p.Up(ctx)
-	if err != nil || len(up) != 1 || up[0].Source.Version != 1 {
+	if err != nil || len(up) != 2 || up[0].Source.Version != 1 || up[1].Source.Version != 2 {
 		t.Fatalf("Goose initial Up: %v (%v)", up, err)
 	}
 	if again, err := p.Up(ctx); err != nil || len(again) != 0 {
@@ -123,7 +123,7 @@ func TestMigrationAndConnectionSettings(t *testing.T) {
 	if err := db.QueryRow("SELECT sqlite_version()").Scan(&version); err != nil {
 		t.Fatal(err)
 	}
-	t.Logf("SQLite %s; STRICT, WAL, foreign keys, busy timeout, FULL sync", version)
+	t.Logf("SQLite %s; STRICT, WAL, foreign keys, busy timeout, FULL sync; schema v2", version)
 	expect(t, db, 0, "SELECT count(*) FROM pragma_table_list WHERE schema = 'main' AND type = 'table' AND strict = 0 AND name NOT LIKE 'sqlite_%' AND name <> 'goose_db_version'")
 	first, err := db.Conn(ctx)
 	if err != nil {
@@ -144,18 +144,160 @@ func TestMigrationAndConnectionSettings(t *testing.T) {
 	}
 	exec(t, first, "INSERT INTO projects(id,name) VALUES (?,'Synthetisches Testprojekt')", id(1))
 	if _, err := p.Down(ctx); err == nil || !strings.Contains(err.Error(), "CHECK constraint") {
-		t.Fatalf("Down should refuse data: %v", err)
+		t.Fatalf("Down v2 should refuse data: %v", err)
 	}
+	// Verify foreign_keys remains ON and no dangling transaction after rejected v2 Down.
+	expect(t, first, 1, "PRAGMA foreign_keys")
 	expect(t, first, 1, "SELECT count(*) FROM projects")
 	exec(t, first, "DELETE FROM projects")
 	if _, err := p.Down(ctx); err != nil {
-		t.Fatalf("Goose Down in empty test database: %v", err)
+		t.Fatalf("Goose Down v2->v1 in empty test database: %v", err)
+	}
+	expect(t, first, 1, "PRAGMA foreign_keys")
+	if _, err := p.Down(ctx); err != nil {
+		t.Fatalf("Goose Down v1->v0 in empty test database: %v", err)
 	}
 	expect(t, first, 0, "SELECT count(*) FROM sqlite_schema WHERE name = 'persons'")
 	if _, err := p.Up(ctx); err != nil {
 		t.Fatalf("Goose Up after Down: %v", err)
 	}
 	integrity(t, db)
+}
+
+func TestStage40AuditRefinements(t *testing.T) {
+	// 1. Upgrade path from schema v1 with existing data -> schema v2 preserves rows and integrity.
+	upgradeDB, _ := openDatabase(t)
+	upProv := migrator(t, upgradeDB)
+	if _, err := upProv.UpTo(ctx, 1); err != nil {
+		t.Fatalf("UpTo(1): %v", err)
+	}
+	projA, projB := id(400), id(401)
+	pA, pB := id(402), id(403)
+	q1, q2, qB := id(404), id(405), id(406)
+	a1, a2, a3, aOtherQ, aOtherProj := id(410), id(411), id(412), id(413), id(414)
+	exec(t, upgradeDB, "INSERT INTO projects(id,name) VALUES (?,'Upgrade A'),(?,'Upgrade B')", projA, projB)
+	person(t, upgradeDB, projA, pA)
+	person(t, upgradeDB, projB, pB)
+	exec(t, upgradeDB, "INSERT INTO questions(project_id,id,kind,person_id,category) VALUES (?,?,'name',?,'birth'),(?,?,'name',?,'alias')",
+		projA, q1, pA, projA, q2, pA)
+	exec(t, upgradeDB, "INSERT INTO questions(project_id,id,kind,person_id,category) VALUES (?,?,'name',?,'birth')", projB, qB, pB)
+	exec(t, upgradeDB, `INSERT INTO assertions(project_id,id,question_id,kind,subject_person_id,subject_category,name_full,search_key)
+		VALUES (?,?,?,'name',?,'birth','Anna Alt','anna alt')`, projA, a1, q1, pA)
+	if _, err := upProv.UpTo(ctx, 2); err != nil {
+		t.Fatalf("UpTo(2) with existing data: %v", err)
+	}
+	expect(t, upgradeDB, 1, "PRAGMA foreign_keys")
+	expect(t, upgradeDB, 1, "SELECT count(*) FROM assertions WHERE id=? AND supersedes_id IS NULL", a1)
+	integrity(t, upgradeDB)
+
+	// 2. F-01: assertions.supersedes_id (project boundary, question boundary, self-ref, cycles, delete protection, merge move).
+	exec(t, upgradeDB, `INSERT INTO assertions(project_id,id,question_id,kind,subject_person_id,subject_category,supersedes_id,name_full,search_key)
+		VALUES (?,?,?,'name',?,'birth',?,'Anna Neu','anna neu')`, projA, a2, q1, pA, a1)
+	exec(t, upgradeDB, `INSERT INTO assertions(project_id,id,question_id,kind,subject_person_id,subject_category,supersedes_id,name_full,search_key)
+		VALUES (?,?,?,'name',?,'birth',?,'Anna Korrigiert','anna korrigiert')`, projA, a3, q1, pA, a2)
+	exec(t, upgradeDB, `INSERT INTO assertions(project_id,id,question_id,kind,subject_person_id,subject_category,name_full,search_key)
+		VALUES (?,?,?,'name',?,'alias','Änne','anne')`, projA, aOtherQ, q2, pA)
+	exec(t, upgradeDB, `INSERT INTO assertions(project_id,id,question_id,kind,subject_person_id,subject_category,name_full,search_key)
+		VALUES (?,?,?,'name',?,'birth','Berta','berta')`, projB, aOtherProj, qB, pB)
+
+	// Self-reference rejected by CHECK.
+	reject(t, upgradeDB, "CHECK", "UPDATE assertions SET supersedes_id=? WHERE id=?", a1, a1)
+	// Cross-question supersession rejected by composite FK.
+	reject(t, upgradeDB, "FOREIGN KEY", "UPDATE assertions SET supersedes_id=? WHERE id=?", aOtherQ, a1)
+	// Cross-project supersession rejected by composite FK.
+	reject(t, upgradeDB, "FOREIGN KEY", "UPDATE assertions SET supersedes_id=? WHERE id=?", aOtherProj, a1)
+	// Cyclic supersession chain (A1 -> A3 -> A2 -> A1 and A1 -> A2 -> A1) rejected by trigger.
+	reject(t, upgradeDB, "assertion supersedes cycle", "UPDATE assertions SET supersedes_id=? WHERE id=?", a3, a1)
+	reject(t, upgradeDB, "assertion supersedes cycle", "UPDATE assertions SET supersedes_id=? WHERE id=?", a2, a1)
+	// Delete protection while referenced by successor.
+	reject(t, upgradeDB, "FOREIGN KEY", "DELETE FROM assertions WHERE id=?", a1)
+	// Single-statement question consolidation (as during person merge) preserves valid chain.
+	qTarget := id(407)
+	exec(t, upgradeDB, "INSERT INTO questions(project_id,id,kind,person_id,category,slot) VALUES (?,?,'name',?,'birth','merged')", projA, qTarget, pA)
+	exec(t, upgradeDB, "UPDATE assertions SET question_id=? WHERE project_id=? AND question_id=?", qTarget, projA, q1)
+	expect(t, upgradeDB, a2, "SELECT supersedes_id FROM assertions WHERE id=?", a3)
+	// Leaf-first deletion succeeds.
+	exec(t, upgradeDB, "DELETE FROM assertions WHERE id=?", a3)
+	exec(t, upgradeDB, "DELETE FROM assertions WHERE id=?", a2)
+	exec(t, upgradeDB, "DELETE FROM assertions WHERE id=?", a1)
+
+	// 3. F-04: Installation-wide unique operation_id index + append-only guard + redundant questions autoindex removed.
+	op1, op2 := id(420), id(421)
+	exec(t, upgradeDB, "INSERT INTO audit_log(project_id,id,revision,action,operation_id,affected_ids) VALUES (?,?,1,'tree.create',?,'[]')", projA, id(422), op1)
+	// Same operation_id in another project MUST be rejected (installation-wide uniqueness).
+	reject(t, upgradeDB, "audit is append-only", "INSERT INTO audit_log(project_id,id,revision,action,operation_id,affected_ids) VALUES (?,?,1,'tree.create',?,'[]')", projB, id(423), op1)
+	reject(t, upgradeDB, "audit is append-only", "INSERT OR REPLACE INTO audit_log(project_id,id,revision,action,operation_id,affected_ids) VALUES (?,?,1,'tree.create',?,'[]')", projB, id(424), op1)
+	// Multiple NULL operation_ids across projects remain valid.
+	exec(t, upgradeDB, "INSERT INTO audit_log(project_id,id,revision,action,operation_id,affected_ids) VALUES (?,?,1,'system.init',NULL,'[]')", projB, id(425))
+	exec(t, upgradeDB, "INSERT INTO audit_log(project_id,id,revision,action,operation_id,affected_ids) VALUES (?,?,2,'system.init',NULL,'[]')", projA, id(426))
+	exec(t, upgradeDB, "INSERT INTO audit_log(project_id,id,revision,action,operation_id,affected_ids) VALUES (?,?,2,'person.create',?,'[]')", projB, id(427), op2)
+	// Verify FindAuditByOperationId uses index audit_by_operation_id (no full table scan).
+	findAudit := namedQueries(t)["FindAuditByOperationId"]
+	var planDetail string
+	rows, err := upgradeDB.QueryContext(ctx, "EXPLAIN QUERY PLAN "+findAudit, sql.Named("operation_id", op1))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for rows.Next() {
+		var i1, i2, i3 int
+		var d string
+		if err := rows.Scan(&i1, &i2, &i3, &d); err != nil {
+			t.Fatal(err)
+		}
+		planDetail += d + "\n"
+	}
+	rows.Close()
+	if !strings.Contains(planDetail, "audit_by_operation_id") {
+		t.Fatalf("expected FindAuditByOperationId to use audit_by_operation_id, got: %s", planDetail)
+	}
+	// Verify redundant UNIQUE(project_id, id) autoindex on questions is gone (only 4 autoindexes remain: pk + 3 composite FK targets).
+	expect(t, upgradeDB, 4, "SELECT count(*) FROM pragma_index_list('questions') WHERE origin IN ('pk','u')")
+
+	// 4. F-05: Deleting focus person after clearing focus_person_id = NULL succeeds cleanly.
+	pFocus := id(430)
+	person(t, upgradeDB, projA, pFocus)
+	exec(t, upgradeDB, "UPDATE projects SET focus_person_id=? WHERE id=?", pFocus, projA)
+	reject(t, upgradeDB, "FOREIGN KEY", "DELETE FROM persons WHERE id=?", pFocus)
+	tx, err := upgradeDB.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	exec(t, tx, "UPDATE projects SET focus_person_id=NULL WHERE id=? AND focus_person_id=?", projA, pFocus)
+	exec(t, tx, "DELETE FROM persons WHERE project_id=? AND id=?", projA, pFocus)
+	if err := tx.Commit(); err != nil {
+		t.Fatal(err)
+	}
+	expect(t, upgradeDB, 0, "SELECT count(*) FROM persons WHERE id=?", pFocus)
+
+	// 5. F-06: Deterministic portrait projection (available image MIME only, project-scoped, lowest media UUID).
+	mForeign, mPending, mPDF, mFirstImg, mSecondImg := id(440), id(441), id(442), id(443), id(444)
+	exec(t, upgradeDB, `INSERT INTO media(project_id,id,original_filename,mime_type,byte_size,storage_path,state) VALUES
+		(?,?,'foreign.jpg','image/jpeg',100,?,'available')`, projB, mForeign, "media/"+projB+"/"+mForeign)
+	exec(t, upgradeDB, `INSERT INTO media(project_id,id,original_filename,mime_type,byte_size,storage_path,state) VALUES
+		(?,?,'pending.png','image/png',100,?,'pending'),
+		(?,?,'doc.pdf','application/pdf',200,?,'available'),
+		(?,?,'portrait1.jpg','image/jpeg',300,?,'available'),
+		(?,?,'portrait2.webp','image/webp',400,?,'available')`,
+		projA, mPending, "media/"+projA+"/"+mPending,
+		projA, mPDF, "media/"+projA+"/"+mPDF,
+		projA, mFirstImg, "media/"+projA+"/"+mFirstImg,
+		projA, mSecondImg, "media/"+projA+"/"+mSecondImg)
+	exec(t, upgradeDB, `INSERT INTO media_links(project_id,id,linked_media_id,person_id) VALUES
+		(?,?,?,?),(?,?,?,?),(?,?,?,?),(?,?,?,?)`,
+		projA, id(450), mPending, pA,
+		projA, id(451), mPDF, pA,
+		projA, id(452), mSecondImg, pA,
+		projA, id(453), mFirstImg, pA)
+	exec(t, upgradeDB, "INSERT INTO media_links(project_id,id,linked_media_id,person_id) VALUES (?,?,?,?)",
+		projB, id(454), mForeign, pB)
+	portrait := namedQueries(t)["ResolvePersonPortrait"]
+	expect(t, upgradeDB, mFirstImg, portrait, sql.Named("project_id", projA), sql.Named("person_id", pA))
+	expect(t, upgradeDB, mForeign, portrait, sql.Named("project_id", projB), sql.Named("person_id", pB))
+
+	// Full project deletion still cascades cleanly with supersession chains, media, audit_log, etc.
+	exec(t, upgradeDB, "DELETE FROM projects WHERE id=?", projA)
+	assertProjectRemoved(t, upgradeDB, projA)
+	integrity(t, upgradeDB)
 }
 
 func TestResearchAndProjectIsolation(t *testing.T) {

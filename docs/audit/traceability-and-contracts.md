@@ -13,7 +13,7 @@ Dieses Dokument liefert die architekturübergreifende Durchgängigkeitsprüfung 
 | **Person & Identität** | `persons`, `person_redirects` | UUIDv7, Immunitäts-Trigger, Ausschluss aktiver/weitergeleiteter IDs, keine Ketten | UUIDv7-Gen, Alias-Auflösung (Read 200 / Write 409 `person_merged`), Fokus-Handling bei Delete | `GET/POST /persons`, `GET/DELETE /persons/{id}`, `GET /resolution`, `POST /changes`, `PUT /display-name` | `PersonSummary`, `PersonDetail`, `PersonResolution` | Ist: `people.tsx`, `person-editor.tsx`; Ziel: paginiert, `DisplayName.selection`, Alias-Banner | `INDI` (neue XREFs, keine internen UUIDv7) | `schema_test.go` (Fälle 2, 15, 16), `contract_test.go` | Batch-Projektion, `sort=name`, Alias-Write-409, Merge-Ziel-Delete |
 | **Personennamen** | `questions(kind='name')`, `assertions(name_*)` | Typ-FK, `name_full`/`search_key` Pflicht, genau 1 `is_display_name` pro Person, 1 `is_preferred` pro Frage | Unicode-NFKD+Case-Fold-Normalisierung, `suggested`-Fallback, Nachfolge bei ausgewerteten Namen | Über `createPerson`, `applyPersonChanges`, `setPersonDisplayName`, `questions`/`assertions` | `DisplayName`, `Question`, `Assertion(NameValueRead)` | Ist: 3 Felder + 10 Aliase; Ziel: getrennte Namensfragen & Varianten | `INDI.NAME`, `TYPE`, Teile, `FONE/ROMN` (5) / `TRAN` (7) | `schema_test.go` (Fall 2), `performance_test.go` (`SearchPersons`) | Unicode-Normalisierung, `suggested`-Fallback, Multi-Sprach-Export |
 | **Personeneigenschaften** | `questions(kind='property')`, `assertions(text_value, date_id, place_*)` | Kategorien-CHECK (`occupation`, `education`, `affiliation`, `recorded_sex`, `custom`+Label) | Trennung Eigenschaft vs. Ereignis, `recorded_sex` steuert keine Rollen | `questions`/`assertions` (`PropertyValue`) | `Question`, `Assertion(PropertyValueRead)` | Ist: nur `Person.occupation`; Ziel: typisierte Eigenschaften im Profil | `SEX`, `OCCU`, `EDUC`, `RELI`, `NATI`, `TITL`, `FACT` | `schema_test.go` (Typ-CHECK) | CRUD-Tests aller Eigenschaftskategorien, `SEX X`→5.5.1-Verlust |
-| **Fachfragen & Aussagen** | `questions`, `assertions` | Zusammengesetzter Typ-FK, Feldmasken-CHECKs, max. 1 `is_preferred`, `is_preferred => active` | Slot-Vergabe, Präferenzbündel (Abwahl vor Aktivierung), Nachfolge (`supersedesId` — **Lücke R-01**), Rückzugsregeln | `questions` CRUD, `assertions` CRUD, `POST /preferences` | `Question`, `Assertion`, `WriteReceipt` | Ist: Beleg-Freitext `claim`; Ziel: erstklassige Varianten & Präferenzdialog | Bevorzugte Projektion (kompatibel); Alternativen in Bericht/Notiz | `schema_test.go` (Fälle 2–5, 17), `contract_test.go` (Beispiele) | `assertion_locked`, `supersedesId`, Multi-Choice-Präferenz-Rollback |
+| **Fachfragen & Aussagen** | `questions`, `assertions` (inkl. `supersedes_id` in Migration 00002) | Zusammengesetzter Typ-FK, Feldmasken-CHECKs, max. 1 `is_preferred`, `is_preferred => active`, `supersedes_id`-FK derselben Frage + Selbstref-CHECK + Zyklustrigger | Slot-Vergabe, Präferenzbündel (Abwahl vor Aktivierung), referenzielle Nachfolge (`supersedes_id`), Rückzugsregeln | `questions` CRUD, `assertions` CRUD, `POST /preferences` | `Question`, `Assertion`, `WriteReceipt` | Ist: Beleg-Freitext `claim`; Ziel: erstklassige Varianten & Präferenzdialog | Bevorzugte Projektion (kompatibel); Alternativen in Bericht/Notiz | `schema_test.go` (Fälle 2–5, 17, `TestStage40AuditRefinements`), `contract_test.go` | `assertion_locked`, Multi-Choice-Präferenz-Rollback |
 | **Familienverbände & Mitgliedschaft** | `families`, `questions(kind='membership')`, `assertions(family_value_id, flag_value)` | Typ-FK, `flag_value IN (0,1)`, FK `families` | Mindestkontext bei Anlage, Überlappungsprüfung, Verbandsauflösung mit Blocker-Meldung | `families` CRUD, `POST /families/{id}/changes`, `GET /memberships`, `GET /persons/{id}/families` | `FamilySummary`, `FamilyDetail`, `FamilyMembership` | Ist: `families.tsx`, `family-editor.tsx`; Ziel: Trennung Mitgliedschaft/Episode/Eltern | `FAM`, `HUSB/WIFE/CHIL`, `FAMS/FAMC` | `schema_test.go` (Fall 6, 7), `families.spec.ts` | Mindestkontext-Check, historische Mitgliedschaft als Delete-Blocker |
 | **Partnerschaftsepisoden** | `partnership_episodes`, `questions(kind='partners')`, `assertions(person_value_id, second_person_id)` | FK `families`, `person_value_id < second_person_id` (keine Selbstpartner) | Wiederheirat desselben Paars, `marriageStatus`-Ableitung (`affirmed`/`denied`/`open`) aus Episoden-Ereignissen | `episodes` CRUD + `add_episode` in `applyFamilyChanges` | `PartnershipEpisode`, `PartnerEdge` | Ist: `Family.union` (1 Paar/Verband); Ziel: mehrere Episoden/Verband | Eigener `FAM` je Episode (oder geordneter `MARR`/`DIV`) | `schema_test.go` (Fall 6) | `marriageStatus`-Ableitung bei `denied` vs. `open`, Episoden-Delete |
 | **Elternschaft & Graph** | `questions(kind='parentage', 'bio_coverage')`, `assertions`, `parentage_family_context`, View `preferred_parent_edges` | Keine Selbstkante, `parent_edges_by_parent` UNIQUE, 2 Zyklustrigger über alle 4 Arten, `assertion_kind='parentage'` | Endzustands-DAG + Zykluspfad (max 200), `bio_coverage`-Revalidierung, Graph-BFS + Budgets (50k Kanten / 500 ms), Ahnenimplex-Zählung (sättigt bei 2) | `add_parentage`/`attach`/`detach` in `applyFamilyChanges`, `GET /parentages`, `GET /siblings`, `GET /graph` | `Graph`, `GraphNode`, `ParentageEdge`, `Sibling` | Ist: `tree.tsx`, `layout.ts` (Tiefe 1–2); Ziel: Tiefe 0–8, Frontier, Budget, alle 4 Arten | `FAMC`/`PEDI`/`BIRT.FAMC`/`ADOP.FAMC`, kein Zyklus im Export | `schema_test.go` (Fälle 7–10, 17), `performance_test.go`, `TestAuditCascadeTriggerBypass` | Go-Zykluspfad-Ausgabe, `bio_coverage`-Reset, `graph_too_large` (422), Star-Graph |
@@ -24,7 +24,7 @@ Dieses Dokument liefert die architekturübergreifende Durchgängigkeitsprüfung 
 | **Forschungsnotizen** | `notes`, `note_links` | `state` CHECK, `updated_at >= created_at`, genau 1 Ziel-FK, eindeutiges Paar | Plaintext-Bereinigung, Link-Ersetzung bei PUT, `legacyDate` ohne erfundenes Datum | `notes` CRUD (5 Ops) | `Note` | Ist: `archive.tsx`; Ziel: 8 Zieltypen inkl. `assertion`/`citation` | `NOTE`/`SNOTE`, `CONT`/`CONC` (Status/Titel kein Standard) | `schema_test.go` (Fall 15), `research.spec.ts` | Cursor mit NULL-`updated_at`, Filter `targetKind`+`targetId` |
 | **Medien** | `media`, `media_links` | `storage_path = 'media/'\|\|project_id\|\|'/'\|\|id`, `available => byte_size IS NOT NULL`, `segment != '' => citation_id` | Staging, Magic-Byte-/Formatprüfung (6 MIME-Typen), SHA-256, `os.OpenRoot`, Dateijournal (**R-11**), `portraitMediaId` (**R-04**) | `media` CRUD, `uploadMedia`, `downloadMedia`, `media_links` (9 Ops) | `MediaItem`, `MediaLink` | Ist: statische Demo-Porträts; Ziel: echter Upload/Download/SourceViewer | `OBJE`, `FILE`, `FORM`, GEDZIP (nach Medienfreigabe) | `schema_test.go` (Fall 15), `contract_test.go` (Multipart) | MIME-Spoofing (415), korrupte Dateien (`invalid_media`), Crash-Recovery, `media_unavailable` |
 | **Importherkunft** | `import_runs`, `external_identifiers` | Genau 1 Ziel-FK (11 Zieltypen), `external_xref` UNIQUE je Import, `xref => namespace='gedcom'` | Mehrphasiger GEDCOM-Import, XREF-Staging, Originalerhalt (offene Erweiterung Etappe 6) | Noch keine REST-Endpunkte (geplant additiv für Etappe 6) | — | Ist: Mock-Hinweis; Ziel: Import-/Export-Wizard (Etappe 6) | Kern der Import-/Export-Provenienz | `schema_test.go` (Fall 14) | Vollständiger Import-Commit, Originalerhalt, Roundtrip (Etappe 6) |
-| **Audit & Merge** | `audit_log`, `person_redirects` | Append-only-Trigger, `revision > 0` UNIQUE, `UNIQUE(project_id, operation_id)` (**Lücke R-05**), Redirect-Trigger | Replay-Payload-Hash, Merge-Vorschau (10 Konfliktarten), transaktionaler Merge, Aktivitäts-Redaktion (**Lücke R-02**) | `GET /activity`, `POST /person-merges/preview`, `POST /person-merges` | `ProjectActivity`, `MergePreview`, `MergeReceipt` | Ist: nicht vorhanden; Ziel: Etappe 5/6 | Bewusst ausgeschlossen (nur natives Backup) | `schema_test.go` (Fall 16), `contract_test.go` | Vollständiger Merge-Konfliktlöser, Replay-Kollision (`operation_id_reused`) |
+| **Audit & Merge** | `audit_log`, `person_redirects` | Append-only-Trigger, `revision > 0` UNIQUE, `audit_by_operation_id` global UNIQUE (Migration 00002), Redirect-Trigger | Replay-Payload-Hash, Merge-Vorschau (10 Konfliktarten), transaktionaler Merge, getrennte `ProjectActivity` (redigiert) vs. `AuditEntry` (Owner) | `GET /activity`, `POST /person-merges/preview`, `POST /person-merges` | `ProjectActivity` (Overview), `AuditEntry` (`/activity`), `MergePreview`, `MergeReceipt` | Ist: nicht vorhanden; Ziel: Etappe 5/6 | Bewusst ausgeschlossen (nur natives Backup) | `schema_test.go` (Fall 16, `TestStage40AuditRefinements`), `contract_test.go` (`TestStage40ContractRefinements`) | Vollständiger Merge-Konfliktlöser, Replay-Kollision (`operation_id_reused`) |
 
 ---
 
@@ -36,12 +36,12 @@ Alle 31 Tabellen aus `apps/api/internal/database/migrations/00001_initial.sql` s
 | --- | --- | --- |
 | **Betrieb (3):** `users`, `projects`, `project_members` | Sauber normalisiert. `projects.focus_person_id` ist FK-gesichert auf eigene Projektperson. | `deletePerson`-Verhalten bei gesetztem `focus_person_id` in Go festlegen (F-05). Letzter aktiver Owner bleibt Go-Invariante. |
 | **Kernidentitäten (4):** `persons`, `families`, `partnership_episodes`, `events` | Ausgezeichnet. `events_one_life_anchor` garantiert max. 1 Geburt/1 Tod pro Person; Heirat/Scheidung sind auf `episode_id` beschränkt. `persons`-Trigger schützt gegen Wiederverwendung von Redirect-IDs. | Keine strukturelle Vereinfachung sinnvoll. |
-| **Fragen & Aussagen (3):** `questions`, `assertions`, `parentage_family_context` | Fachlich stark, aber **Speicher- und Indextreiber Nr. 1 (75,8 % der DB-Größe)**. `questions` hat 5 `UNIQUE`-Autoindizes auf `(project_id, id, ...)`, davon ist `UNIQUE(project_id, id)` (`17,66 MiB` bei 50k) von keinem FK referenziert. `assertions` hat 15 Indizes; `assertions_by_question` (26,46 MiB) und `UNIQUE(project_id, question_id, id)` (26,43 MiB) überschneiden sich fast vollständig. | **F-01:** `supersedes_id` klären. **F-04:** unreferenziertes `UNIQUE(project_id, id)` auf `questions` entfernen. Go muss Whitespace-`place_text` und leeres `place_parts='[]'` abweisen. |
+| **Fragen & Aussagen (3):** `questions`, `assertions`, `parentage_family_context` | Fachlich stark, aber Speicher- und Indextreiber Nr. 1 (**74,8 %** der DB-Größe nach Migration 00002). In Etappe 4.0 wurden `assertions.supersedes_id` (inkl. FK, CHECK, Zyklustrigger & Index) ergänzt und der unreferenzierte `questions`-Autoindex (`UNIQUE(project_id, id)`) entfernt (**−17,66 MiB** bei 50k). | Go muss Whitespace-`place_text` und leeres `place_parts='[]'` am HTTP-Rand abweisen. |
 | **Zeit & Orte (3):** `historical_dates`, `places`, `place_names`, `place_hierarchies` (4 Tab.) | Sehr gute Trennung von Original, Deutung und regenerierbarer Tagesprojektion. `place_hierarchy_exact` verhindert Duplikate auch bei `date_id IS NULL`. | Go validiert Kalenderarithmetik, Monatsmapping (R-07), `start_era != ''` und zeitgleiche Ortszyklen. `historical_dates` hat keine eigene Löschkaskade bei Assertions-Löschung → Go muss verwaiste `historical_dates`-Zeilen beim Löschen einer Aussage/Ortsname/Quelle mitaufräumen! |
 | **Quellen & Befunde (7):** `repositories`, `sources`, `holdings`, `citations`, `transcriptions`, `evidence`, `report_groups`, `report_members` (8 Tab.) | Vorbildliche referentielle Integrität: `holdings` sichert Quellengleichheit in `citations`, `transcriptions` sichert Fundstellengleichheit in `evidence`/`report_groups`, `report_members` erzwingt Ereignis+Fundstelle+Frage+Belegpaar. `holdings`, `transcriptions` und `report_groups` haben unreferenzierte `UNIQUE(project_id, id)`-Constraints (geringes Volumen, aber konsistent mitbefunden). | Go muss vor `DELETE citations` prüfen, ob Transkriptionen von `evidence`/`report_groups` referenziert sind (SQLite blockiert das über `NO ACTION` auf `evidence`/`report_groups` gegen das `ON DELETE CASCADE` auf `transcriptions` — in Etappe 4.7 explizit testen!). |
 | **Medien, Notizen & Kontext (5):** `media`, `notes`, `citation_context`, `note_links`, `media_links` | Starke polymorphe Absicherung via typisierte Nullable-FK-Spalten + `CHECK (sum = 1)` + partielle Indizes je Zieltyp. `media.storage_path`-CHECK verhindert Pfadmanipulation in der DB. | `media_links` fehlt Porträt-Auswahl (F-06). `media` braucht Dateijournal-Ergänzung für Absturzsicherheit (F-08). `citation_context`, `note_links`, `media_links` tragen unreferenzierte `UNIQUE(project_id, id)`. |
 | **Herkunft (2):** `import_runs`, `external_identifiers` | Projekt- und importisolierte XREFs über `external_xref` sauber abgesichert. 11 typisierte Ziel-FKs mit 11 partiellen Indizes (leer = vernachlässigbarer Platz). | In Etappe 6 um Originalbestand und Strukturindex ergänzen ([gedcom-decisions.md](gedcom-decisions.md)). |
-| **Audit & Redirects (2):** `audit_log`, `person_redirects` | Append-only- und Retention-Trigger sauber wirksam. **Kritische Lücken:** (1) kein Index auf `audit_log(operation_id)` für `POST /trees` (R-05); (2) `person_redirects` macht aktive Merge-Ziele dauerhaft unlöschbar (R-03). | **F-04:** partiellen Index `audit_by_operation_id` ergänzen. **F-05:** Löschschutz für Merge-Ziele explizit freigeben oder lösen. |
+| **Audit & Redirects (2):** `audit_log`, `person_redirects` | Append-only- und Retention-Trigger sauber wirksam. Migration `00002` ergänzt installationsweit eindeutiges `audit_by_operation_id` und schärft `audit_no_replace`. Aktive Merge-Ziele bleiben für das MVP bewusst löschgeschützt (`person_redirect` in `ObjectKind`). | Keine offenen Schema-Blocker für Etappe 4.1. |
 
 > **Wichtiger subtiler Fund (Orphan-Risiko bei `historical_dates`):** Da `historical_dates` von `assertions`, `place_names`, `place_hierarchies` und `sources` referenziert wird (jeweils 1:1 genutzt, aber über FK `date_id -> historical_dates`), entfernt das Löschen einer Aussage oder das Ersetzen eines Datums bei `PUT` die alte `historical_dates`-Zeile **nicht automatisch**. Die Go-Fachlogik in Etappe 4 muss beim Ersetzen/Löschen von `date_id`-Referenzen unbenutzte `historical_dates`-Zeilen innerhalb derselben Transaktion mitlöschen (oder explizit testen, dass keine Datenleichen akkumulieren).
 
@@ -49,86 +49,96 @@ Alle 31 Tabellen aus `apps/api/internal/database/migrations/00001_initial.sql` s
 
 ## 3. Vollständige Klassifizierung aller 120 REST-Operationen (§9) & Implementierungsmatrix Etappe 4
 
-Klassifizierung:
-- **MVP (4.x):** Zwingend für die erste produktive Version; zugeordnet zu den vertikalen Teilabschnitten 4.3–4.10 aus [roadmap-and-testing.md](roadmap-and-testing.md).
-- **Später (4.9 / 6 / 8):** Fachlich sinnvoll, aber nicht für den ersten funktionierenden vertikalen Durchstich erforderlich (z. B. Mehrbenutzerverwaltung → Etappe 8, Personenmerge → 4.9/nachgelagert, vertiefte Archiv-/Orts-Subressourcen → spätere Ausbaustufe).
-- **Optional:** Komfort- oder Experten-Endpunkt.
-- **Nachschärfen:** Vertragliche Unklarheit oder Korrekturbedarf vor Implementierung (Verweis auf Befund R-01..R-15).
+Jede der **120 Operationen** aus `openapi/openapi.yaml` ist eindeutig **genau einem** Implementierungsabschnitt (`4.3`, `4.4`, `4.5`, `4.6`, `4.6b`, `4.7`, `4.7b`, `4.8`, `4.9`, `4.10`, `8`) und **genau einem** Status zugeordnet:
+- **MVP (88 Ops):** Zwingende Kernoperationen für den ersten produktiven lokalen Betrieb (4.3–4.8 + 4.10).
+- **Optional (4 Ops):** Schmale Komfort-Einzeloperationen innerhalb der MVP-Schnitte (4.5, 4.6, 4.7), die bei geringem Aufwand mitumgesetzt oder zunächst ausgelassen werden können (MVP-Durchstich gesamt: **88 + 4 = 92 Ops**).
+- **Später · MVP+ (24 Ops):** Nachgelagerte Forschungs- und Merge-Schnittstellen (`4.6b`: 5, `4.7b`: 15, `4.9`: 4).
+- **Später · Etappe 8 (4 Ops):** Mehrbenutzer-Rollenverwaltung für den optionalen Serverbetrieb (`8`: 4).
 
-| # | Methode & Pfad (rel. zu `/api/v1`) | `operationId` | Rolle | Klasse | Etappe | Prüfbefund / Hinweis |
-| ---: | --- | --- | --- | --- | --- | --- |
-| 1 | `GET /trees` | `listTrees` | session | **MVP** | 4.3 | Kernfunktion |
-| 2 | `POST /trees` | `createTree` | session | **MVP** | 4.3 | **Nachschärfen (R-05):** Index auf `audit_log(operation_id)` nötig |
-| 3 | `GET /trees/{treeId}` | `getTree` | viewer | **MVP** | 4.3 | **Nachschärfen (R-02):** `recentActivity` vs. `viewer`-Rolle klären |
-| 4 | `PUT /trees/{treeId}` | `updateTree` | owner | **MVP** | 4.3 | Kernfunktion (Umbenennen, Beschreibung, Fokus) |
-| 5 | `DELETE /trees/{treeId}` | `deleteTree` | owner | **MVP** | 4.3 | Bestätigungs-Header `Confirm-Project-Deletion: delete`; Medien-Cleanup in 4.8 |
-| 6 | `GET /trees/{treeId}/members` | `listProjectMembers` | owner | **Später** | 8 | Erst für Mehrbenutzer-Servermodus benötigt |
-| 7 | `PUT /trees/{treeId}/members/{userId}` | `setProjectMember` | owner | **Später** | 8 | Erst für Mehrbenutzer-Servermodus benötigt |
-| 8 | `DELETE /trees/{treeId}/members/{userId}` | `removeProjectMember` | owner | **Später** | 8 | Erst für Mehrbenutzer-Servermodus benötigt |
-| 9 | `POST /trees/{treeId}/owner-transfer` | `transferProjectOwnership` | owner | **Später** | 8 | Erst für Mehrbenutzer-Servermodus benötigt |
-| 10 | `GET /trees/{treeId}/activity` | `listProjectActivity` | owner | **Später / Nachschärfen** | 4.9 / 8 | **R-02:** Schema identisch zu `TreeOverview.recentActivity`, ohne `actor`/`reason` |
-| 11 | `GET /trees/{treeId}/persons` | `listPersons` | viewer | **MVP** | 4.4 / 4.10 | **R-08:** `sort=name`, `birthPlaceId`, `missingBirthDate` ohne Index prüfen |
-| 12 | `POST /trees/{treeId}/persons` | `createPerson` | editor | **MVP** | 4.4 | Kernfunktion |
-| 13 | `GET /trees/{treeId}/persons/{personId}` | `getPerson` | viewer | **MVP** | 4.4 | Kernfunktion (Alias-Auflösung ab 4.9) |
-| 14 | `DELETE /trees/{treeId}/persons/{personId}` | `deletePerson` | editor | **MVP** | 4.4 | **Nachschärfen (R-03, R-09):** `focus_person_id` & Merge-Ziel-Blocker klären |
-| 15 | `GET /trees/{treeId}/persons/{personId}/resolution` | `resolvePerson` | viewer | **Später** | 4.9 | Wird erst mit Personenmerge produktiv wirksam (vorher trivial `active`) |
-| 16 | `POST /trees/{treeId}/persons/{personId}/changes` | `applyPersonChanges` | editor | **MVP** | 4.4 | Zentraler atomarer Personenedit |
-| 17 | `PUT /trees/{treeId}/persons/{personId}/display-name` | `setPersonDisplayName` | editor | **Optional / Vereinfachbar** | 4.4 | Funktionale Teilmenge von `applyPersonChanges` (`display_existing`), aber für Direktaktion im UI bequem |
-| 18 | `GET /trees/{treeId}/persons/{personId}/families` | `listPersonFamilies` | viewer | **MVP** | 4.5 | Für Personenprofil |
-| 19 | `GET /trees/{treeId}/persons/{personId}/siblings` | `listPersonSiblings` | viewer | **MVP** | 4.5 | Nutzt `ListBiologicalSiblings` |
-| 20 | `GET /trees/{treeId}/persons/{personId}/timeline` | `getPersonTimeline` | viewer | **MVP** | 4.6 | Kernfunktion Profil-Zeitleiste |
-| 21 | `GET /trees/{treeId}/persons/{personId}/citations` | `listPersonCitations` | viewer | **MVP** | 4.7 | Gebündelte Quellenansicht im Personenprofil |
-| 22 | `GET /trees/{treeId}/families` | `listFamilies` | viewer | **MVP** | 4.5 | Kernfunktion |
-| 23 | `POST /trees/{treeId}/families` | `createFamily` | editor | **MVP** | 4.5 | Atomare Anlage mit Inline-Personen & Mindestkontext |
-| 24 | `GET /trees/{treeId}/families/{familyId}` | `getFamily` | viewer | **MVP** | 4.5 | Kernfunktion |
-| 25 | `PUT /trees/{treeId}/families/{familyId}` | `updateFamily` | editor | **MVP** | 4.5 | Verbandslabel bearbeiten |
-| 26 | `DELETE /trees/{treeId}/families/{familyId}` | `deleteFamily` | editor | **MVP** | 4.5 | Kontrolliertes Auflösen mit Blocker-Liste |
-| 27 | `POST /trees/{treeId}/families/{familyId}/changes` | `applyFamilyChanges` | editor | **MVP** | 4.5 | Kernbefehl für Mitgliedschaft, Episoden, Elternschaft |
-| 28 | `GET /trees/{treeId}/families/{familyId}/memberships` | `listFamilyMemberships` | viewer | **MVP** | 4.5 | Vollständige Liste + `includeAlternatives` |
-| 29 | `GET /trees/{treeId}/families/{familyId}/parentages` | `listFamilyParentages` | viewer | **MVP** | 4.5 | Kontext-Elternschaften + Alternativen |
-| 30 | `GET /trees/{treeId}/families/{familyId}/episodes` | `listPartnershipEpisodes` | viewer | **MVP** | 4.5 | Episodenliste eines Verbands |
-| 31 | `POST /trees/{treeId}/families/{familyId}/episodes` | `createPartnershipEpisode` | editor | **Optional** | 4.5 | Überlappt mit `add_episode` in `applyFamilyChanges`, nützlich für Einzelanlage |
-| 32 | `GET /trees/{treeId}/families/{familyId}/episodes/{episodeId}` | `getPartnershipEpisode` | viewer | **Optional** | 4.5 | Detail bereits in `listPartnershipEpisodes` enthalten |
-| 33 | `PUT /trees/{treeId}/families/{familyId}/episodes/{episodeId}` | `updatePartnershipEpisode` | editor | **MVP** | 4.5 | Episodenlabel ändern |
-| 34 | `DELETE /trees/{treeId}/families/{familyId}/episodes/{episodeId}` | `deletePartnershipEpisode` | editor | **MVP** | 4.5 | Unreferenzierte Episode entfernen |
-| 35 | `GET /trees/{treeId}/questions` | `listQuestions` | viewer | **MVP** | 4.4 | Zentraler Einstieg für Variantenforschung |
-| 36 | `POST /trees/{treeId}/questions` | `createQuestion` | editor | **MVP** | 4.4 | Für Eigenschaften, zusätzliche Namen, Beteiligte, Elternfragen |
-| 37 | `GET /trees/{treeId}/questions/{questionId}` | `getQuestion` | viewer | **MVP** | 4.4 | Einzelfrage |
-| 38 | `DELETE /trees/{treeId}/questions/{questionId}` | `deleteQuestion` | editor | **MVP** | 4.4 | Leere Frage aufräumen |
-| 39 | `GET /trees/{treeId}/questions/{questionId}/assertions` | `listAssertions` | viewer | **MVP** | 4.4 | **Nachschärfen (R-01):** `supersedesId` |
-| 40 | `POST /trees/{treeId}/questions/{questionId}/assertions` | `createAssertion` | editor | **MVP** | 4.4 / 4.7 | Variante inkl. optionaler initialer Fundstelle/Beleg |
-| 41 | `GET /trees/{treeId}/assertions/{assertionId}` | `getAssertion` | viewer | **MVP** | 4.4 | **Nachschärfen (R-01):** `supersedesId` |
-| 42 | `PUT /trees/{treeId}/assertions/{assertionId}` | `updateAssertion` | editor | **MVP** | 4.4 | Status/Forschungsstand/redaktionelle Korrektur |
-| 43 | `DELETE /trees/{treeId}/assertions/{assertionId}` | `deleteAssertion` | editor | **MVP** | 4.4 | Unreferenzierte, abgewählte Variante löschen |
-| 44 | `POST /trees/{treeId}/preferences` | `changePreferences` | editor | **MVP** | 4.4 / 4.5 | Atomarer Präferenzwechsel inkl. DAG- & `bio_coverage`-Prüfung |
-| 45 | `GET /trees/{treeId}/graph` | `getGraph` | viewer | **MVP** | 4.10 | Kernfunktion Stammbaum |
-| 46 | `GET /trees/{treeId}/events` | `listEvents` | viewer | **MVP** | 4.6 | Ereignisliste |
-| 47 | `POST /trees/{treeId}/events` | `createEvent` | editor | **MVP** | 4.6 | Ereignis + initiale Aussagen |
-| 48 | `GET /trees/{treeId}/events/{eventId}` | `getEvent` | viewer | **MVP** | 4.6 | Ereignisdetail |
-| 49 | `PUT /trees/{treeId}/events/{eventId}` | `updateEvent` | editor | **MVP** | 4.6 | Titel/Detail ersetzen |
-| 50 | `DELETE /trees/{treeId}/events/{eventId}` | `deleteEvent` | editor | **MVP** | 4.6 | Ereignis löschen |
-| 51–55 | `GET/POST/GET/PUT/DELETE .../events/{eventId}/report-groups[/{reportId}]` | `*ReportGroup*` (5 Ops) | viewer / editor | **Später (MVP+)** | 4.7b | Befundgruppen sind wertvoll für tiefe Forschung; für Erstversion optional nach Kern-Belegen |
-| 56–60 | `GET/POST/GET/PUT/DELETE .../places[/{placeId}]` | `*Place*` (5 Ops) | viewer / editor | **MVP** | 4.6 | Kern-Ortsverwaltung |
-| 61–65 | `GET/POST/GET/PUT/DELETE .../places/{placeId}/names[/{placeNameId}]` | `*PlaceName*` (5 Ops) | viewer / editor | **MVP (61,62,64,65)** / **Opt (63)** | 4.6 | Historische Ortsnamen verwalten; `getPlaceName` (63) optional |
-| 66–70 | `GET/POST/GET/PUT/DELETE .../places/{placeId}/hierarchies[/{hierarchyId}]` | `*PlaceHierarchy*` (5 Ops) | viewer / editor | **Später (MVP+)** | 4.6b | **Nachschärfen (R-15):** `listPlaceHierarchys` → `listPlaceHierarchies` |
-| 71–75 | `GET/POST/GET/PUT/DELETE .../sources/{sourceId}/holdings[/{holdingId}]` | `*Holding*` (5 Ops) | viewer / editor | **Später (MVP+)** | 4.7b | Aufbewahrungen/Signaturen in Archiven (im MVP genügt zunächst Quelle + Fundstelle) |
-| 76–80 | `GET/POST/GET/PUT/DELETE .../citations/{citationId}/transcriptions[/{transcriptionId}]` | `*Transcription*` (5 Ops) | viewer / editor | **MVP (76,77,79,80)** / **Opt (78)** | 4.7 | Transkriptionen gehören zum Kern des SourceViewers; `getTranscription` (78) optional |
-| 81 | `PUT /trees/{treeId}/places/{placeId}/display-name` | `setPlaceDisplayName` | editor | **MVP** | 4.6 | Auswahl des Orts-Anzeigenamens |
-| 82–86 | `GET/POST/GET/PUT/DELETE .../sources[/{sourceId}]` | `*Source*` (5 Ops) | viewer / editor | **MVP** | 4.7 | Kern-Quellenverwaltung |
-| 87–91 | `GET/POST/GET/PUT/DELETE .../repositories[/{repositoryId}]` | `*Repository*` (5 Ops) | viewer / editor | **Später (MVP+)** | 4.7b | Archive als eigene Entität (zusammen mit `holdings`) |
-| 92–96 | `GET/POST/GET/PUT/DELETE .../citations[/{citationId}]` | `*Citation*` (5 Ops) | viewer / editor | **MVP** | 4.7 | Kern-Fundstellen |
-| 97–100 | `GET /assertions/{id}/evidence`, `GET /citations/{id}/evidence`, `PUT/DELETE .../evidence/{citationId}` | `*Evidence` (4 Ops) | viewer / editor | **MVP** | 4.7 | Kern der quellenorientierten Forschung |
-| 101–103 | `GET/PUT/DELETE .../citations/{citationId}/context[/{targetKind}/{targetId}]` | `*CitationContext` (3 Ops) | viewer / editor | **MVP** | 4.7 | Allgemeine Quellenkontexte ohne konkrete Einzel-Aussage |
-| 104–108 | `GET/POST/GET/PUT/DELETE .../notes[/{noteId}]` | `*Note*` (5 Ops) | viewer / editor | **MVP** | 4.8 | Forschungsnotizen |
-| 109–114 | `GET/POST/GET/PUT/DELETE .../media[/{mediaId}]`, `GET .../content` | `*Media`, `uploadMedia`, `downloadMedia` (6 Ops) | viewer / editor | **MVP** | 4.8 | **Nachschärfen (R-04, R-11):** Porträtprojektion & Dateijournal |
-| 115–117 | `GET/PUT/DELETE .../media/{mediaId}/links[/{targetKind}/{targetId}]` | `*MediaLink*` (3 Ops) | viewer / editor | **MVP** | 4.8 | Verknüpfung zu Personen, Quellen, Fundstellen (`?segment=...`) |
-| 118–119 | `POST .../person-merges/preview`, `POST .../person-merges` | `previewPersonMerge`, `mergePersons` | editor | **Später (MVP+)** | 4.9 | Hohe Komplexität; laut `projekt-kontext.md` §5 erst nach lokalem MVP |
-| 120 | `GET /trees/{treeId}/search` | `searchProject` | viewer | **MVP** | 4.10 | Globale Suche (`⌘K`) |
+| # | Methode & Pfad (rel. zu `/api/v1`) | `operationId` | Rolle | Status | Abschnitt | Prüfbefund / Hinweis (Stand Etappe 4.0) |
+| ---: | --- | --- | --- | --- | :---: | --- |
+| 1 | `GET /trees` | `listTrees` | session | **MVP** | **4.3** | Kernfunktion |
+| 2 | `POST /trees` | `createTree` | session | **MVP** | **4.3** | **F-04 behoben:** `audit_by_operation_id` + `FindAuditByOperationId` |
+| 3 | `GET /trees/{treeId}` | `getTree` | viewer | **MVP** | **4.3** | **F-02 behoben:** liefert redigierte `ProjectActivity` (ohne `actorUserId`/`reason`) |
+| 4 | `PUT /trees/{treeId}` | `updateTree` | owner | **MVP** | **4.3** | Umbenennen, Beschreibung, Fokus |
+| 5 | `DELETE /trees/{treeId}` | `deleteTree` | owner | **MVP** | **4.3** | `Confirm-Project-Deletion: delete`; Medien-Cleanup ab 4.8 |
+| 6 | `GET /trees/{treeId}/members` | `listProjectMembers` | owner | **Später (Etappe 8)** | **8** | Erst für Mehrbenutzer-Servermodus benötigt |
+| 7 | `PUT /trees/{treeId}/members/{userId}` | `setProjectMember` | owner | **Später (Etappe 8)** | **8** | Erst für Mehrbenutzer-Servermodus benötigt |
+| 8 | `DELETE /trees/{treeId}/members/{userId}` | `removeProjectMember` | owner | **Später (Etappe 8)** | **8** | Erst für Mehrbenutzer-Servermodus benötigt |
+| 9 | `POST /trees/{treeId}/owner-transfer` | `transferProjectOwnership` | owner | **Später (Etappe 8)** | **8** | Erst für Mehrbenutzer-Servermodus benötigt |
+| 10 | `GET /trees/{treeId}/activity` | `listProjectActivity` | owner | **Später (MVP+)** | **4.9** | **F-02 behoben:** eigenes Owner-Schema `AuditEntry` (mit `actorUserId`, `reason`) |
+| 11 | `GET /trees/{treeId}/persons` | `listPersons` | viewer | **MVP** | **4.4** | `sort=name`, `birthPlaceId`, `missingBirthDate` in 4.10 messen (R-08) |
+| 12 | `POST /trees/{treeId}/persons` | `createPerson` | editor | **MVP** | **4.4** | Kernfunktion |
+| 13 | `GET /trees/{treeId}/persons/{personId}` | `getPerson` | viewer | **MVP** | **4.4** | Alias-Auflösung ab 4.9; Porträt via `ResolvePersonPortrait` ab 4.8 |
+| 14 | `DELETE /trees/{treeId}/persons/{personId}` | `deletePerson` | editor | **MVP** | **4.4** | **F-05 behoben:** Fokus auf `NULL`, Merge-Ziel-Blocker `person_redirect` |
+| 15 | `GET /trees/{treeId}/persons/{personId}/resolution` | `resolvePerson` | viewer | **Später (MVP+)** | **4.9** | Produktiv ab Personenmerge (vorher trivial `active`) |
+| 16 | `POST /trees/{treeId}/persons/{personId}/changes` | `applyPersonChanges` | editor | **MVP** | **4.4** | Zentraler atomarer Personenedit |
+| 17 | `PUT /trees/{treeId}/persons/{personId}/display-name` | `setPersonDisplayName` | editor | **MVP** | **4.4** | Direkte Anzeigenamenswahl im Profil |
+| 18 | `GET /trees/{treeId}/persons/{personId}/families` | `listPersonFamilies` | viewer | **MVP** | **4.5** | Personenprofil-Familienliste |
+| 19 | `GET /trees/{treeId}/persons/{personId}/siblings` | `listPersonSiblings` | viewer | **MVP** | **4.5** | Nutzt `ListBiologicalSiblings` |
+| 20 | `GET /trees/{treeId}/persons/{personId}/timeline` | `getPersonTimeline` | viewer | **MVP** | **4.6** | Kernfunktion Profil-Zeitleiste |
+| 21 | `GET /trees/{treeId}/persons/{personId}/citations` | `listPersonCitations` | viewer | **MVP** | **4.7** | Gebündelte Quellenansicht im Personenprofil |
+| 22 | `GET /trees/{treeId}/families` | `listFamilies` | viewer | **MVP** | **4.5** | Kernfunktion |
+| 23 | `POST /trees/{treeId}/families` | `createFamily` | editor | **MVP** | **4.5** | Atomare Anlage mit Inline-Personen & Mindestkontext |
+| 24 | `GET /trees/{treeId}/families/{familyId}` | `getFamily` | viewer | **MVP** | **4.5** | Kernfunktion |
+| 25 | `PUT /trees/{treeId}/families/{familyId}` | `updateFamily` | editor | **MVP** | **4.5** | Verbandslabel bearbeiten |
+| 26 | `DELETE /trees/{treeId}/families/{familyId}` | `deleteFamily` | editor | **MVP** | **4.5** | Kontrolliertes Auflösen mit Blocker-Liste |
+| 27 | `POST /trees/{treeId}/families/{familyId}/changes` | `applyFamilyChanges` | editor | **MVP** | **4.5** | Kernbefehl für Mitgliedschaft, Episoden, Elternschaft |
+| 28 | `GET /trees/{treeId}/families/{familyId}/memberships` | `listFamilyMemberships` | viewer | **MVP** | **4.5** | Vollständige Liste + `includeAlternatives` |
+| 29 | `GET /trees/{treeId}/families/{familyId}/parentages` | `listFamilyParentages` | viewer | **MVP** | **4.5** | Kontext-Elternschaften + Alternativen |
+| 30 | `GET /trees/{treeId}/families/{familyId}/episodes` | `listPartnershipEpisodes` | viewer | **MVP** | **4.5** | Episodenliste eines Verbands |
+| 31 | `POST /trees/{treeId}/families/{familyId}/episodes` | `createPartnershipEpisode` | editor | **Optional** | **4.5** | Überlappt mit `add_episode` in `applyFamilyChanges` |
+| 32 | `GET /trees/{treeId}/families/{familyId}/episodes/{episodeId}` | `getPartnershipEpisode` | viewer | **Optional** | **4.5** | Detail bereits in `listPartnershipEpisodes` enthalten |
+| 33 | `PUT /trees/{treeId}/families/{familyId}/episodes/{episodeId}` | `updatePartnershipEpisode` | editor | **MVP** | **4.5** | Episodenlabel ändern |
+| 34 | `DELETE /trees/{treeId}/families/{familyId}/episodes/{episodeId}` | `deletePartnershipEpisode` | editor | **MVP** | **4.5** | Unreferenzierte Episode entfernen |
+| 35 | `GET /trees/{treeId}/questions` | `listQuestions` | viewer | **MVP** | **4.4** | Zentraler Einstieg für Variantenforschung |
+| 36 | `POST /trees/{treeId}/questions` | `createQuestion` | editor | **MVP** | **4.4** | Für Eigenschaften, zusätzliche Namen, Beteiligte, Elternfragen |
+| 37 | `GET /trees/{treeId}/questions/{questionId}` | `getQuestion` | viewer | **MVP** | **4.4** | Einzelfrage |
+| 38 | `DELETE /trees/{treeId}/questions/{questionId}` | `deleteQuestion` | editor | **MVP** | **4.4** | Leere Frage aufräumen |
+| 39 | `GET /trees/{treeId}/questions/{questionId}/assertions` | `listAssertions` | viewer | **MVP** | **4.4** | **F-01 behoben:** liest `assertions.supersedes_id` direkt |
+| 40 | `POST /trees/{treeId}/questions/{questionId}/assertions` | `createAssertion` | editor | **MVP** | **4.4** | Variante (initiale Fundstelle/Beleg ab 4.7 ergänzt) |
+| 41 | `GET /trees/{treeId}/assertions/{assertionId}` | `getAssertion` | viewer | **MVP** | **4.4** | **F-01 behoben:** liest `assertions.supersedes_id` direkt |
+| 42 | `PUT /trees/{treeId}/assertions/{assertionId}` | `updateAssertion` | editor | **MVP** | **4.4** | Status/Forschungsstand/redaktionelle Korrektur |
+| 43 | `DELETE /trees/{treeId}/assertions/{assertionId}` | `deleteAssertion` | editor | **MVP** | **4.4** | Unreferenzierte, abgewählte Variante löschen |
+| 44 | `POST /trees/{treeId}/preferences` | `changePreferences` | editor | **MVP** | **4.4** | Atomarer Präferenzwechsel (DAG-/Bio-Prüfung ab 4.5) |
+| 45 | `GET /trees/{treeId}/graph` | `getGraph` | viewer | **MVP** | **4.10** | Kernfunktion Stammbaum |
+| 46–50 | `GET/POST/GET/PUT/DELETE .../events[/{eventId}]` (5 Ops) | `*Event` | viewer / editor | **MVP** | **4.6** | Ereignis-CRUD inkl. initialer Aussagen |
+| 51–55 | `GET/POST/GET/PUT/DELETE .../events/{eventId}/report-groups[/{reportId}]` (5 Ops) | `*ReportGroup` | viewer / editor | **Später (MVP+)** | **4.7b** | Befundgruppen-CRUD |
+| 56–60 | `GET/POST/GET/PUT/DELETE .../places[/{placeId}]` (5 Ops) | `*Place` | viewer / editor | **MVP** | **4.6** | Kern-Ortsverwaltung |
+| 61, 62, 64, 65 | `GET/POST/PUT/DELETE .../places/{placeId}/names[/{placeNameId}]` (4 Ops) | `list/create/update/deletePlaceName` | viewer / editor | **MVP** | **4.6** | Historische Ortsnamen verwalten |
+| 63 | `GET .../places/{placeId}/names/{placeNameId}` | `getPlaceName` | viewer | **Optional** | **4.6** | Detail bereits in `listPlaceNames` enthalten |
+| 66–70 | `GET/POST/GET/PUT/DELETE .../places/{placeId}/hierarchies[/{hierarchyId}]` (5 Ops) | `listPlaceHierarchies`, `create/get/update/deletePlaceHierarchy` | viewer / editor | **Später (MVP+)** | **4.6b** | **F-07 behoben:** `listPlaceHierarchies` |
+| 71–75 | `GET/POST/GET/PUT/DELETE .../sources/{sourceId}/holdings[/{holdingId}]` (5 Ops) | `*Holding` | viewer / editor | **Später (MVP+)** | **4.7b** | Aufbewahrungen/Signaturen in Archiven |
+| 76, 77, 79, 80 | `GET/POST/PUT/DELETE .../citations/{citationId}/transcriptions[/{transcriptionId}]` (4 Ops) | `list/create/update/deleteTranscription` | viewer / editor | **MVP** | **4.7** | Transkriptionen für SourceViewer |
+| 78 | `GET .../citations/{citationId}/transcriptions/{transcriptionId}` | `getTranscription` | viewer | **Optional** | **4.7** | Detail bereits in `listTranscriptions` enthalten |
+| 81 | `PUT /trees/{treeId}/places/{placeId}/display-name` | `setPlaceDisplayName` | editor | **MVP** | **4.6** | Auswahl des Orts-Anzeigenamens |
+| 82–86 | `GET/POST/GET/PUT/DELETE .../sources[/{sourceId}]` (5 Ops) | `*Source` | viewer / editor | **MVP** | **4.7** | Kern-Quellenverwaltung |
+| 87–91 | `GET/POST/GET/PUT/DELETE .../repositories[/{repositoryId}]` (5 Ops) | `*Repository` | viewer / editor | **Später (MVP+)** | **4.7b** | Archive als eigene Entität |
+| 92–96 | `GET/POST/GET/PUT/DELETE .../citations[/{citationId}]` (5 Ops) | `*Citation` | viewer / editor | **MVP** | **4.7** | Kern-Fundstellen |
+| 97–100 | `GET /assertions/{id}/evidence`, `GET /citations/{id}/evidence`, `PUT/DELETE .../evidence/{citationId}` (4 Ops) | `*Evidence` | viewer / editor | **MVP** | **4.7** | Gerichtete Belegbewertungen |
+| 101–103 | `GET/PUT/DELETE .../citations/{citationId}/context[/{targetKind}/{targetId}]` (3 Ops) | `*CitationContext` | viewer / editor | **MVP** | **4.7** | Allgemeine Quellenkontexte |
+| 104–108 | `GET/POST/GET/PUT/DELETE .../notes[/{noteId}]` (5 Ops) | `*Note` | viewer / editor | **MVP** | **4.8** | Forschungsnotizen |
+| 109–114 | `GET/POST/GET/PUT/DELETE .../media[/{mediaId}]`, `GET .../content` (6 Ops) | `*Media`, `uploadMedia`, `downloadMedia` | viewer / editor | **MVP** | **4.8** | **F-06 behoben:** `ResolvePersonPortrait`; Dateijournal in 4.8 |
+| 115–117 | `GET/PUT/DELETE .../media/{mediaId}/links[/{targetKind}/{targetId}]` (3 Ops) | `*MediaLink` | viewer / editor | **MVP** | **4.8** | Verknüpfung an Person, Quelle, Fundstelle (`?segment=...`) |
+| 118–119 | `POST .../person-merges/preview`, `POST .../person-merges` (2 Ops) | `previewPersonMerge`, `mergePersons` | editor | **Später (MVP+)** | **4.9** | Optional nach MVP (`projekt-kontext.md` §5) |
+| 120 | `GET /trees/{treeId}/search` | `searchProject` | viewer | **MVP** | **4.10** | Globale Suche (`⌘K`) |
 
-**Zusammenfassung der 120 Operationen:**
-- **72 Operationen** sind unmittelbarer **MVP-Kern** für Etappe 4 (inkl. Projekte, Personen, Fragen/Aussagen/Präferenzen, Familien/Episoden/Elternschaft, Ereignisse/Orte/Ortsnamen, Quellen/Fundstellen/Transkriptionen/Belege/Kontext, Notizen, Medien, Graph, globale Suche).
-- **43 Operationen** sind sinnvoll für **MVP+ / spätere Abschnitte** (`report-groups` 5, `place_hierarchies` 5, `repositories` 5, `holdings` 5, `person-merges` + `resolution` 3, `members` + `owner-transfer` + `activity` 5, plus 15 optionale/detaillierte Sub-Endpunkte, die zusammengezählt genau 48 Nicht-MVP-Kernschritte ergeben — genauer: **72 MVP**, **43 Später (4.6b/4.7b/4.9/8)**, **5 Optional/Vereinfachbar** [`setPersonDisplayName`, `createPartnershipEpisode`, `getPartnershipEpisode`, `getPlaceName`, `getTranscription`]).
-- **9 Operationen** enthalten konkrete **Nachschärfungspunkte** (R-01..R-05, R-08, R-09, R-15), die vor ihrer Implementierung geklärt werden müssen.
+**Summenprüfung (maschinell gegen `openapi/openapi.yaml` verifiziert):**
+
+| Abschnitt | MVP | Optional | Später (MVP+) | Später (Etappe 8) | Summe |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| **4.3** · Projekte | 5 | 0 | 0 | 0 | **5** |
+| **4.4** · Personen, Fragen, Aussagen & Präferenzen | 16 | 0 | 0 | 0 | **16** |
+| **4.5** · Familien, Episoden, Elternschaft & Geschwister | 13 | 2 | 0 | 0 | **15** |
+| **4.6** · Ereignisse, Kalender, Zeitleiste & Orte | 16 | 1 | 0 | 0 | **17** |
+| **4.6b** · Historische Orts-Hierarchien | 0 | 0 | 5 | 0 | **5** |
+| **4.7** · Quellen, Fundstellen, Transkriptionen, Belege & Kontext | 22 | 1 | 0 | 0 | **23** |
+| **4.7b** · Archive, Aufbewahrungen & Befundgruppen | 0 | 0 | 15 | 0 | **15** |
+| **4.8** · Forschungsnotizen, Dateijournal & Medien | 14 | 0 | 0 | 0 | **14** |
+| **4.9** · Personenmerges, Alt-IDs & Owner-Auditansicht | 0 | 0 | 4 | 0 | **4** |
+| **4.10** · Stammbaum-Graph & Globale Suche | 2 | 0 | 0 | 0 | **2** |
+| **8** · Mehrbenutzer-Mitgliederverwaltung & Owner-Transfer | 0 | 0 | 0 | 4 | **4** |
+| **Gesamt** | **88** | **4** | **24** | **4** | **120** |
 
 ---
 
@@ -139,13 +149,13 @@ Rollenhierarchie: `owner` ⊃ `editor` ⊃ `viewer`. Unbekannte oder nicht zugä
 | Funktionsbereich | `session` (ohne Projekt) | `viewer` | `editor` | `owner` | Sicherheits-/Datenschutzhinweis |
 | --- | --- | --- | --- | --- | --- |
 | Projektliste & Neuanlage (`GET/POST /trees`) | Ja (nur eigene Projekte) | Ja | Ja | Ja | Serverbetrieb: Neuanlage nur für aktive Konten; keine öffentliche Registrierung. |
-| Projektübersicht & Fach-GETs (48 Ops) | — | Ja | Ja | Ja | **Offen (R-02):** `recentActivity` in `getTree` für `viewer` abstimmen. |
+| Projektübersicht & Fach-GETs (48 Ops) | — | Ja | Ja | Ja | `getTree` liefert redigierte `ProjectActivity` ohne `actorUserId`/`reason` (F-02 behoben). |
 | Medien-Download (`GET /media/{id}/content`) | — | Ja | Ja | Ja | Sitzung + Projektmitgliedschaft + `media.project_id` zwingend vor Dateizugriff prüfen; `Content-Disposition: attachment`, `no-store`. |
 | Fachwrites (Personen, Familien, Ereignisse, Orte, Quellen, Belege, Notizen, Medien — 60 Ops) | — | Nein (403) | Ja | Ja | Alle mit `If-Project-Revision` + `Operation-Id` + `Origin`-Prüfung. |
 | Personenmerge (`preview`, `commit` — 2 Ops) | — | Nein (403) | Ja | Ja | Irreversibler Identitätseingriff; im Mehrbenutzerbetrieb optional später auf `owner` beschränkbar (aktuell `editor` gemäß `x-radix-role`). |
 | Projekteinstellungen & Projektlöschung (`PUT/DELETE /trees/{id}`) | — | Nein (403) | Nein (403) | Ja | Löschung zusätzlich mit `Confirm-Project-Deletion: delete`. |
 | Mitglieder & Eigentümerübergabe (`members`, `owner-transfer` — 4 Ops) | — | Nein (403) | Nein (403) | Ja | Letzter aktiver Owner darf nicht entfernt oder herabgestuft werden (`last_owner`). |
-| Änderungsnachweise (`GET /activity`) | — | Nein (403) | Nein (403) | Ja | **R-02:** Aktuell gleiches Schema wie `recentActivity`; für Owner um `actorUserId`/`reason` prüfen. |
+| Änderungsnachweise (`GET /activity`) | — | Nein (403) | Nein (403) | Ja | Eigenes Owner-Schema `AuditEntry` mit `actorUserId` und `reason` (F-02 behoben). |
 | **GEDCOM-Import (Etappe 6, geplant)** | Neues Projekt: Ja (aktive Sitzung) | Nein | Ja (neues Projekt / künftig Bestand) | Ja | Hochgeladene Dateien sind privat an Akteur/Projekt gebunden; Originale niemals öffentlich. |
 | **GEDCOM-Export (Etappe 6, geplant)** | — | **Offen (nur reduziert?)** | Ja | Ja | Ungefilterter Export ist eine Massenoffenlegung privater Daten (Notizen, Medien, Lebende); Empfehlung: kompatibel/voll nur `editor`/`owner`, reduziert optional `viewer` nach Freigabe. |
 | **Backup & Restore (Etappe 6/7/8, geplant)** | — | Nein | Nein | Ja (bzw. Instanz-Admin) | Native Backups enthalten die komplette SQLite-DB (inkl. aller Projekte, Audit, Originale, Benutzer) → streng auf lokalen Betreiber / Server-Admin beschränken! |
