@@ -56,9 +56,10 @@ Diese Befehle laufen in `apps/web`.
 | --- | --- |
 | `npm run lint` | ESLint für Quellcode, Tests und Konfiguration |
 | `npm run typecheck` | Strikte TypeScript-Prüfung |
-| `npm run test` | Vitest für Einstieg, Demo-Daten, Beziehungen und Baumlayout |
-| `npm run api:generate` | TypeScript-Typen aus `openapi/openapi.yaml` erzeugen |
-| `npm run api:check` | Prüfen, ob die generierten Typen aktuell sind |
+| `npm run test` | Vitest für Prototyp, Beziehungen, Cache und den neuen REST-Transport |
+| `npm run api:generate` | TypeScript-Typen des verbindlichen REST-Vertrags erzeugen |
+| `npm run api:check` | Aktualität der neuen und eingefrorenen TypeScript-Typen prüfen |
+| `npm run api:legacy` | Eingefrorene Typen für den bestehenden Prototyp reproduzieren |
 | `npm run build` | Typecheck und statischer Vite-Produktions-Build nach `dist/` |
 | `npm run build:mock` | Demo-Build mit MSW nach `dist-mock/` |
 | `npm run preview -- --mode mock` | Lokale Vorschau des zuvor gebauten Demo-Frontends |
@@ -74,11 +75,19 @@ npm run test:e2e
 
 Die Browser-Tests belegen lokal Port 4173 und schreiben Screenshots der Kernansichten und Verwaltungsdialoge sowie der Familienkonstellationen nach `test-results/`.
 
-## API-Grundlage
+## REST-API
 
-Der [OpenAPI-Vertrag](openapi/openapi.yaml) beschreibt die Lese- und Schreibzugriffe unter `/api/v1`. Der generierte Typvertrag liegt in `apps/web/src/api/schema.d.ts`. Die App ruft über openapi-fetch und TanStack Query die Projektliste, den Arbeitsbereich eines Demoprojekts und den Stammbaum mit Fokus, Richtung und Tiefe ab. Der Arbeitsbereich enthält den kleinen, vollständigen Demo-Datensatz für Profile, Suche, Archiv und Übersicht. Größere Projekte benötigen später begrenzte Abfragen und paginierte Listen.
+Der [verbindliche REST-Vertrag 1.0.0](openapi/openapi.yaml) verwendet OpenAPI 3.0.4 und die gleichursprüngliche Basis `/api/v1`. Er beschreibt paginierte Lesemodelle, genealogische Aussagen und Präferenzen, Familien- und Forschungsbefehle, Medien, Merge und maschinenlesbare HTTP-Fehler. Die [API-Konventionen](docs/rest-api.md), der [SQLite-Abgleich](docs/rest-api-persistence.md) und die [fiktiven HTTP-Beispiele](openapi/examples/workflows.json) begleiten den Vertrag.
 
-MSW greift auf einen zentralen fiktiven Datenspeicher zu. Entwicklungsserver und expliziter Demo-Build aktivieren den Worker. Der Produktions-Build erwartet eine gleichursprüngliche API. TanStack Query aktualisiert den Arbeitsbereich aus Schreibantworten und invalidiert betroffene Graphen oder Projektlisten. MSW speichert den Datenstand versioniert in Local Storage.
+Die Go-Modelle und Chi-Schnittstellen liegen in `apps/api/internal/httpapi`, die TypeScript-Typen für den neuen Vertrag in `apps/web/src/api/contract`. Go 1.26 oder neuer wird für die Go-Generierung verwendet.
+
+```sh
+cd apps/api
+go generate ./internal/httpapi
+CGO_ENABLED=0 go test -count=1 -v ./internal/httpapi
+```
+
+Der startfähige React-Prototyp verwendet bis zur Umstellung weiterhin den [eingefrorenen Vertrag 0.4.1](openapi/legacy/prototype-0.4.1.yaml) mit seinem Demo-Arbeitsbereich und MSW. Seine versionierten Browserdaten und die bisherigen Workflows sind weiterhin prüfbar. Die [Migrationsmatrix](docs/rest-api-migration.md) dokumentiert den Wechsel. Der neue Vertrag enthält in dieser Etappe generierten Transportcode und isolierte Vertragsprüfungen. Der produktive Go-Server folgt in Etappe 4.
 
 ## Relationales Schema prüfen
 
@@ -108,4 +117,4 @@ sqlc generate
 - [Abgleich des Domänenmodells mit Mock-API und Frontend](docs/domain-model-transition.md)
 - [GEDCOM-Kompatibilität](docs/gedcom-compatibility.md) und [Architekturentscheidungen](docs/decisions/)
 
-Etappe 2 und das Domänenmodell aus Etappe 3.1 sind freigegeben. Etappe 3.2 legt das SQLite-Schema mit Goose-Migration, sqlc-Konfiguration und Schema-Verifikation zur Abnahme vor. Die Finalisierung des REST-Vertrags folgt nach der Freigabe. Im Repository liegt eine GPLv3-Lizenzdatei. Die Projektvorgaben führen die endgültige Lizenzentscheidung noch als offen.
+Etappen 2, 3.1 und 3.2 sind freigegeben. Die Architekturentscheidungen aus Etappe 3.3 sind grundsätzlich freigegeben. Der vollständige Wiederholungslauf der Mock-Browsertests ist mit 54 von 54 bestandenen Tests abgeschlossen. Die endgültige Freigabe von Etappe 3.3 steht aus. Im Repository liegt eine GPLv3-Lizenzdatei. Die Projektvorgaben führen die endgültige Lizenzentscheidung noch als offen. [Prüfprotokoll der Nachprüfung](docs/development-log.md#prüfprotokoll-der-browser-nachprüfung-für-etappe-33)

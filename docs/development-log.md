@@ -66,7 +66,7 @@ Etappe 1 ist zur Abnahme bereit. Etappe 2 wartet auf Freigabe.
 
 ## 28. Dezember 2026 · Etappe 2 · API-Lesegrundlage
 
-- [OpenAPI 3.1](../openapi/openapi.yaml) beschreibt drei GET-Endpunkte unter `/api/v1`. Die Projektliste liefert ID und Name, der Arbeitsbereich bündelt die Daten für Übersicht, Personenliste, Profile, globale Suche und Archiv. Der Graph liefert sichtbare Personen-IDs nach Generation und nimmt Fokus, Richtung und Tiefe entgegen.
+- [OpenAPI 3.1 des Prototyps](../openapi/legacy/prototype-0.4.1.yaml) beschreibt drei GET-Endpunkte unter `/api/v1`. Die Projektliste liefert ID und Name, der Arbeitsbereich bündelt die Daten für Übersicht, Personenliste, Profile, globale Suche und Archiv. Der Graph liefert sichtbare Personen-IDs nach Generation und nimmt Fokus, Richtung und Tiefe entgegen.
 - `npm run api:generate` erzeugt `apps/web/src/api/schema.d.ts`. openapi-fetch verwendet diesen Typvertrag. TanStack Query verwaltet Cache und Ladezustände mit projektbezogenen Schlüsseln und gibt Abbruchsignale an den Client weiter. Die Oberfläche zeigt Ladefehler mit einer Aktion zum Wiederholen.
 - Die MSW-Handler beziehen ihre Antworten aus `apps/web/src/mocks/store.ts`. Browser-MSW ist im Vite-Dev-Modus und im ausdrücklich gebauten Demo-Modus aktiv. Der Demo-Build schreibt nach `dist-mock/`. Der Produktions-Build schreibt nach `dist/` und erwartet eine gleichursprüngliche API. Node-MSW nutzt in Tests dieselben Handler.
 - Der Arbeitsbereich liefert bewusst den vollständigen kleinen Demo-Datensatz. Für größere Datenbestände sind paginierte oder gezielte Einzelabfragen vorgesehen. Die bestehende temporäre Personenerfassung und Favoriten bleiben lokaler Zustand im Tab.
@@ -193,3 +193,46 @@ Der Frontend- und Mock-API-Prototyp ist als Referenz für Etappe 3 zur Abnahme b
 | Entwicklungsstand | `git diff --exit-code HEAD -- apps/web openapi`, `git diff --check` und Mermaid-11-Prüfung. Drei neue ER-Blöcke geparst und mit jsdom als SVG gerendert. Die Textmaße der Diagrammprüfung sind simuliert. |
 
 Die ausdrücklich offenen Fachregeln stehen bei den [Integritätszuständigkeiten](relational-data-model.md#aufteilung-der-invarianten). Die relationale Etappe liegt zur Abnahme vor. Der REST-Vertrag folgt nach Freigabe.
+
+## 29. Dezember 2026 · Etappe 3.3 · Verbindliche REST-API
+
+- `feat/data-model` enthält den [REST-Vertrag 1.0.0](../openapi/openapi.yaml) mit 120 Operationen auf 64 Pfaden. Die gemeinsame Basis ist `/api/v1` mit UUIDv7, paginierten Fachlisten, projektbezogenen Lesemodellen, Revisionsvorbedingungen und RFC-9457-Problemen. Personen bieten atomare Namen-/Lebensdatenänderungen. Familienbefehle erfassen Mitgliedschaft, Episode und Elternschaft getrennt. Präferenzwechsel und Befundherkunft bleiben je Aussage sichtbar. Medien und Merge haben eigene HTTP-Abläufe. [Konventionen, Rollen und Fehler](rest-api.md)
+- oapi-codegen 2.9.0, runtime 1.10.1, nullable 1.2.0, Chi 5.5.0 und kin-openapi 0.153.0 sind über das Go-Modul und seine Prüfsummen gebunden. Der Web-Generator bleibt bei openapi-typescript 7.13.0 mit openapi-fetch 0.17.0 und bestehendem npm-Lockfile. [Werkzeugentscheidung](decisions/0008-rest-contract-and-tooling.md) · [Fachbefehle, Revision und Alias](decisions/0009-rest-commands.md)
+- Der bisherige Prototyp erzeugt und nutzt seinen eigenen eingefrorenen Typvertrag 0.4.1. Die [Migrationsmatrix](rest-api-migration.md) ordnet alle Altoperationen ein und beschreibt die spätere Umstellung von Daten, Views, MSW und Caches. [Abfragen, Transaktionen und Grenzen des SQLite-Modells](rest-api-persistence.md) dokumentiert u. a. bevorzugte Verneinung in `PreferredLifeFacts`, Graphaufwand, Löschschutz historischer Familienzuordnungen und Merge-Blocker für strukturelle Selbsthypothesen. Die freigegebene Goose-Migration und die vorhandenen SQL-Dateien sind identisch zum Ausgangsstand.
+
+| Prüfung | Befehl und Ergebnis |
+| --- | --- |
+| Verbindlicher OpenAPI-Vertrag | `CGO_ENABLED=0 go test -count=1 -v ./internal/httpapi` in `apps/api`. Formale Validierung von 120 Operationen, Rollenmetadaten und Problemformaten. **42 fiktive HTTP-Beispiele** validiert, darunter **9 absichtlich ungültige Requests** und **18 Problemantworten**. Die Beispiele prüfen u. a. mehrere Namen, widersprüchliche Geburtsdaten, Befundgruppen, Präferenzen, Adoption, zyklische Hypothesen, gemeinsame Vorfahren, Kalender, Projektisolation, Referenzschutz, Merge, Alt-IDs, Revision und Suche. |
+| Go-Codegen und isolierter Transport | `go generate ./internal/httpapi` und `cmp` gegen den vorigen Output bestanden. Go 1.26.1 auf macOS arm64, CGO aus. Drei tatsächliche Aufrufe am generierten Chi-Testadapter prüfen Personenanlage-Transport, explizit leere Präferenz mit typisierter Konfliktantwort und Multipart-Upload eines synthetischen Dokuments. Ein Typprüfungstest prüft ausgelassen/null/Wert und geschachtelte Go-Union. Die Testantworten stammen aus Fixtures, es läuft kein produktiver Handler. |
+| Alternative OpenAPI-Versionen | Temporäre 3.1.2-Kopie mit Standard-Nullbarkeit erzeugte in beiden Generatoren Typen und bestand den isolierten Go-Vertragslauf. Eine 3.2.0-Probe erzeugte in Go eine `QUERY`-Operation, die der TypeScript-Generator in seinem Ergebnis ausließ. Der endgültige Vertrag bleibt bei 3.0.4. |
+| SQLite und sqlc | `go mod verify`, `CGO_ENABLED=0 go test -count=1 -v ./...` und `CGO_ENABLED=0 go vet ./...` bestanden. Bestehende Goose-, Fremdschlüssel-, WAL-, Integritäts-, Forschung-, Elternschafts- und Merge-Suite unter SQLite 3.54.1. `sqlc compile` und `sqlc generate` mit sqlc 1.32.0 bestanden, kompletter Go-Testlauf kompiliert die 17 generierten Abfragen. |
+| SQLite-Messregression | `RADIX_SCHEMA_BENCH=1 CGO_ENABLED=0 go test -count=1 ./internal/database -run 'TestQueryPlansAndSyntheticScale\|TestUUIDStorageComparison'` bestanden. Bestehende synthetische Größenstufen und UUID-Vergleich. |
+| Web und OpenAPI-Typen | `npm run lint`, `npm run typecheck`, `npm run api:generate`, `npm run api:check`, `npm run test` und `npm run build` in `apps/web` bestanden. Node 24.10.0 und npm 11.6.0. **27/27** Vitest-Tests, davon drei neue openapi-fetch-Transporttests und 24 bestehende Prototyptests. Der bekannte Vite-Hinweis zur Direktive `use no memo` besteht fort. |
+| Produktions-Smoke im Browser | **1/1 bestanden** im lokal vorhandenen `mcr.microsoft.com/playwright:v1.66.1-noble`, Node 26.15.1, npm 11.21.3. Nach `npm ci --no-audit --no-fund --fetch-retries=1` prüfte `npm run test:prod` die gleichursprünglichen REST-Testantworten und den fehlenden aktiven Service Worker. |
+| Browserregression, erster Lauf | `npm run test:e2e -- --workers=3` im selben Container gestartet. Drei dokumentierte Fälle bestanden, drei Fälle meldeten Fehler, anschließend verlor der Docker-Dienst die Verbindung (`unexpected EOF`). Lokale Chromium- und Edge-Ersatzläufe brachen bereits beim Browserstart ab (`SIGTRAP` bzw. `SIGABRT`). Der vollständige Wiederholungslauf steht im nachfolgenden Prüfprotokoll. |
+| Ergänzende Browser-Sichtprüfung | `npm run dev -- --host 127.0.0.1 --port 5173 --strictPort` in `apps/web`. In Yab die Übersicht, Emils Profil und den widersprüchlichen Schulregisterbeleg geöffnet, Fokuswechsel zum Stammbaum mit sichtbarer Adoptionslinie und Listenansicht geprüft. Systemdarstellung dunkel, Graph in Hell und abschließend Rückkehr zu System. Screenshots von Belegdialog und Graph visuell geprüft. Diese Stichprobe deckt die vollständige Geräte- und axe-Matrix nicht ab. |
+| Bestand und Patch | `git diff --check` und Vergleich mit `HEAD` bestanden. Legacy-YAML und eingefrorene TypeScript-Typen bleiben bytegleich. Keine Frontend-Ansicht und kein MSW-Handler mussten für den neuen Vertrag umgebaut werden. |
+
+Die Vertragsproben ersetzen keine produktiven Fachoperationen. Etappe 4 benötigt insbesondere die echte Projekt-/Revisionsprüfung, die Ausführung der SQLite-Transaktionen, Fehlerabbildung, Kalenderarithmetik und Dateiveröffentlichung.
+
+### Prüfprotokoll der Browser-Nachprüfung für Etappe 3.3
+
+Docker Engine 29.0.1 war wieder erreichbar und meldete 8 CPUs sowie rund 6 GiB RAM. Der vollständige Lauf nutzte das lokal vorhandene Image `mcr.microsoft.com/playwright:v1.66.1-noble` für Linux arm64 mit Playwright 1.66.1, Chromium Headless Shell 161.0.8219.4, Node 26.15.1 und npm 11.21.3. Das Repository war schreibgeschützt eingebunden. Die Installation und der Mock-Build liefen in einer frischen Kopie im Container. Der Container erhielt 3 CPUs, 3 GiB RAM und 512 MiB Shared Memory.
+
+```sh
+npm ci --no-audit --no-fund --fetch-retries=1
+npm run test:e2e -- --workers=1 --retries=0 --reporter=line,json
+```
+
+| Playwright-Projekt | Viewport | Ergebnis |
+| --- | --- | --- |
+| `desktop-1440` | 1440 × 900 | 18 von 18 bestanden |
+| `desktop-1280` | 1280 × 800 | 18 von 18 bestanden |
+| `schmal-390` | 390 × 844 mit Touch-Simulation | 18 von 18 bestanden |
+| Gesamt | Hell, Dunkel und Systemdarstellung mit den vorhandenen axe-core-Prüfungen | **54 von 54 bestanden** in 2 Min. 48 Sek. Kein ausgelassener, wiederholter oder fehlgeschlagener Test. |
+
+Die drei zuvor fehlgeschlagenen Fälle bei 1440 × 900 bestanden im ersten Versuch. Das waren die Personen- und Projektverwaltung in Hell, die Zuordnung gemeinsamer Vorfahren in Hell und der größere Familiengraph mit begrenzter Tiefe. Testfälle, Playwright-Konfiguration, Abhängigkeiten und ausgeführter Mock-Frontendcode entsprachen dem Stand vor Etappe 3.3. Der vollständige Wiederholungslauf ergab keinen Hinweis auf eine Regression aus Etappe 3.3. Die freigegebenen Architekturentscheidungen bleiben gültig.
+
+Der Lauf erzeugte 234 Screenshots. Das helle Desktop-Personenprofil und der dunkle mobile Stammbaum wurden stichprobenartig visuell geprüft. Die Artefakte liegen im lokal von Git ignorierten Playwright-Verzeichnis. [JSON-Bericht](../apps/web/playwright-report/stage33-acceptance/report.json) · [Konsolenprotokoll](../apps/web/playwright-report/stage33-acceptance/playwright.log) · [Personenprofil](../apps/web/playwright-report/stage33-acceptance/test-results/ui-audit-Arbeitsansichten-im-Systemtheme-·-light-desktop-1440/personenprofil.png) · [Mobiler Stammbaum](../apps/web/playwright-report/stage33-acceptance/test-results/ui-audit-Arbeitsansichten-im-Systemtheme-·-dark-schmal-390/stammbaum.png)
+
+Der Browser-Volltest ist abgeschlossen. Etappe 3.3 wartet auf die endgültige Freigabe.

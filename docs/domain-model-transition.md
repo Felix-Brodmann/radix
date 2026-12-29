@@ -1,6 +1,6 @@
 # Abgleich mit Frontend, Mock-API und Vertrag 0.4.1
 
-Die folgende Bestandsaufnahme ergänzt den [Übergabestand aus Etappe 2](backend-bestandsaufnahme.md) um die tatsächlich ausgeführten Schreib-, Lese- und Projektionsregeln. [OpenAPI-Vertrag](../openapi/openapi.yaml) · [Datenmodell von Etappe 2](data-model.md)
+Die folgende Bestandsaufnahme ergänzt den [Übergabestand aus Etappe 2](backend-bestandsaufnahme.md) um die tatsächlich ausgeführten Schreib-, Lese- und Projektionsregeln. [OpenAPI-Vertrag](../openapi/legacy/prototype-0.4.1.yaml) · [Datenmodell von Etappe 2](data-model.md)
 
 ## Entitäten und Validierung im aktuellen Stand
 
@@ -14,7 +14,7 @@ Die folgende Bestandsaufnahme ergänzt den [Übergabestand aus Etappe 2](backend
 | Quelle | ID, Titel, Quellentyp, Urheber, Archiv- und Signaturtext, Zeitraum, URL und Beschreibung. Null bis viele Fundstellen. Titel und gültiger Typ sind Pflicht. Die URL wird auf HTTP(S)-Form geprüft. Belege und Notizlinks blockieren die Löschung. [Forschungsmutationen](../apps/web/src/mocks/research-writes.ts) |
 | Beleg | ID, genau eine Quelle, Fundstelle und genau ein Ziel (Person, Ereignis, Familie/Elternteil/Kind als Kantenschlüssel). Pflichttext `claim`, Status und optionale Werte für Originalangabe, Transkription, Notiz und Vertrauen. Höchstens ein bevorzugter Beleg pro Ziel und kleingeschriebener Aussagebezeichnung. Eine referenzierte Kante lässt sich nur nach Lösen der Bezüge entfernen oder umtypisieren. Ein bevorzugter Beleg muss vor seiner Löschung umgestuft werden. [Forschungsmutationen](../apps/web/src/mocks/research-writes.ts) · [Familienmutationen](../apps/web/src/mocks/family-writes.ts) |
 | Forschungsnotiz | ID, Pflichttexte Titel und Inhalt, optionaler Status, null bis viele unterschiedliche Links auf Personen, Familien, Ereignisse und Quellen. Neu erfasste Notizen bekommen ISO-Zeitpunkte. Die Migration bewahrt relative frühere Zeittexte ohne erfundene Erstellungszeit. [Forschungsmutationen](../apps/web/src/mocks/research-writes.ts) · [Migration](../apps/web/src/mocks/research-migration.ts) |
-| Fehlende eigenständige Konzepte | Aussage-ID und Belegzuordnung, Partnerschaftsepisode, strukturierte Kalenderwerte, Archive, verwaltete Medien, Benutzer und Projektrollen fehlen. Bearbeitungsanzeigen, Demo-Porträtindex und UI-Favoriten sind Präsentations- bzw. Demoangaben. [OpenAPI-Schemas](../openapi/openapi.yaml) · [Projektkontext im Frontend](../apps/web/src/app/project.tsx) |
+| Fehlende eigenständige Konzepte | Aussage-ID und Belegzuordnung, Partnerschaftsepisode, strukturierte Kalenderwerte, Archive, verwaltete Medien, Benutzer und Projektrollen fehlen. Bearbeitungsanzeigen, Demo-Porträtindex und UI-Favoriten sind Präsentations- bzw. Demoangaben. [OpenAPI-Schemas](../openapi/legacy/prototype-0.4.1.yaml) · [Projektkontext im Frontend](../apps/web/src/app/project.tsx) |
 
 ## Abhängigkeit zwischen UI, Vertrag und Datenhaltung
 

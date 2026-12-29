@@ -1,0 +1,16 @@
+# ADR 0008 · Maßgeblicher REST-Vertrag und Generatoren
+
+**Status** · In Etappe 3.3 ausgearbeitet, zur Abnahme.
+
+OpenAPI 3.0.4 beschreibt die Fach-API 1.0.0 unter derselben Origin und Basis `/api/v1`. Die bewusst verwendeten Sprachmittel sind geschlossene Objekte, lokale Referenzen, diskriminiertes `oneOf`, deklarierte Statuscodes und ausdrücklich nullable Pflichtfelder. So lassen sich Typen und Tests aus derselben Datei erzeugen. Die Entwicklungswerkzeuge sind gepinnt und die generierten Ergebnisse liegen im Repository. Nur der bestehende Prototyp bleibt vorübergehend auf der eingefrorenen Kopie von 0.4.1. [Vertrag](../../openapi/openapi.yaml) · [Übergangsstruktur](../rest-api-migration.md#laufende-übergangsstruktur)
+
+| Werkzeug | Verwendeter Stand und Ergebnis |
+| --- | --- |
+| OpenAPI und Go-Validator | 3.0.4 mit kin-openapi 0.153.0. Der Go-Test prüft Format, Operationsrollen und Problemantworten, validiert HTTP-Examples in beiden Richtungen und lehnt ungültige Requests ab. |
+| Go-Codegen | oapi-codegen 2.9.0 als Go-Tool, runtime 1.10.1, nullable 1.2.0 und Chi 5.5.0. Modelle, Strict-Handler-Interfaces und Chi-Bindung laufen gegen Go 1.26.1 und CGO-frei. Der durchgängige Go-Test unterscheidet ausgelassen, null und konkreten Wert. |
+| Web-Codegen und Client | openapi-typescript 7.13.0 mit TypeScript 6.0.3 und openapi-fetch 0.17.0, Node 24.10.0. Binäre Schemas werden als `Blob` erzeugt. Laufzeittests prüfen Header, Query, null, Problem Details und Multipart-Serialisierung; der UI-Prototyp behält seine eigenen eingefrorenen Typen. |
+| OpenAPI 3.1.2 als Probe | Eine temporäre Kopie verwendet JSON-Schema-Nullbarkeit `type: [string, "null"]`. Beide Generatoren erzeugen Typen, einschließlich der nullable Go-Auswahl und der TypeScript-Union. Die Go-Ausgabe kompiliert und die isoliert ausgeführte Go-Vertragssuite besteht auch mit dieser Kopie. |
+
+3.1 ist keine grundsätzliche Go-Sperre: Der gepinnte Generator unterstützt 3.1 und ausgewählte 3.2-Features. 3.0.4 deckt alle verwendeten Modellformen ab und nutzt den kleineren, im Vertrag vollständig geprüften gemeinsamen Sprachumfang. Ein Wechsel zu 3.1 würde eine zusätzliche Prüfung der JSON-Schema-2020-12-Validierung und ihrer Randsemantik erfordern, obwohl kein Fachfall diese Erweiterung benötigt. Eine 3.2-Kopie mit den vorhandenen Methoden lässt sich mit openapi-typescript 7.13 erzeugen. Eine zusätzliche 3.2-Probe mit `QUERY` zeigt die Grenze: Go erzeugt `QueryLookup` und bindet `QUERY`, die TypeScript-Ausgabe lässt die Operation aus. Ein Full-Stack-Wechsel ist für diese Etappe nicht eingeplant. [OpenAPI 3.0.4](https://spec.openapis.org/oas/v3.0.4.html) · [oapi-codegen 2.9](https://github.com/oapi-codegen/oapi-codegen/releases/tag/v2.9.0) · [openapi-typescript und openapi-fetch](https://openapi-ts.dev/introduction)
+
+Alternativen waren ein dauerhaftes Doppelangebot mit Legacy-Routen, generierte Typen aus handgeschriebenen Go-Handlern oder nur dokumentierte Beispiele. Ein Doppelangebot verdoppelt Schattenmodelle und Tests. Code als Vertragsquelle würde die frühe Frontend-Arbeit und getrennte technische Abnahme erschweren. Beispiele allein würden abweichende Feld-, Nullable- und Headersemantik in den Generatoren übersehen. Der gemeinsame YAML-Vertrag mit isolierten Transportsmoke-Tests verbindet beide Toolchains ohne produktiven Server.
