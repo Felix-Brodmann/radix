@@ -30,16 +30,16 @@ Ziel der ersten produktiven Version (Abschluss nach Etappe 7) ist eine **zuverl�
 
 **Leitprinzip:** Vertikale, unabhängig testbare Schnitte (`HTTP → Fachlogik → SQLite → Integrationstest`). Erst wenn das erste vollständige Grundgerüst läuft, werden Domänen vertikal ergänzt.
 
-**Erstmalige gemeinsame Ausführbarkeit (eingebettetes Frontend + lokaler Loopback-Server):** Bereits am Ende von **Etappe 4.3** sind `cmd/radix`, der lokale Loopback-HTTP-Server (`127.0.0.1`), die lokale Sitzung (ADR 0012), das per `go:embed` eingebettete React-Frontend (`apps/api/internal/webassets`) und die Projekt-CRUD-API erstmals gemeinsam als einzelnes `CGO_ENABLED=0`-Binary ausführbar (die UI-Migration auf v1 folgt in Etappe 5; ab 4.3 lässt sich der Produktions-Build über die echte Go-Origin ausliefern und per HTTP-Client/Smoke-Test prüfen).
+**Gemeinsamer Start:** Ab Etappe **4.1** liefert das einzelne CGO-freie Go-Binary den eingebetteten React-Produktions-Build und die lokale Sitzung auf `127.0.0.1` aus. Etappe **4.3** ergänzt die erste echte Projekt-CRUD-API. Die Migration der Oberfläche auf REST 1.0.0 folgt in Etappe **5**.
 
 ### Übersicht der abgeglichenen Implementierungsabschnitte (exakt 120 REST-Operationen)
 
 | Schritt | Titel | MVP | Opt. | MVP+ | Et. 8 | Summe | Status / Meilenstein |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | --- |
 | **4.0** | Architekturkorrekturen (`00002`, OpenAPI, `sqlc`-Pin, Regressionstests) | 0 | 0 | 0 | 0 | **0** | **Abgeschlossen (Etappe 4.0)** |
-| **4.1** | Go-Backend-Grundstruktur, Sicherheit (ADR 0012) & Lebenszyklus | 0 | 0 | 0 | 0 | **0** | Startfähiges Loopback-Binary + Security-Middleware (+ `/auth/local`, `/healthz`) |
+| **4.1** | Go-Backend-Grundstruktur, Sicherheit (ADR 0012) & Lebenszyklus | 0 | 0 | 0 | 0 | **0** | Startfähiges Loopback-Binary mit React, `/auth/local` und `/healthz`. Zur Abnahme. |
 | **4.2** | SQLite-Pools, Goose-Embed, Transaktions-, Revisions- & Replay-Kern | 0 | 0 | 0 | 0 | **0** | Verifizierter Writer/Reader-Kern + Audit-Helper |
-| **4.3** | Projektverwaltung, lokaler Akteur & `go:embed`-Webassets | 5 | 0 | 0 | 0 | **5** | **Erster gemeinsamer Start: Binary + UI + `/api/v1/trees`** |
+| **4.3** | Projektverwaltung und persistierter lokaler Akteur | 5 | 0 | 0 | 0 | **5** | Erste produktive Projekt-API unter `/api/v1/trees` |
 | **4.4** | Personen, Namen, Fachfragen, Aussagen & Präferenzen (Basis) | 16 | 0 | 0 | 0 | **16** | Erster genealogischer Kern-Vertikalschnitt |
 | **4.5** | Familienverbände, Partnerschaftsepisoden, Elternschaft & Geschwister | 13 | 2 | 0 | 0 | **15** | Vollständige Verwandtschaft + DAG-Zykluspfade |
 | **4.6** | Ereignisse, historische Kalenderlogik, Zeitleiste & Orte | 16 | 1 | 0 | 0 | **17** | Biografie, Kalenderarithmetik, historische Orte |
@@ -63,13 +63,13 @@ Ziel der ersten produktiven Version (Abschluss nach Etappe 7) ist eine **zuverl�
 
 #### 4.1 · Go-Backend-Grundstruktur, Sicherheit & Anwendungslebenszyklus
 - **Ziel:** Schlankes Go-Binary (`apps/api/cmd/radix`), Konfiguration, Datenverzeichnis-Initialisierung, Einzelinstanz-Lockfile (`radix.lock`), geordneter Shutdown (`SIGINT`/`SIGTERM`), Chi-Router und Sicherheits-Middleware gemäß ADR 0012.
-- **Funktionsumfang:** CLI-Flags/Env (`--data-dir`, `--listen` default `127.0.0.1:0` oder `127.0.0.1:8080`, `--no-browser`), `Host`-Allowlist-Middleware, `Origin`/`Sec-Fetch-Site`-Middleware, lokaler Einmal-Launch-Token → `radix_session`-Cookie (`HttpOnly; SameSite=Strict`), `http.MaxBytesReader`, `Cache-Control: no-store`, `X-Content-Type-Options: nosniff`, CSP, zentraler RFC-9457-Fehleradapter (400/401/403/404/405 mit `Allow`/413/415/500/503), strikte Trennung `/api/v1/*` vs. SPA-Fallback.
+- **Funktionsumfang:** CLI-Flags/Env (`--data-dir`, `--listen` default `127.0.0.1:0`, `--no-browser`), `Host`-Allowlist-Middleware, `Origin`/`Sec-Fetch-Site`-Middleware, lokaler Einmal-Launch-Token → `radix_session`-Cookie (`HttpOnly; SameSite=Strict`), `http.MaxBytesReader`, `Cache-Control: no-store`, `X-Content-Type-Options: nosniff`, CSP, zentraler RFC-9457-Fehleradapter (400/401/403/404/405 mit `Allow`/413/415/500/503), strikte Trennung `/api/v1/*` vs. SPA-Fallback.
 - **Abhängigkeiten:** 4.0.
 - **Domänenkonzepte / Tabellen / Queries / API-Ops:** Noch keine Fach-API-Ops; interne Bootstrap-Route `/auth/local` und `/healthz`.
 - **Fachlogik & Sicherheit:** Alle 6 minimalen Sicherheitsanforderungen aus [security-and-operations.md](security-and-operations.md#2-minimale-verbindliche-sicherheitsanforderungen-ab-etappe-4-13) (DNS Rebinding, CSRF, fehlender Origin, fehlende Sitzung, Payload-Limit).
 - **Tests:** Go-HTTP-Tests für fremden `Host` (403), fremden/fehlenden `Origin` bei POST/PUT/DELETE (403 `origin_denied`), fehlendes Cookie (401 `session_required` + `WWW-Authenticate`), einmalige Token-Einlösung (zweiter Versuch 401), unbekannte `/api/v1/nope` (404 JSON, kein HTML), falsche Methode (405 + `Allow`), zu großer JSON-Body (413), Lockfile gegen Zweitinstanz.
-- **Abnahmekriterien:** `CGO_ENABLED=0 go build ./cmd/radix` kompiliert, startet gegen temporäres `--data-dir`, fährt sauber herunter.
-- **Risiken:** Vite-Dev-Proxy-Handling für lokale Sitzung im Entwicklungsmodus sauber abgrenzen (nur expliziter `-dev`-Flag auf Loopback).
+- **Abnahmekriterien:** `npm --prefix apps/web run build:radix` erzeugt das CGO-freie Binary mit React-Assets. Der Prozess startet gegen ein temporäres `--data-dir`, liefert die UI ohne Vite aus und fährt sauber herunter.
+- **Entwicklungsmodus:** Der Mock-Start bleibt ein eigener Vite-/MSW-Ablauf. Geschützte, noch ausstehende Operationen antworten im Go-Server über den Vertrag mit `503 temporarily_unavailable`.
 - **Ausgeschlossen:** Produktive Datenbank-Fachhandler, Server-Login, Browser-Autostart-Plattform-Feinschliff (Etappe 7).
 - **Commit-Meilenstein:** `feat(api): establish Go server lifecycle, Chi router and loopback security middleware`.
 
@@ -89,7 +89,7 @@ Ziel der ersten produktiven Version (Abschluss nach Etappe 7) ist eine **zuverl�
 - **Commit-Meilenstein:** `feat(api): implement SQLite pools, embedded Goose migrations and revision/replay core`.
 
 #### 4.3 · Projektverwaltung, Identitäten & eingebettetes Frontend
-- **Ziel:** Erster vollständiger vertikaler Durchstich inkl. `go:embed` der Vite-Produktionsartefakte.
+- **Ziel:** Erster vollständiger API-Durchstich für Projekte auf dem Loopback-Server aus Etappe 4.1.
 - **Funktionsumfang:** Lokaler Default-User (Owner) bei Erststart, Projektliste, Neuanlage (Revision 1 + Owner + Audit), Übersicht (`TreeOverview` inkl. Counts), Umbenennen/Beschreibung/Fokus, bestätigte Projektlöschung (`Confirm-Project-Deletion: delete`).
 - **Abhängigkeiten:** 4.2.
 - **Domänenkonzepte:** Projekt, Projektisolation, lokale Eigentümerschaft, Revisionsstart.

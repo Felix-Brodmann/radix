@@ -17,7 +17,9 @@
     "preview": "vite preview",
     "api:generate": "node scripts/generate-api.mjs",
     "api:check": "npm run api:generate -- --check && npm run api:legacy -- --check",
+    "build:radix": "node scripts/build-radix.mjs",
     "build:mock": "npm run typecheck && vite build --mode mock",
+    "test:local": "playwright test --config playwright.local.config.ts",
     "test:prod": "playwright test --config playwright.production.config.ts",
     "api:legacy": "openapi-typescript ../../openapi/legacy/prototype-0.4.1.yaml -o src/api/schema.d.ts"
   },

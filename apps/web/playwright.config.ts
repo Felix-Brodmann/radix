@@ -5,7 +5,7 @@ const baseURL = `http://127.0.0.1:${port}`
 
 export default defineConfig({
   testDir: './e2e',
-  testIgnore: '**/production.spec.ts',
+  testIgnore: ['**/production.spec.ts', '**/local-backend.spec.ts'],
   use: {
     baseURL,
     browserName: 'chromium',

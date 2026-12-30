@@ -203,7 +203,7 @@ Klassifikation der Art: **[F]** Nachgewiesener Fehler/Widerspruch · **[R]** Wah
 | **3.3 · REST-Vertrag 1.0.0** | `openapi/openapi.yaml` (64 Pfade, 120 Operationen), 42 Workflow-Beispiele, generierte Go-/TS-Schnittstellen, Migrationsplan, ADRs 0008–0009, 54/54 Browser-Nachprüfung. | Abgeschlossen & freigegeben; in 3.5 vollstandig auf Konsistenz, Rechte und MVP-Schnitt geprüft. |
 | **3.4 · GEDCOM-Konzept** | Kompatibilitätskonzept (5.5.1 + 7.0.18 + GEDZIP), Mapping- & Verlustmatrix, 30 synthetische Fixtures + Prüfskripte, ADRs 0010–0011. | Abgeschlossen & grundsätzlich freigegeben; 6 offene Architekturentscheidungen in 3.5 konkretisiert. |
 | **3.5 · Architekturprüfung** | Unabhängiger Cross-Layer-Audit, Traceability-Matrix, Risikoregister, Threat Model, GEDCOM-Konkretisierung, MVP-Schnitt, Etappe-4/5-Pläne, Teststrategie, vollständige technische Nachprüfung. | **Abgeschlossen & abgenommen (`CONDITIONAL GO`).** |
-| **4.0 · Architekturkorrekturen** | Additive Migration `00002_audit_refinements.sql`, OpenAPI-Bereinigung (F-01..F-07), `sqlc`-Pinning, CVE-Scans (`npm audit`/`govulncheck`), 120-Ops- & `dbstat`-Abgleich, Regressionstests. | **Umgesetzt; wartet auf Freigabe für Etappe 4.1 (`GO`).** |
+| **4.0 · Architekturkorrekturen** | Additive Migration `00002_audit_refinements.sql`, OpenAPI-Bereinigung (F-01..F-07), `sqlc`-Pinning, CVE-Scans (`npm audit`/`govulncheck`), 120-Ops- & `dbstat`-Abgleich, Regressionstests. | **Freigegeben und in `main` integriert.** |
 
 ---
 
@@ -225,7 +225,13 @@ Klassifikation der Art: **[F]** Nachgewiesener Fehler/Widerspruch · **[R]** Wah
 
 ---
 
-## 7. Abschließende Freigabeempfehlung nach Etappe 4.0
+## 7. Stand nach Etappe 4.1
+
+Der lokale Prozess startet mit einem privaten Datenverzeichnis und exklusivem OS-Lock. `internal/app` hält diese Ressourcen bis zum geordneten HTTP-Shutdown. `internal/auth` liefert die lokale Identität für den Request-Kontext und `internal/httpapi` setzt ADR 0012 um. Der bestehende REST-Vertrag, das SQLite-Schema und der unabhängig startbare Mock-Prototyp bleiben die Basis für die folgenden Etappen.
+
+R-14 wurde mit gepinntem Go 1.26.12 und `govulncheck` 1.11.0 nachgeprüft. Der Go-Quellscan und der Scan des erzeugten macOS-arm64-Binarys melden keine Befunde. Die Etappe 4.2 setzt am bestehenden Prozess-Lock und am Akteur im Request-Kontext an. [Prüfprotokoll](verification-report.md#etappe-41--laufzeit-und-sicherheit)
+
+## 8. Historische Freigabeempfehlung nach Etappe 4.0
 
 **Empfehlung: `GO` für Etappe 4.1 (Go-Backend-Grundstruktur, Chi-Router und Loopback-Sicherheit gemäß ADR 0012).**
 

@@ -1,9 +1,9 @@
-# Abschließendes technisches Prüfprotokoll · Etappe 3.5 & Etappe 4.0
+# Technisches Prüfprotokoll · Etappen 3.5, 4.0 und 4.1
 
 **Datum:** 29. Dezember 2026 · **Branch:** `feat/data-model` (Basiscommit `ca05cf0`, aktualisiert nach Korrekturpaket Etappe 4.0)
 **Host-Umgebung:** macOS 26.6 (Build `25G5052e`, arm64) · Go `1.26.1 darwin/arm64` · Node.js `v24.10.0` · npm `11.6.0` · Python `3.10.4` (SQLite `3.51.0`) · Docker Engine `29.0.1` (8 CPUs, ~6 GiB RAM)
 
-Alle unten aufgeführten Ergebnisse stammen aus **tatsächlich ausgeführten Läufen**. Nicht automatisch behebbare Befunde (insb. lokales Go-Patch-Update `go1.26.1` → `go1.26.12+`) sind ausdrücklich als **offen** gekennzeichnet.
+Die Abschnitte 0–3 dokumentieren die historischen Prüfläufe von Etappe 3.5 und 4.0. Der neue Toolchain- und Laufzeitstand folgt im Abschnitt [Etappe 4.1](#etappe-41--laufzeit-und-sicherheit).
 
 ---
 
@@ -91,3 +91,37 @@ In **Etappe 4.0** wurden gezielt ausschließlich die freigegebenen Architekturko
   - Unverändert (geprüft): `openapi/legacy/prototype-0.4.1.yaml`, `apps/web/src/api/schema.d.ts`
 - **ADRs, Fach- & Auditdokumentation:**
   - Aktualisiert: `docs/decisions/0012-sicherheit-und-lokale-sitzung.md`, `docs/relational-data-model.md`, `docs/rest-api.md`, `docs/rest-api-persistence.md`, `docs/audit/architecture-review.md`, `docs/audit/traceability-and-contracts.md`, `docs/audit/roadmap-and-testing.md`, `docs/audit/verification-report.md`, `README.md`, `docs/development-log.md`
+
+## Etappe 4.1 · Laufzeit und Sicherheit
+
+30. Dezember 2026 auf `feat/go-backend`, Ausgangscommit `0ee701c`. Der Prüfhost war macOS arm64 mit systemweitem Go 1.27.5, Node 24.10.0, npm 11.6.0 und Playwright 1.66.1. Die offiziellen Go-Release Notes führen 1.26.12 mit Sicherheitskorrekturen für MIME, Multipart und HTTP. Das macOS-arm64-Archiv hatte den offiziellen SHA-256 `8b4ad658d0e26c675a8ea1577dd19720e0abaa71d1b74745fb780e271889674d`. Es wurde separat unter `/tmp` entpackt, nachdem der normale Modulproxy am DNS-Zugriff scheiterte. [Go-Downloads](https://go.dev/dl/#go1.26.12) · [Go Release History](https://go.dev/doc/devel/release#go1.26.12)
+
+| Prüfung | Ausgeführter Befehl und Ergebnis |
+| --- | --- |
+| Go und Prozess-Lebenszyklus | `CGO_ENABLED=0 go test -count=1 ./...` mit Go 1.26.12. Go-HTTP-, Prozess-, Vertrags- und SQLite-Tests bestanden. Der Prozesstest belegt Loopback-Start, Portkonflikt, exklusive Sperre, Wiederanlauf nach Prozessabbruch, unzulässige Datenverzeichnisse und geordnetes Ende bei SIGTERM und SIGINT. |
+| HTTP-Schutz | `TestLocalBootstrap`, `TestLocalAPISecurityAndRouting`, `TestLocalFrontendAndInternalError`, `TestLocalRequestContext`. Getestet wurden fremde Hosts und Ports, absolute Request-Targets, fehlende oder falsche Origins, fremde Fetch-Metadata, Iframes und Prefetch, ungültige und abgelaufene Links, Wiederverwendung und parallele Einlösung, fehlende und doppelte Cookies, CSRF, fehlende CORS-Freigabe, Größenlimits mit und ohne Content-Length, sichere Header, RFC-9457-Fehler, `405 Allow`, interner Panic und Request-Abbruchsignal. |
+| Schema und Werkzeuge | `CGO_ENABLED=0 go test -count=1 -v ./internal/database`, `go vet -tags=radix_release ./...`, `go mod verify` und `./scripts/sqlc.sh compile`. Migrationen, Integrität, Kaskaden, WAL und FTS5 bestanden. `go generate ./internal/httpapi`, `npm run api:generate` und `npm run api:check` bestanden. Die erzeugten Go-/TS-Verträge und OpenAPI blieben bytegleich. |
+| Frontend | `npm run lint`, `npm run typecheck`, `npm run test`, `npm run build` und `npm run build:mock` bestanden. Vitest meldete 28 von 28 Tests. Beide Vite-Betriebsarten zeigten den bekannten Hinweis zur Modul-Direktive `use no memo`. |
+| Release | `npm --prefix apps/web run build:radix` mit sauberer `npm ci`-Installation aus dem lokalen npm-Cache. `go version -m bin/radix` bestätigte `go1.26.12`, `radix_release`, `darwin/arm64` und `CGO_ENABLED=0`. Windows amd64 und Linux amd64 wurden ebenfalls mit `go build -trimpath -tags=radix_release` ohne CGO querkompiliert. Der Laufzeittest fand auf macOS statt. |
+| Schwachstellen | `govulncheck` 1.11.0 mit der offiziellen Datenbank vom 16. Dezember 2026. `govulncheck -db file:///tmp/radix-vulndb-41 -show verbose ./...`, zusätzlich `-test ./...` und `-mode binary bin/radix`. Alle drei Läufe meldeten `No vulnerabilities found`. Die neun in Etappe 4.0 gemeldeten Standardbibliotheksbefunde erscheinen mit Go 1.26.12 nicht mehr. Es gab keine Modulversionsupdates. |
+| Browser-Sicherheit am Binary | Drei von drei Chromium-Tests bestanden. `playwright.local.config.ts` wurde für diesen Host mit den unten aufgeführten Chromium-Argumenten und einem frischen Prozess pro Test ausgeführt. Bestätigt wurden die `303`-Navigation, ein HTTP-only Strict-Cookie, abgewiesene fremde Browser-Origin, fehlende Sitzung nach Cookie-Verlust, Replay-Schutz und der zulässige gleichursprüngliche Request. Die Ansichten wurden bei 1440 × 900 in Hell, bei 1280 × 800 und 390 × 844 in Dunkel gesichtet. |
+| Nachweis der eingebetteten Dateien | Das laufende `bin/radix` lieferte `/personen` bytegleich zu `apps/web/dist/index.html` mit SHA-256 `296704ff980de027763b3583ee06a78c9e47d98ea91d44029994d18ebe03649e`. Favicon, synthetisches Demo-JPEG und Inter-WOFF2 waren ebenfalls bytegleich und trugen passende MIME-Typen. `/api/v1/nope` meldete mit gültiger Sitzung `404 application/problem+json`. Kein Service Worker war registriert und die Release-Origin lieferte keinen MSW-Worker aus. |
+| Production-Smoke | 1 von 1 bestanden. Der Test von `npm run test:prod` lief mit temporärer Chromium-Konfiguration. Der Test prüft das Vite-Produktionsbundle mit synthetischen Testantworten. |
+| Mock-Browser | 54 Tests mit drei Viewports und den vorhandenen Theme- und Interaktionsprüfungen, 53 erfolgreich im isolierten Gesamtlauf. Der Lauf benannte die Projekte zur Prozessisolierung um. Der schmale Navigations-Test prüft den Originalnamen `schmal-390` und bestand im gezielten Wiederholungslauf mit diesem Namen. Damit wurden alle 54 Fälle erfolgreich ausgeführt. |
+| Docker und Browser-Laufzeit | `docker info` und `docker version` vor und nach den Browserprüfungen meldeten einen fehlenden Docker-Socket. Docker Desktop erkannte den Start per CLI, stellte aber keinen Daemon bereit. Der native Start von Chromium im Mehrprozessmodus scheiterte an Mach-Port-IPC. Firefox und WebKit brachen in ihrer nativen Playwright-Startphase ab. Chromium lief mit `--single-process --in-process-gpu --disable-gpu` und pro Test frischem Browserprozess. Yab bestätigte zusätzlich die echte Bootstrap-Navigation mit seiner Chromium-Engine. |
+| Git-Diff | `git diff --check` und Prüfung auf unerwartete Änderungen an den generierten Verträgen bestanden. Der Release-Pfad und die Embed-Artefakte sind ignoriert. |
+
+Der macOS-Standardbrowseraufruf lieferte auf dem Prüfhost einen Fehler. Der Launcher meldete den manuellen Startweg, ohne den Link auf den Diagnosekanal zu schreiben. Ein separater Lauf mit Pseudoterminal prüfte den automatischen Fallback nach diesem Fehler. Der Launcher lieferte den Einmal-Link auf dem Terminal, der Test löste ihn mit `303` ein und beobachtete den geordneten Shutdown. Die Diagnoseausgabe enthielt weder den Link noch das Cookie. Der native automatische Start auf Windows und Linux bleibt offen.
+
+### Dateien der Etappe 4.1
+
+| Bereich | Dateien |
+| --- | --- |
+| Programm und Prozessprüfung | `apps/api/cmd/radix/main.go`, `main_test.go`, `browser_unix.go`, `browser_windows.go` |
+| Initialisierung und Betrieb | `apps/api/internal/app/app.go`, `config.go`, `storage.go`, `storage_unix.go`, `storage_windows.go` |
+| Lokale Sitzung | `apps/api/internal/auth/local.go` |
+| HTTP und Fehler | `apps/api/internal/httpapi/local.go`, `local_test.go`, `frontend.go`, `pending.go`, `problem.go` |
+| Webassets und Toolchain | `apps/api/internal/webassets/development.go`, `release.go`, `apps/api/go.mod` |
+| Build und React | `apps/web/scripts/build-radix.mjs`, `apps/web/package.json`, `apps/web/src/app/project.tsx` |
+| Browserprüfungen | `apps/web/playwright.config.ts`, `apps/web/playwright.local.config.ts`, `apps/web/e2e/local-backend.spec.ts` |
+| Dokumentation | `README.md`, `docs/development-log.md`, `docs/rest-api.md`, `docs/decisions/0012-sicherheit-und-lokale-sitzung.md`, `docs/audit/architecture-review.md`, `docs/audit/roadmap-and-testing.md`, `docs/audit/security-and-operations.md`, `docs/audit/verification-report.md` |

@@ -2,7 +2,42 @@
 
 Radix ist der vorläufige Name einer Open-Source-Anwendung für genealogische Forschung. Der abgenommene React- und Mock-API-Prototyp verwendet das Modern-Heritage-Design. Alle Personen, Orte, Bilder und Belege der Demoprojekte sind fiktiv.
 
-## Lokal starten
+## Lokale Radix-Anwendung bauen und starten
+
+Vorausgesetzt werden Node.js 24 oder 26, npm 11 und ein Go-Kommando mit Toolchain-Auswahl. Das Go-Modul und der Release-Build verwenden Go **1.26.12**. Der Build lädt diese Version bei Bedarf in den Go-Modulcache. [Offizielle Go-Downloads](https://go.dev/dl/#go1.26.12)
+
+Vom Repository-Stamm aus starten.
+
+```sh
+npm --prefix apps/web run build:radix
+./bin/radix
+```
+
+Der Befehl installiert die Frontend-Abhängigkeiten mit `npm ci`, baut die Vite-Produktion, übernimmt die Assets nach `apps/api/internal/webassets/dist/` und kompiliert `bin/radix` (Windows `bin/radix.exe`) mit `CGO_ENABLED=0`. Das Binary liefert React, Schriftdateien und Bilder offline aus. Es benötigt zur Laufzeit weder Node noch einen Vite-Server.
+
+Radix bindet nur an `127.0.0.1` und wählt standardmäßig einen freien Port. Es öffnet im Standardbrowser einen Einmal-Link, der 120 Sekunden gültig ist. Bei Startproblemen im Browser benutze ein privates Terminal und `./bin/radix --no-browser`. Öffne dort den ausgegebenen Link. Enter erstellt bei Bedarf einen neuen Link. Die Ausgabe des Einmal-Links gehört zum Launcher und sollte vertraulich bleiben. Strg+C beendet Radix. Ein geschlossener Browser-Tab lässt den Prozess weiterlaufen.
+
+| Einstellung | Vorgabe |
+| --- | --- |
+| `--data-dir` / `RADIX_DATA_DIR` | macOS `~/Library/Application Support/Radix`, Windows `%LOCALAPPDATA%\Radix`, Linux `$XDG_DATA_HOME/radix` oder `~/.local/share/radix` |
+| `--listen` / `RADIX_LISTEN` | `127.0.0.1:0`. Alternativ einen freien Port wie `127.0.0.1:48141` wählen. Port 80 ist wegen der exakten Host-Prüfung ausgeschlossen. |
+| `--no-browser` | Manueller Start auf derselben Loopback-Adresse. Der Einmal-Link erscheint auf stdout und die Diagnosen auf stderr. |
+| `--debug` | HTTP-Diagnosen mit Bereich, Status und Dauer |
+
+CLI-Flags haben Vorrang vor den Umgebungsvariablen. Verwende ein privates lokales Datenverzeichnis außerhalb des Repositorys und Installationsordners. Pro Datenverzeichnis läuft eine Instanz. Das Binary aus Etappe 4.1 liefert Oberfläche, Sitzung und HTTP-Infrastruktur. Fachoperationen zeigen den ausstehenden Implementierungsstand. [Sicherheit und Betrieb](docs/audit/security-and-operations.md#radix-lokal--umsetzung-in-etappe-41)
+
+### Build direkt prüfen
+
+```sh
+GOTOOLCHAIN=go1.26.12 go version -m bin/radix
+cd apps/web
+npx playwright install chromium firefox webkit
+npm run test:local
+```
+
+Die Build-Metadaten weisen `go1.26.12`, `radix_release` und `CGO_ENABLED=0` aus. Die Browser-Suite startet ausschließlich das gebaute Binary, prüft den Einmal-Link, navigiert direkt zu `/personen` und überprüft Fetch-Aufrufe, lokale Assets, Themes und den fehlenden Service Worker. Weitere Prüfergebnisse stehen im [Prüfprotokoll](docs/audit/verification-report.md#etappe-41--laufzeit-und-sicherheit).
+
+## Mock-Prototyp lokal starten
 
 Vorausgesetzt werden Node.js 24 oder 26 und npm 11. Mit installiertem nvm wählt `nvm use` Node.js 24 aus `.nvmrc`.
 
@@ -79,15 +114,16 @@ Die Browser-Tests belegen lokal Port 4173 und schreiben Screenshots der Kernansi
 
 Der [verbindliche REST-Vertrag 1.0.0](openapi/openapi.yaml) verwendet OpenAPI 3.0.4 und die gleichursprüngliche Basis `/api/v1`. Er beschreibt paginierte Lesemodelle, genealogische Aussagen und Präferenzen, Familien- und Forschungsbefehle, Medien, Merge und maschinenlesbare HTTP-Fehler. Die [API-Konventionen](docs/rest-api.md), der [SQLite-Abgleich](docs/rest-api-persistence.md) und die [fiktiven HTTP-Beispiele](openapi/examples/workflows.json) begleiten den Vertrag.
 
-Die Go-Modelle und Chi-Schnittstellen liegen in `apps/api/internal/httpapi`, die TypeScript-Typen für den neuen Vertrag in `apps/web/src/api/contract`. Go 1.26 oder neuer wird für die Go-Generierung verwendet.
+Die Go-Modelle und Chi-Schnittstellen liegen in `apps/api/internal/httpapi`, die TypeScript-Typen für den neuen Vertrag in `apps/web/src/api/contract`. Die verifizierte Go-Toolchain für Generierung, Tests und Release ist Go 1.26.12.
 
 ```sh
 cd apps/api
+export GOTOOLCHAIN=go1.26.12
 go generate ./internal/httpapi
 CGO_ENABLED=0 go test -count=1 -v ./internal/httpapi
 ```
 
-Der startfähige React-Prototyp verwendet bis zur Umstellung weiterhin den [eingefrorenen Vertrag 0.4.1](openapi/legacy/prototype-0.4.1.yaml) mit seinem Demo-Arbeitsbereich und MSW. Seine versionierten Browserdaten und die bisherigen Workflows sind weiterhin prüfbar. Die [Migrationsmatrix](docs/rest-api-migration.md) dokumentiert den Wechsel. Der neue Vertrag enthält in dieser Etappe generierten Transportcode und isolierte Vertragsprüfungen. Der produktive Go-Server folgt in Etappe 4.
+Der startfähige React-Prototyp verwendet bis zur Umstellung weiterhin den [eingefrorenen Vertrag 0.4.1](openapi/legacy/prototype-0.4.1.yaml) mit seinem Demo-Arbeitsbereich und MSW. Seine versionierten Browserdaten und die bisherigen Workflows sind weiterhin prüfbar. Die [Migrationsmatrix](docs/rest-api-migration.md) dokumentiert den Wechsel. Der Go-Server bindet die generierten Chi-Routen. Die Fachoperationen antworten in Etappe 4.1 mit `503 temporarily_unavailable` und dem Hinweis auf die ausstehende Implementierung.
 
 ## Relationales Schema prüfen
 
@@ -121,7 +157,7 @@ RADIX_SCHEMA_BENCH=1 CGO_ENABLED=0 go test -count=1 -v ./internal/database -run 
 - [Threat Model, Sicherheit, Datenschutz & Betriebskonzept](docs/audit/security-and-operations.md)
 - [Konkretisierung offener GEDCOM-Architekturentscheidungen](docs/audit/gedcom-decisions.md)
 - [MVP-Abgrenzung, Implementierungspläne (Etappe 4 & 5) & Teststrategie](docs/audit/roadmap-and-testing.md)
-- [Technisches Prüfprotokoll Etappe 3.5 & 4.0](docs/audit/verification-report.md)
+- [Technisches Prüfprotokoll Etappen 3.5, 4.0 und 4.1](docs/audit/verification-report.md)
 - [Architekturentscheidungen (ADRs 0001–0012)](docs/decisions/)
 
-Etappen 2, 3.1–3.5 und 4.0 (Architekturkorrekturen F-01 bis F-07) sind umgesetzt. Migration `00002_audit_refinements.sql`, die bereinigte OpenAPI-Spezifikation (`1.0.0`), die reproduzierbare `sqlc`-Pinning-Konfiguration (`v1.32.0`) und der abgeglichene 120-Operationen-Implementierungsplan für Etappe 4 wurden vollständig verifiziert (Go/SQLite-Integritäts- und 50k-Planprüfungen, 47 OpenAPI-Workflow-Beispiele, GEDCOM-Fixtures, Frontend-Lint/Typecheck/Build, 28 Vitest-Tests, `npm audit` mit 0 Befunden, 1 Produktions-Smoke-Test und 54/54 Mock-Browsertests im Playwright-Container). Die erneute Empfehlung lautet **GO für Etappe 4.1**; als Betriebshinweis aus `govulncheck` wird ein Patch-Update der lokalen Go-Toolchain (`go1.26.1` → `go1.26.12+`) vor produktiver Auslieferung empfohlen. Der produktive Go-Server beginnt erst nach Freigabe in Etappe 4.1. Im Repository liegt eine GPLv3-Lizenzdatei; die endgültige Lizenzentscheidung wird weiterhin als offener Punkt geführt. [Technisches Prüfprotokoll](docs/audit/verification-report.md)
+Etappe 4.0 ist in `main` integriert. Etappe 4.1 enthält den lokalen Go-Server mit eingebettetem React-Build und wartet auf Abnahme. Etappe 4.2 umfasst SQLite-Verbindungen, Migrationen und Transaktionsinfrastruktur. Im Repository liegt eine GPLv3-Lizenzdatei. Die endgültige Lizenzentscheidung ist offen. [Entwicklungslog](docs/development-log.md)

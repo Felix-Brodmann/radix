@@ -77,7 +77,14 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   }
 
   if (!trees.data) {
-    return <ReadState loading="Familienprojekte werden geladen …" failure="Familienprojekte konnten nicht geladen werden."
+    let failure = 'Familienprojekte konnten nicht geladen werden.'
+    if (!demoMode && error instanceof ApiError) {
+      if (error.status === 401) failure = 'Die lokale Sitzung fehlt. Öffne den aktuellen Einmal-Link aus dem Radix-Launcher.'
+      if (error.status === 503 && String(error.body?.code) === 'temporarily_unavailable') {
+        failure = 'Familienprojekte sind in dieser Backend-Etappe noch nicht verfügbar.'
+      }
+    }
+    return <ReadState loading="Familienprojekte werden geladen …" failure={failure}
       retry={trees.isError ? () => void trees.refetch() : undefined} />
   }
   if (!treeId) return <NoProjects select={switchTo} />

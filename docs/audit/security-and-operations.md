@@ -52,6 +52,18 @@ Bereits beim **ersten startbaren Go-Backend in Etappe 4** (nicht erst in Etappe 
 
 ---
 
+### Radix lokal · Umsetzung in Etappe 4.1
+
+Der Listener akzeptiert ausschließlich IPv4-Loopback. Die Host-Allowlist enthält den tatsächlich gebundenen Port. Die Start-URL mit Einmal-Token gilt 120 Sekunden und wird atomar eingelöst. Das prozessgebundene Cookie ist hostgebunden und trägt `Path=/`, `HttpOnly` und `SameSite=Strict`. Der `303` führt auf `/`. Die Seite selbst und ihre statischen Assets können vor der Anmeldung geladen werden. Die Fach-API prüft jede Anfrage auf die Sitzung. Der lokale HTTP-Betrieb verwendet das Cookie gemäß ADR ohne `Secure`. HTTPS im späteren Servermodus erfordert dieses Attribut. [ADR 0012](../decisions/0012-sicherheit-und-lokale-sitzung.md)
+
+Der Launcher verwendet auf macOS `open`, auf Linux `xdg-open` und unter Windows `ShellExecuteW`. Der Link wird dem OS-Browseraufruf oder gezielt dem manuellen Launcher-Kanal übergeben und gehört zu den vertraulichen Laufzeitdaten. Betriebssystem, Prozesse desselben Benutzers und das Browserprofil liegen in der lokalen Vertrauensgrenze. Browser-Cookies sind hostgebunden, ihre Gültigkeit ist nicht auf einen TCP-Port beschränkt. Der Server prüft deshalb zusätzlich Origin und Fetch-Metadata. Die Test- und Diagnoseausgabe enthält keine echten genealogischen Daten oder Sitzungswerte.
+
+API-Fehler benutzen RFC 9457, `Cache-Control: no-store` und `nosniff`. Die CSP erlaubt gebündelte Skripte und Fonts derselben Origin. Inline-Stile bleiben für React-Komponenten möglich. Einbettung in fremde Frames und Worker sind gesperrt. `/healthz` meldet lokal die HTTP-Bereitschaft mit `204`. JSON und der Medien-Upload-Transport sind auf 512 KiB bzw. 51 MiB begrenzt. HTML ist ungecacht, gehashte Vite-Assets sind unveränderlich cachebar.
+
+Das private lokale Verzeichnis und eine Betriebssystem-Sperre auf `radix.lock` halten den späteren SQLite-Standort exklusiv. Der Dateiname bleibt als stabiler Sperranker bestehen. Das Betriebssystem gibt die Sperre bei Prozessende oder Absturz frei. Auf macOS und Linux prüft Radix Eigentümer und POSIX-Modus, auf Windows Eigentümer und NTFS-ACL. Die Datenbank und automatische Migrationen folgen in Etappe 4.2.
+
+---
+
 ## 3. Datenschutz – Technische Maßnahmen vs. rechtliche Grenze (§14)
 
 **Wichtige Abgrenzung:** Die folgenden Maßnahmen sind **technische Datenschutz- und Datensparsamkeitsmechanismen** (Privacy by Design). Sie stellen ausdrücklich **keine Rechtsberatung und keine Zertifizierung der DSGVO- oder sonstigen Rechtskonformität** dar. Die rechtliche Verantwortung für Erhebung, Speicherung, Weitergabe und Löschung personenbezogener Daten (insbesondere lebender Verwandter) liegt beim jeweiligen Betreiber/Nutzer.
