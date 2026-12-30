@@ -1,4 +1,4 @@
-# Technisches Prüfprotokoll · Etappen 3.5, 4.0 und 4.1
+# Technisches Prüfprotokoll · Etappen 3.5 bis 4.2
 
 **Datum:** 29. Dezember 2026 · **Branch:** `feat/data-model` (Basiscommit `ca05cf0`, aktualisiert nach Korrekturpaket Etappe 4.0)
 **Host-Umgebung:** macOS 26.6 (Build `25G5052e`, arm64) · Go `1.26.1 darwin/arm64` · Node.js `v24.10.0` · npm `11.6.0` · Python `3.10.4` (SQLite `3.51.0`) · Docker Engine `29.0.1` (8 CPUs, ~6 GiB RAM)
@@ -125,3 +125,36 @@ Der macOS-Standardbrowseraufruf lieferte auf dem Prüfhost einen Fehler. Der Lau
 | Build und React | `apps/web/scripts/build-radix.mjs`, `apps/web/package.json`, `apps/web/src/app/project.tsx` |
 | Browserprüfungen | `apps/web/playwright.config.ts`, `apps/web/playwright.local.config.ts`, `apps/web/e2e/local-backend.spec.ts` |
 | Dokumentation | `README.md`, `docs/development-log.md`, `docs/rest-api.md`, `docs/decisions/0012-sicherheit-und-lokale-sitzung.md`, `docs/audit/architecture-review.md`, `docs/audit/roadmap-and-testing.md`, `docs/audit/security-and-operations.md`, `docs/audit/verification-report.md` |
+
+## Etappe 4.2 · SQLite und Transaktionen
+
+30. Dezember 2026 auf `feat/go-backend`, Ausgangscommit `39d3875`. macOS arm64, Go 1.26.12 für Build und Tests, SQLite 3.54.1 über modernc.org/sqlite 1.64.0, Goose 3.24.3, sqlc 1.32.0 und Playwright 1.66.1. Die Tests verwendeten temporäre SQLite-Dateien und synthetische Daten.
+
+| Prüfung | Ausgeführt und beobachtet |
+| --- | --- |
+| Go, Prozess und REST | `CGO_ENABLED=0 go test -count=1 -v ./...` und `CGO_ENABLED=0 go vet -tags=radix_release ./...` bestanden. Bestehende OpenAPI- und HTTP-Vertragstests einschließlich aller 47 Workflow-Beispiele grün. Fehleradapter geprüft für Revision 412/428, Replay 409, Cursor 400/409, Busy 503 mit `Retry-After` und redigierte interne Fehler. |
+| Migration und Integrität | `TestProductionDatabaseLifecycle`, `TestProductionRebuildAndVersionCommit` und `TestProductionRejectsUnsupportedDatabases` bestanden. Schema 1 mit vorhandenen Personen, Fragen und Audit migriert. Ein absichtlich fehlschlagender Goose-Versionseintrag rollte auch die vorher ausgeführte DDL zurück. Neustarts lieferten Schema 2. Schema 999, fremde oder beschädigte Dateien und isolierte WAL-Dateien wurden abgewiesen. `PRAGMA integrity_check` ergab `ok`, `foreign_key_check` gab keine Zeilen zurück. |
+| Writer, Reader und Recovery | `TestProductionConnectionSettingsSurviveReplacement`, `TestWALWithReadSnapshotAndImmediateWriter`, `TestCrashRecoveryDuringMutation` und `TestLocalProcessLifecycle` bestanden. Frisch erzeugte Verbindungen hielten ihre DSN-PRAGMAs ein. Der zweite SQLite-Schreiber erhielt Busy bereits vor dem ersten Fachwrite. Reader behielten während eines Commits ihren alten Snapshot. Ein gekillter Kindprozess hinterließ weder Änderungen noch eine belegte Operations-ID. Der Release-Binary-Smoke bestätigte erneut `/healthz = 204`, Schema 2, WAL und beide Integritätsprüfungen nach SIGTERM, SIGKILL und SIGINT. |
+| Revision, Replay und Audit | `TestProjectRollbackRevisionAndAudit`, `TestProjectWriteReplayAndIsolation`, `TestConcurrentProjectCommands` und `TestProjectDeletionEndsReplayWindow` bestanden. Normale, abgebrochene und veraltete Befehle, Fehler beim Audit-Insert, globale ID-Kollisionen und Rolle/Projekt/Akteur waren abgedeckt. Bei gleichen Vorrevisionen commitete genau ein Befehl. Gleichzeitige exakte Replays verwendeten dieselbe Quittung. Die vollständige Löschung bereinigte auch die Replay-Daten. |
+| Cursor und Suche | `TestCursorScopeIntegrityAndRevision` und `TestGlobalProjectCursorAndSearchNormalization` bestanden. Scope-Wechsel, Manipulation, Formatversion, Schlüsselwechsel und Revisionskonflikt geprüft. Seitengrößenwechsel und projektlose UUID-Listen bleiben möglich. |
+| Go-Race-Detector | `CGO_ENABLED=1 go test -race -count=1 ./...` auf Darwin arm64 ohne Race-Befunde. CGO war für diese instrumentierte Prüfausgabe aktiv. |
+| Abfragepläne | `RADIX_SCHEMA_BENCH=1 CGO_ENABLED=0 go test -count=1 -v ./internal/database -run '^TestQueryPlansAndSyntheticScale$'` bestanden mit 100, 5.000 und 50.000 synthetischen Personen. 23 Leseabfragen wurden gemessen. Der separate Plan-Test bestätigt `audit_by_operation_id` für Replay. Die Projektrollenabfrage lieferte auch bei 50.000 Personen einen Treffer. |
+| Generierung und Pins | `./scripts/sqlc.sh version`, `compile` und `generate` bestanden mit sechs bytegleich reproduzierten Go-Dateien. `go generate ./internal/httpapi`, `npm run api:generate`, `npm run api:check`, `go mod verify` und `go mod tidy -diff` bestanden. OpenAPI, generierter Go-/TS-Vertrag und historische SQL-Migrationen zeigen keinen Diff. Vorhandene Modulversionen wurden weiterverwendet. |
+| Release und Schwachstellen | `npm --prefix apps/web run build:radix` bestanden. `go version -m bin/radix` meldete `go1.26.12`, `radix_release`, `darwin/arm64` und `CGO_ENABLED=0`. `govulncheck` 1.11.0 mit offizieller Datenbank vom 16. Dezember 2026 meldete im Quellcode mit `-test` sowie für das Release-Binary `No vulnerabilities found`. |
+| GEDCOM | `python3 tests/gedcom/binary_fixtures.py`, `python3 tests/gedcom/check_fixtures.py`, `node tests/gedcom/independent_validator.cjs /tmp/radix-gedcom-validation` und `CGO_ENABLED=0 go test -count=1 -v tests/gedcom/stream_test.go` bestanden. Acht Binärartefakte, 30 Text-Fixtures, zwölf Standarddateien ohne unabhängige Diagnosen und die Stream-Probe mit 50.000 Personenmarkern in 100.004 Zeilen wurden geprüft. |
+| Frontend | `npm run lint`, `npm run typecheck`, `npm run test` und Produktions-Build bestanden. Vitest meldete 28 von 28 Fällen. Der Mock-Build lief beim Browserstart. Vite zeigte den bekannten Hinweis zur Direktive `use no memo`. |
+| Browser | **3/3** Release-Browsertests, **1/1** Produktions-Smoke, **54/54** Mock-Tests bestanden. Die bestehenden Playwright-Konfigurationen wurden in temporären Overlays verwendet. Chromium lief mit `--single-process --in-process-gpu --disable-gpu`, für Release und Mock mit einem frischen Prozess je Test. Der schmale Mock-Navigationstest behielt seinen Projektnamen `schmal-390`. `docker info` meldete vor und nach den Läufen den fehlenden Docker-Socket. Die Etappe verifiziert die Chromium-Engine auf macOS. |
+| Arbeitsbaum | `git diff --check` bestanden. Die beiden historischen Migrationsdateien und die REST-Verträge sind gegenüber `39d3875` bytegleich. |
+
+**GO für die Abnahme von Etappe 4.2.** Der produktive SQLite-Start, die atomare Migration, die Transaktionsgrenzen, der Replay und der CGO-freie Release wurden verifiziert. Produktionsstart und Browser wurden auf macOS getestet. Eine automatische Vorab-Sicherung gehört weiterhin zur späteren Release-Freigabe. Etappe 4.3 hat als Einstieg die persistierte Zuordnung des lokalen Sitzungsakteurs, Projekt-CRUD mit dem zentralen Transaktionskern sowie HTTP-Tests für Revision, Replay und bestätigtes Löschen.
+
+### Dateien der Etappe 4.2
+
+| Bereich | Geändert oder erstellt |
+| --- | --- |
+| Release und Start | `.gitignore`, `apps/api/go.mod`, `apps/api/sqlc.yaml`, `apps/api/internal/app/app.go`, `apps/api/cmd/radix/main_test.go` |
+| SQLite und Transaktionskern | `apps/api/internal/database/store.go`, `migrate.go`, `errors.go`, `transactions.go`, `audit.go`, `cursor.go`, `search.go`, `queries/transactions.sql` |
+| Datenbanktests | `apps/api/internal/database/store_test.go`, `transactions_test.go`, `crash_test.go`, `cursor_test.go`, `schema_test.go`, `performance_test.go` |
+| sqlc-Ausgabe | `apps/api/internal/database/schemagen/db.go`, `models.go`, `families.sql.go`, `people.sql.go`, `research.sql.go`, `transactions.sql.go` |
+| HTTP | `apps/api/internal/httpapi/local.go`, `local_test.go`, `problem.go` |
+| Dokumentation | `README.md`, `docs/development-log.md`, `docs/sqlite-operation.md`, `docs/rest-api-persistence.md`, `docs/audit/architecture-review.md`, `docs/audit/roadmap-and-testing.md`, `docs/audit/security-and-operations.md`, `docs/audit/verification-report.md` |

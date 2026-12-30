@@ -7,6 +7,7 @@ sql:
       - internal/database/queries/people.sql
       - internal/database/queries/families.sql
       - internal/database/queries/research.sql
+      - internal/database/queries/transactions.sql
     gen:
       go:
         package: schemagen

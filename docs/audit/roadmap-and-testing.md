@@ -37,8 +37,8 @@ Ziel der ersten produktiven Version (Abschluss nach Etappe 7) ist eine **zuverl�
 | Schritt | Titel | MVP | Opt. | MVP+ | Et. 8 | Summe | Status / Meilenstein |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | --- |
 | **4.0** | Architekturkorrekturen (`00002`, OpenAPI, `sqlc`-Pin, Regressionstests) | 0 | 0 | 0 | 0 | **0** | **Abgeschlossen (Etappe 4.0)** |
-| **4.1** | Go-Backend-Grundstruktur, Sicherheit (ADR 0012) & Lebenszyklus | 0 | 0 | 0 | 0 | **0** | Startf채higes Loopback-Binary mit React, `/auth/local` und `/healthz`. Zur Abnahme. |
-| **4.2** | SQLite-Pools, Goose-Embed, Transaktions-, Revisions- & Replay-Kern | 0 | 0 | 0 | 0 | **0** | Verifizierter Writer/Reader-Kern + Audit-Helper |
+| **4.1** | Go-Backend-Grundstruktur, Sicherheit (ADR 0012) & Lebenszyklus | 0 | 0 | 0 | 0 | **0** | Abgenommen. Startf채higes Loopback-Binary mit React, `/auth/local` und `/healthz`. |
+| **4.2** | SQLite-Pools, Goose-Embed, Transaktions-, Revisions- & Replay-Kern | 0 | 0 | 0 | 0 | **0** | Verifizierter Writer/Reader-Kern, Audit, Replay und Cursor. Zur Abnahme. |
 | **4.3** | Projektverwaltung und persistierter lokaler Akteur | 5 | 0 | 0 | 0 | **5** | Erste produktive Projekt-API unter `/api/v1/trees` |
 | **4.4** | Personen, Namen, Fachfragen, Aussagen & Pr채ferenzen (Basis) | 16 | 0 | 0 | 0 | **16** | Erster genealogischer Kern-Vertikalschnitt |
 | **4.5** | Familienverb채nde, Partnerschaftsepisoden, Elternschaft & Geschwister | 13 | 2 | 0 | 0 | **15** | Vollst채ndige Verwandtschaft + DAG-Zykluspfade |

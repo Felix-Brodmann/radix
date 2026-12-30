@@ -69,8 +69,8 @@ func TestLocalProcessLifecycle(t *testing.T) {
 		connection.Close()
 		t.Fatal("the TCP listener survived shutdown")
 	}
-	if _, err := os.Stat(filepath.Join(dir, "genealogy.db")); !errors.Is(err, os.ErrNotExist) {
-		t.Fatal("application should not open a database at this stage")
+	if info, err := os.Stat(filepath.Join(dir, "genealogy.db")); err != nil || info.Size() == 0 {
+		t.Fatal("SQLite schema was not initialized")
 	}
 
 	second, _, _ := startProcess(t, dir)
@@ -177,5 +177,26 @@ func exitMessage(t *testing.T, code int, message string, args ...string) {
 	var exit *exec.ExitError
 	if !errors.As(err, &exit) || exit.ExitCode() != code || !strings.Contains(string(output), message) {
 		t.Fatalf("expected exit %d and %q, got %v (%s)", code, message, err, output)
+	}
+}
+
+func TestCorruptDatabasePreventsReadiness(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("private fixture directory uses POSIX permissions")
+	}
+	dir := filepath.Join(t.TempDir(), "data")
+	if err := os.Mkdir(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "genealogy.db"), []byte(strings.Repeat("damaged fixture", 32)), 0600); err != nil {
+		t.Fatal(err)
+	}
+	out, err := process("--data-dir", dir, "--no-browser").CombinedOutput()
+	var exit *exec.ExitError
+	if !errors.As(err, &exit) || exit.ExitCode() != 1 || !strings.Contains(string(out), "beschädigte SQLite-Datenbank") {
+		t.Fatalf("expected corrupt database startup failure, got %v (%s)", err, out)
+	}
+	if strings.Contains(string(out), "Radix gestartet") || strings.Contains(string(out), "/auth/local") {
+		t.Fatal("application announced readiness after database initialization failed")
 	}
 }

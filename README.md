@@ -24,7 +24,11 @@ Radix bindet nur an `127.0.0.1` und wählt standardmäßig einen freien Port. Es
 | `--no-browser` | Manueller Start auf derselben Loopback-Adresse. Der Einmal-Link erscheint auf stdout und die Diagnosen auf stderr. |
 | `--debug` | HTTP-Diagnosen mit Bereich, Status und Dauer |
 
-CLI-Flags haben Vorrang vor den Umgebungsvariablen. Verwende ein privates lokales Datenverzeichnis außerhalb des Repositorys und Installationsordners. Pro Datenverzeichnis läuft eine Instanz. Das Binary aus Etappe 4.1 liefert Oberfläche, Sitzung und HTTP-Infrastruktur. Fachoperationen zeigen den ausstehenden Implementierungsstand. [Sicherheit und Betrieb](docs/audit/security-and-operations.md#radix-lokal--umsetzung-in-etappe-41)
+CLI-Flags haben Vorrang vor den Umgebungsvariablen. Verwende ein privates Datenverzeichnis auf einem lokalen Dateisystem außerhalb des Repositorys und Installationsordners. Pro Datenverzeichnis läuft eine Instanz.
+
+Vor HTTP-Bereitschaft initialisiert Radix `genealogy.db` oder migriert eine unterstützte ältere Datenbank vorwärts auf Schema 2. Die SQL-Migrationen liegen im Binary. Zur Freigabe muss der Datenbankstart erfolgreich sein. Bei einer beschädigten oder neueren Datenbank endet Radix mit einer Startdiagnose. Sichere vorhandene Daten vor einem Upgrade bei gestopptem Prozess mit einem SQLite-konsistenten Verfahren. [SQLite-Betrieb und Migrationen](docs/sqlite-operation.md)
+
+Die React-Oberfläche und die lokale Sitzung sind benutzbar. Ausstehende Fachoperationen melden im REST-Vertrag `503 temporarily_unavailable`. [Lokale Sicherheit](docs/audit/security-and-operations.md#radix-lokal--umsetzung-in-etappe-41)
 
 ### Build direkt prüfen
 
@@ -35,7 +39,7 @@ npx playwright install chromium firefox webkit
 npm run test:local
 ```
 
-Die Build-Metadaten weisen `go1.26.12`, `radix_release` und `CGO_ENABLED=0` aus. Die Browser-Suite startet ausschließlich das gebaute Binary, prüft den Einmal-Link, navigiert direkt zu `/personen` und überprüft Fetch-Aufrufe, lokale Assets, Themes und den fehlenden Service Worker. Weitere Prüfergebnisse stehen im [Prüfprotokoll](docs/audit/verification-report.md#etappe-41--laufzeit-und-sicherheit).
+Die Build-Metadaten weisen `go1.26.12`, `radix_release` und `CGO_ENABLED=0` aus. Die Browser-Suite startet ausschließlich das gebaute Binary, prüft den Einmal-Link, navigiert direkt zu `/personen` und überprüft Fetch-Aufrufe, lokale Assets, Themes und den fehlenden Service Worker. Weitere Prüfergebnisse stehen im [Prüfprotokoll](docs/audit/verification-report.md#etappe-42--sqlite-und-transaktionen).
 
 ## Mock-Prototyp lokal starten
 
@@ -127,7 +131,7 @@ Der startfähige React-Prototyp verwendet bis zur Umstellung weiterhin den [eing
 
 ## Relationales Schema prüfen
 
-In `apps/api` liegen die Goose-Migrationen (`00001_initial.sql`, `00002_audit_refinements.sql`) mit repräsentativen SQL-Abfragen und isolierten Datenbankprüfungen. Das Go-Modul verwendet ausschließlich fiktive Daten in temporären SQLite-Dateien.
+In `apps/api` liegen die Goose-Migrationen (`00001_initial.sql`, `00002_audit_refinements.sql`), der SQLite-Transaktionskern und die generierten sqlc-Abfragen. Beim normalen Release-Build stehen die generierten Go-Dateien bereits im Repository. Das Go-Modul verwendet ausschließlich fiktive Daten in temporären SQLite-Dateien.
 
 ```sh
 cd apps/api
@@ -157,7 +161,7 @@ RADIX_SCHEMA_BENCH=1 CGO_ENABLED=0 go test -count=1 -v ./internal/database -run 
 - [Threat Model, Sicherheit, Datenschutz & Betriebskonzept](docs/audit/security-and-operations.md)
 - [Konkretisierung offener GEDCOM-Architekturentscheidungen](docs/audit/gedcom-decisions.md)
 - [MVP-Abgrenzung, Implementierungspläne (Etappe 4 & 5) & Teststrategie](docs/audit/roadmap-and-testing.md)
-- [Technisches Prüfprotokoll Etappen 3.5, 4.0 und 4.1](docs/audit/verification-report.md)
+- [Technisches Prüfprotokoll bis Etappe 4.2](docs/audit/verification-report.md)
 - [Architekturentscheidungen (ADRs 0001–0012)](docs/decisions/)
 
-Etappe 4.0 ist in `main` integriert. Etappe 4.1 enthält den lokalen Go-Server mit eingebettetem React-Build und wartet auf Abnahme. Etappe 4.2 umfasst SQLite-Verbindungen, Migrationen und Transaktionsinfrastruktur. Im Repository liegt eine GPLv3-Lizenzdatei. Die endgültige Lizenzentscheidung ist offen. [Entwicklungslog](docs/development-log.md)
+Etappe 4.0 ist in `main` integriert. Etappe 4.1 ist abgenommen. Etappe 4.2 liefert die produktive SQLite-Infrastruktur und den zentralen Transaktionskern zur Abnahme. Die produktive Projekt-API folgt in Etappe 4.3. Im Repository liegt eine GPLv3-Lizenzdatei. Die endgültige Lizenzentscheidung ist offen. [Entwicklungslog](docs/development-log.md)

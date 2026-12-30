@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -16,6 +17,7 @@ import (
 	"time"
 
 	"radix.local/api/internal/auth"
+	"radix.local/api/internal/database"
 )
 
 const (
@@ -334,4 +336,39 @@ func TestLocalRequestContext(t *testing.T) {
 			t.Fatal("request cancellation did not reach the handler")
 		}
 	}))
+}
+
+func TestOperationProblemsPreserveContract(t *testing.T) {
+	for _, test := range []struct {
+		err      error
+		status   int
+		code     ProblemCode
+		revision *int64
+	}{
+		{&database.RevisionConflict{Current: 17}, 412, ProblemCodeRevisionConflict, new(int64(17))},
+		{&database.CursorStale{Current: 21}, 409, ProblemCodeCursorStale, new(int64(21))},
+		{database.ErrRevisionRequired, 428, ProblemCodeRevisionRequired, nil},
+		{database.ErrInvalidCursor, 400, ProblemCodeInvalidCursor, nil},
+		{database.ErrOperationReused, 409, ProblemCodeOperationIdReused, nil},
+		{fmt.Errorf("Fixture mit vertraulichem SQL-Text: %w", database.ErrBusy), 503, ProblemCodeTemporarilyUnavailable, nil},
+		{errors.New("vertraulichem SQL-Text"), 500, ProblemCodeInternalError, nil},
+	} {
+		rr := httptest.NewRecorder()
+		writeOperationError(rr, test.err)
+		checkProblem(t, rr, test.status, test.code)
+		if errors.Is(test.err, database.ErrBusy) && rr.Header().Get("Retry-After") != "1" {
+			t.Fatal("missing Retry-After for SQLite contention")
+		}
+		var payload Problem
+		if err := json.Unmarshal(rr.Body.Bytes(), &payload); err != nil {
+			t.Fatal(err)
+		}
+		if (test.revision == nil) != (payload.CurrentRevision == nil) ||
+			(test.revision != nil && *payload.CurrentRevision != *test.revision) {
+			t.Fatalf("unexpected currentRevision in %s", rr.Body.String())
+		}
+		if strings.Contains(rr.Body.String(), "vertraulichem SQL-Text") {
+			t.Fatal("SQLite error leaked into HTTP")
+		}
+	}
 }

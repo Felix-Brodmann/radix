@@ -85,7 +85,7 @@ Die in `docs/sqlite-operation.md` festgelegte Basis wird durch das Audit bestät
 
 | Parameter | Writer-Pool (`*sql.DB`) | Reader-Pool (`*sql.DB`) | Begründung & Prüfpflicht |
 | --- | --- | --- | --- |
-| `MaxOpenConns` | **1** (dedizierter Single-Writer) | **4** (konfigurierbar 2–8) | Vermeidet Go-interne `SQLITE_BUSY`-Stürme zwischen parallelen Schreib-Goroutinen; Reader arbeiten im WAL-Modus konkurrierend ohne Writer zu blockieren. |
+| `MaxOpenConns` | **1** (dedizierter Single-Writer) | **4** (Startwert; spätere Betriebsoption 2–8) | Vermeidet Go-interne `SQLITE_BUSY`-Stürme zwischen parallelen Schreib-Goroutinen; Reader arbeiten im WAL-Modus konkurrierend ohne Writer zu blockieren. |
 | `MaxIdleConns` | **1** | **4** | Verhindert häufiges Neuöffnen von Verbindungen inkl. PRAGMA-Overhead. |
 | `foreign_keys` | `1` (per DSN `_pragma=foreign_keys(1)`) | `1` (per DSN) | Muss pro physischer Verbindung aktiv sein; beim Start auf beiden Pools per `PRAGMA foreign_keys` verifizieren. |
 | `journal_mode` | `WAL` (einmalig exklusiv vor Pool-Start) | erbt WAL aus DB-Datei | Ergebnis `wal` beim Start zwingend prüfen; bei Fehlschlag (z. B. read-only/unpassendes FS) Start abbrechen. |
@@ -94,7 +94,7 @@ Die in `docs/sqlite-operation.md` festgelegte Basis wird durch das Audit bestät
 | Transaktionsmodus | `_txlock=immediate` | `_pragma=query_only(1)` + `DEFERRED` | Writer reserviert Schreibsperre sofort beim Transaktionsbeginn (verhindert Deadlocks durch Read-to-Write-Upgrades). Reader erzwingt reine Lesezugriffe auf DB-Ebene. |
 | `temp_store` / `cache_size` | Standard (`FILE`/Default) | Standard, optional `-16000` (~16 MiB) | Verhindert unkontrollierten RAM-Verbrauch; bei 50k-Beständen messbar optimierbar. |
 
-**Datenbankmigrationen:** Goose läuft beim Anwendungsstart **exklusiv vor** dem Öffnen des Reader-Pools und vor Start des HTTP-Listeners. Ab dem ersten produktiven Release erstellt der Start-Manager vor jeder Schema-Hochstufung automatisch eine Vorab-Sicherung (mindestens SQLite-Backup-Kopie) im Datenverzeichnis. Nach jeder Migration und nach jedem Restore laufen `PRAGMA integrity_check` (`ok`) und `PRAGMA foreign_key_check` (0 Zeilen).
+**Datenbankmigrationen:** Goose läuft beim Anwendungsstart **exklusiv vor** dem Öffnen des Reader-Pools und vor Start des HTTP-Listeners. Ab dem ersten produktiven Release erstellt der Start-Manager vor jeder Schema-Hochstufung automatisch eine Vorab-Sicherung (mindestens SQLite-Backup-Kopie) im Datenverzeichnis. Etappe 4.2 prüft `integrity_check` und `foreign_key_check` im Schema-2-Commit. Bei normalen Starts kommen `quick_check(1)` und `foreign_key_check` zum Einsatz. [SQLite-Start und Migration](../sqlite-operation.md#umsetzung-in-etappe-42)
 
 ### 4.2 Konsistenter Backup-Zeitpunkt (SQLite + Medien + Importoriginale)
 

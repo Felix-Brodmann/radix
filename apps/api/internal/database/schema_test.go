@@ -575,7 +575,11 @@ func namedQueries(t testing.TB) map[string]string {
 		}
 		for _, part := range strings.Split(string(raw), "-- name: ")[1:] {
 			line, statement, _ := strings.Cut(part, "\n")
-			name := strings.Fields(line)[0]
+			fields := strings.Fields(line)
+			if fields[1] != ":one" && fields[1] != ":many" {
+				continue
+			}
+			name := fields[0]
 			queries[name] = strings.TrimSuffix(strings.TrimSpace(arg.ReplaceAllString(statement, "@${1}")), ";")
 		}
 	}

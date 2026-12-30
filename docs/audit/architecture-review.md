@@ -231,7 +231,13 @@ Der lokale Prozess startet mit einem privaten Datenverzeichnis und exklusivem OS
 
 R-14 wurde mit gepinntem Go 1.26.12 und `govulncheck` 1.11.0 nachgeprüft. Der Go-Quellscan und der Scan des erzeugten macOS-arm64-Binarys melden keine Befunde. Die Etappe 4.2 setzt am bestehenden Prozess-Lock und am Akteur im Request-Kontext an. [Prüfprotokoll](verification-report.md#etappe-41--laufzeit-und-sicherheit)
 
-## 8. Historische Freigabeempfehlung nach Etappe 4.0
+## 8. Stand nach Etappe 4.2
+
+Der produktive Start initialisiert Schema 2 vor der HTTP-Bereitschaft. Die Migration 00002 führt den vorhandenen Tabellenumbau, die Integritätsprüfung und die Goose-Versionsbuchung in derselben SQLite-Transaktion aus. Der zentrale Writer koppelt Fachänderung, Revisions-CAS und Audit. Das installationsweite Operation-Id-Replay verwendet den in Etappe 4.0 ergänzten Index. Die Owner-Quittung bleibt an die aktuelle Berechtigung und den vorhandenen Projekt-Auditbestand gebunden.
+
+Der abgestürzte Testschreiber, konkurrierende Befehle und ein absichtlich fehlgeschlagener Audit-Insert wurden mit echten SQLite-Dateien geprüft. Der separate Reader prüft Mitgliedschaft und Stand im gleichen Snapshot. Etappe 4.3 kann auf diesem Kern die lokale Sitzung an den gespeicherten Installationsakteur anbinden und die Projektoperationen freischalten. [Prüfprotokoll Etappe 4.2](verification-report.md#etappe-42--sqlite-und-transaktionen)
+
+## 9. Historische Freigabeempfehlung nach Etappe 4.0
 
 **Empfehlung: `GO` für Etappe 4.1 (Go-Backend-Grundstruktur, Chi-Router und Loopback-Sicherheit gemäß ADR 0012).**
 

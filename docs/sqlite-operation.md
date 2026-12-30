@@ -16,6 +16,20 @@ Die Beispiel-URI enthält die Einstellungen des Writers mit maschinell maskierte
 
 Bei Überwachung `PRAGMA quick_check` für einfache Routineprüfungen, `PRAGMA integrity_check` sowie separat `PRAGMA foreign_key_check` nach Migration und beim Restore ausführen. Journal und Sperren bleiben auf dem gleichen lokalen Dateisystem. SQLite-Datei und WAL werden weder über ein Netzlaufwerk gemeinsam genutzt noch mit einer zweiten aktiven Instanz synchronisiert.
 
+## Umsetzung in Etappe 4.2
+
+Der Anwendungsstart hält `radix.lock` für die gesamte Datenbank- und HTTP-Laufzeit. `genealogy.db` wird im privaten Anwendungsdatenverzeichnis angelegt. Der lokale SQLite-Treiber ist modernc.org/sqlite 1.64.0 mit SQLite 3.54.1. Der Start prüft eine vorhandene Datenbank zunächst lesend, einschließlich ihrer Goose-Historie. Eine neuere Version oder eine fremde Datenbank mit vorhandenem Schema wird abgewiesen. Die produktiven Pools öffnen ausschließlich die festgelegte Datei. Nach Bedarf verwaltet SQLite die üblichen WAL- und SHM-Begleitdateien.
+
+| Einstellung | Umsetzung und Wirkung |
+| --- | --- |
+| Writer | Eine offene und eine inaktive Verbindung. `BEGIN IMMEDIATE` reserviert die Schreibsperre vor der ersten Abfrage. Weitere Radix-Writer warten kontextgesteuert im Go-Pool. |
+| Reader | Maximal vier offene und vier inaktive Verbindungen. `mode=ro` und `query_only=ON` sichern den Leseweg. Eine DEFERRED-Transaktion liefert Rollenprüfung und Daten aus demselben WAL-Snapshot. |
+| Fremdschlüssel und Wartezeit | `foreign_keys=ON` und `busy_timeout=5000` über die DSN für jede produktive Verbindung, auch nach deren Erneuerung. Externe Sperren bleiben zeitlich begrenzt. Ein Abbruch im übergebenen Kontext verwirft die Transaktion. |
+| WAL und Haltbarkeit | `journal_mode=WAL`, pro Writer-Commit `synchronous=FULL` und automatische Checkpoints ab 1000 WAL-Seiten. FULL priorisiert die Haltbarkeit gegenüber weniger Synchronisationen. Lange Reader-Snapshots können das Rücksetzen der WAL-Datei verzögern. SQLite verwaltet den Checkpoint beim Schließen der letzten Verbindung. |
+| Startup-Prüfung | `quick_check(1)`, `foreign_key_check` und Schema-Sentinels vor HTTP-Bereitschaft. Der Start prüft die erwarteten PRAGMA-Werte auf beiden Pools. Die Checks können mit dem Bestand länger dauern. |
+
+Goose führt Migration 00001 eingebettet mit aktivierten Fremdschlüsseln aus. Für 00002 läuft ausschließlich eine temporäre Verbindung mit deaktivierter Fremdschlüsselprüfung. Die SQL-Datei bleibt die geprüfte Quelle. Der Adapter übernimmt ihren Up-Tabellenumbau und legt dessen bisherigen Transaktionsrahmen in die eigene IMMEDIATE-Transaktion von Goose. `integrity_check`, `foreign_key_check` und der Versionseintrag liegen dadurch innerhalb derselben Commit-Grenze. Eine kollidierende Operations-ID in einer alten Datenbank bricht die Hochstufung ab. Der temporäre Pool wird geschlossen, bevor die produktiven Pools geöffnet werden. Vorwärtsmigrationen sind der automatische Pfad. Die automatische Vorab-Sicherung gehört zur späteren Freigabe des Installers. [SQLite WAL](https://sqlite.org/wal.html) · [SQLite PRAGMAs](https://sqlite.org/pragma.html) · [Goose Provider](https://pkg.go.dev/github.com/pressly/goose/v3@v3.24.3#Provider)
+
 ## Schreibvorgänge und Revisionen
 
 1. Im Writer eine kurze IMMEDIATE-Transaktion öffnen. Autorisierung, erwartete Projekt-Revision und ggf. bereits erfolgreiche Operations-ID gegen denselben Stand prüfen. Bei gleicher wiederholter UID muss die fachliche Operation identisch sein. Go hält dafür eine geeignete Befehlskennung bzw. einen kompakten Vergleichswert im Änderungssatz.

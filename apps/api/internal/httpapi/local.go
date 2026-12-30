@@ -36,12 +36,10 @@ func LocalHandler(host string, session *auth.LocalSession, assets fs.FS, logger 
 		writeMethodNotAllowed(w, allowed...)
 	})
 	HandlerWithOptions(Unimplemented{}, ChiServerOptions{
-		BaseURL:     apiPrefix,
-		BaseRouter:  api,
-		Middlewares: []MiddlewareFunc{pendingOperation},
-		ErrorHandlerFunc: func(w http.ResponseWriter, _ *http.Request, _ error) {
-			invalidRequest.write(w)
-		},
+		BaseURL:          apiPrefix,
+		BaseRouter:       api,
+		Middlewares:      []MiddlewareFunc{pendingOperation},
+		ErrorHandlerFunc: writeBindingError,
 	})
 
 	frontend := frontendHandler(assets)

@@ -1,9 +1,13 @@
 package httpapi
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"strings"
+
+	"radix.local/api/internal/database"
 )
 
 type problem struct {
@@ -27,6 +31,10 @@ var (
 )
 
 func (p problem) write(w http.ResponseWriter) {
+	p.writeWithRevision(w, nil)
+}
+
+func (p problem) writeWithRevision(w http.ResponseWriter, current *Revision) {
 	w.Header().Set("Content-Type", "application/problem+json")
 	w.Header().Set("Cache-Control", "no-store")
 	if p.code == ProblemCodeSessionRequired {
@@ -35,10 +43,54 @@ func (p problem) write(w http.ResponseWriter) {
 	w.WriteHeader(p.status)
 	_ = json.NewEncoder(w).Encode(Problem{
 		Code: p.code, Type: "/api/problems/" + string(p.code), Status: p.status, Title: p.title,
+		CurrentRevision: current,
 	})
 }
 
 func writeMethodNotAllowed(w http.ResponseWriter, methods ...string) {
 	w.Header().Set("Allow", strings.Join(methods, ", "))
 	methodNotAllowed.write(w)
+}
+
+func writeOperationError(w http.ResponseWriter, err error) {
+	var revision *database.RevisionConflict
+	var stale *database.CursorStale
+	switch {
+	case errors.As(err, &revision):
+		problem{http.StatusPreconditionFailed, ProblemCodeRevisionConflict, "Der Projektstand hat sich geändert"}.
+			writeWithRevision(w, &revision.Current)
+	case errors.As(err, &stale):
+		problem{http.StatusConflict, ProblemCodeCursorStale, "Der Abfragestand hat sich geändert"}.
+			writeWithRevision(w, &stale.Current)
+	case errors.Is(err, database.ErrRevisionRequired):
+		problem{http.StatusPreconditionRequired, ProblemCodeRevisionRequired, "Projekt-Revision erforderlich"}.write(w)
+	case errors.Is(err, database.ErrOperationReused):
+		problem{http.StatusConflict, ProblemCodeOperationIdReused, "Operations-ID bereits vergeben"}.write(w)
+	case errors.Is(err, database.ErrInvalidCursor):
+		problem{http.StatusBadRequest, ProblemCodeInvalidCursor, "Ungültiger Cursor"}.write(w)
+	case errors.Is(err, database.ErrInvalidCommand):
+		invalidRequest.write(w)
+	case errors.Is(err, database.ErrNotFound):
+		notFound.write(w)
+	case errors.Is(err, database.ErrInactiveActor):
+		sessionRequired.write(w)
+	case errors.Is(err, database.ErrPermissionDenied):
+		problem{http.StatusForbidden, ProblemCodePermissionDenied, "Projektrolle reicht nicht aus"}.write(w)
+	case errors.Is(err, database.ErrBusy):
+		w.Header().Set("Retry-After", "1")
+		problem{http.StatusServiceUnavailable, ProblemCodeTemporarilyUnavailable, "Datenbank ist vorübergehend belegt"}.write(w)
+	case errors.Is(err, context.DeadlineExceeded), errors.Is(err, context.Canceled):
+		problem{http.StatusServiceUnavailable, ProblemCodeTemporarilyUnavailable, "Anfrage vorübergehend nicht verfügbar"}.write(w)
+	default:
+		internalError.write(w)
+	}
+}
+
+func writeBindingError(w http.ResponseWriter, _ *http.Request, err error) {
+	var missing *RequiredHeaderError
+	if errors.As(err, &missing) && strings.EqualFold(missing.ParamName, "If-Project-Revision") {
+		writeOperationError(w, database.ErrRevisionRequired)
+		return
+	}
+	invalidRequest.write(w)
 }

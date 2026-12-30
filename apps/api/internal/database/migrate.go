@@ -1,0 +1,225 @@
+package database
+
+import (
+	"context"
+	"database/sql"
+	"embed"
+	"errors"
+	"fmt"
+	"io/fs"
+	"strings"
+
+	"github.com/pressly/goose/v3"
+)
+
+const (
+	SchemaVersion = 2
+	rebuildFile   = "00002_audit_refinements.sql"
+)
+
+//go:embed migrations/*.sql
+var migrations embed.FS
+
+func migrate(ctx context.Context, path string) error {
+	version, err := inspectSchema(ctx, path)
+	if err != nil {
+		return fmt.Errorf("SQLite-Schema prüfen: %w", classify(err))
+	}
+	if err := activateWAL(ctx, path, version); err != nil {
+		return fmt.Errorf("SQLite vorbereiten: %w", classify(err))
+	}
+	if version < SchemaVersion {
+		if err := runRebuild(ctx, path); err != nil {
+			return fmt.Errorf("SQLite-Migration %05d: %w", SchemaVersion, classify(err))
+		}
+	}
+	return nil
+}
+
+func inspectSchema(ctx context.Context, path string) (int, error) {
+	probe, err := openPool(path, "ro", 1, true)
+	if err != nil {
+		return 0, err
+	}
+	defer probe.Close()
+
+	var tracked int
+	if err := probe.QueryRowContext(ctx, "SELECT count(*) FROM sqlite_schema WHERE name = 'goose_db_version' AND type = 'table'").Scan(&tracked); err != nil {
+		return 0, err
+	}
+	if tracked == 0 {
+		var objects int
+		if err := probe.QueryRowContext(ctx, "SELECT count(*) FROM sqlite_schema WHERE name NOT GLOB 'sqlite_*'").Scan(&objects); err != nil {
+			return 0, err
+		}
+		if objects != 0 {
+			return 0, ErrIncompatible
+		}
+		return 0, nil
+	}
+
+	var latest int
+	if err := probe.QueryRowContext(ctx, "SELECT max(version_id) FROM goose_db_version WHERE is_applied").Scan(&latest); err != nil {
+		return 0, fmt.Errorf("%w: unlesbare Goose-Versionstabelle: %w", ErrIncompatible, err)
+	}
+	if latest > SchemaVersion {
+		return 0, fmt.Errorf("%w: Schema %d gefunden, maximal Schema %d unterstützt", ErrIncompatible, latest, SchemaVersion)
+	}
+	rows, err := probe.QueryContext(ctx, "SELECT version_id FROM goose_db_version WHERE is_applied ORDER BY version_id")
+	if err != nil {
+		return 0, err
+	}
+	defer rows.Close()
+	next := 0
+	for rows.Next() {
+		var current int
+		if err := rows.Scan(&current); err != nil {
+			return 0, err
+		}
+		if current != next {
+			return 0, fmt.Errorf("%w: ungültige Goose-Historie", ErrIncompatible)
+		}
+		next++
+	}
+	if err := rows.Err(); err != nil {
+		return 0, err
+	}
+	if next != latest+1 {
+		return 0, fmt.Errorf("%w: unvollständige Goose-Historie", ErrIncompatible)
+	}
+	return latest, nil
+}
+
+func activateWAL(ctx context.Context, path string, version int) error {
+	pool, err := openPool(path, "rw", 1, true)
+	if err != nil {
+		return err
+	}
+	defer pool.Close()
+
+	// Verify the existing database before changing its journal mode.
+	if err := integrityCheck(ctx, pool, "PRAGMA quick_check(1)"); err != nil {
+		return err
+	}
+	var journal string
+	if err := pool.QueryRowContext(ctx, "PRAGMA journal_mode = WAL").Scan(&journal); err != nil {
+		return err
+	}
+	if journal != "wal" {
+		return errors.New("WAL-Modus konnte nicht aktiviert werden")
+	}
+	if version >= 1 {
+		return checkSchemaObjects(ctx, pool, version)
+	}
+	provider, err := migrationProvider(pool)
+	if err != nil {
+		return err
+	}
+	_, err = provider.UpTo(ctx, 1)
+	return err
+}
+
+func migrationProvider(pool *sql.DB, options ...goose.ProviderOption) (*goose.Provider, error) {
+	directory, err := fs.Sub(migrations, "migrations")
+	if err != nil {
+		return nil, err
+	}
+	options = append(options, goose.WithDisableGlobalRegistry(true), goose.WithExcludeNames([]string{rebuildFile}))
+	return goose.NewProvider(goose.DialectSQLite3, pool, directory, options...)
+}
+
+func runRebuild(ctx context.Context, path string) error {
+	// This short-lived connection alone has foreign_keys disabled. The writer DSN
+	// supplies BEGIN IMMEDIATE and Goose records version 2 in that same transaction.
+	pool, err := openPool(path, "rw", 1, false)
+	if err != nil {
+		return err
+	}
+	defer pool.Close()
+
+	provider, err := migrationProvider(pool, goose.WithGoMigrations(
+		goose.NewGoMigration(SchemaVersion, &goose.GoFunc{RunTx: rebuild}, nil),
+	))
+	if err != nil {
+		return err
+	}
+	_, err = provider.UpTo(ctx, SchemaVersion)
+	return err
+}
+
+func rebuild(ctx context.Context, tx *sql.Tx) error {
+	data, err := migrations.ReadFile("migrations/" + rebuildFile)
+	if err != nil {
+		return err
+	}
+	up, _, hasDown := strings.Cut(string(data), "\n-- +goose Down\n")
+	_, body, hasBegin := strings.Cut(up, "\nPRAGMA foreign_keys = OFF;\nBEGIN IMMEDIATE;")
+	body, hasEnd := strings.CutSuffix(strings.TrimSpace(body), "COMMIT;\nPRAGMA foreign_keys = ON;")
+	if !hasDown || !hasBegin || !hasEnd {
+		return errors.New("Transaktionsgrenzen der eingebetteten Migration stimmen nicht")
+	}
+	var foreignKeys int
+	if err := tx.QueryRowContext(ctx, "PRAGMA foreign_keys").Scan(&foreignKeys); err != nil {
+		return err
+	}
+	if foreignKeys != 0 {
+		return errors.New("Tabellenumbau benötigt einen isolierten Migrationszugriff")
+	}
+	var duplicates int
+	check := "SELECT EXISTS (SELECT 1 FROM audit_log WHERE operation_id IS NOT NULL GROUP BY operation_id HAVING count(*) > 1)"
+	if err := tx.QueryRowContext(ctx, check).Scan(&duplicates); err != nil {
+		return err
+	}
+	if duplicates != 0 {
+		return fmt.Errorf("%w: mehrfache Operations-ID im bestehenden Audit", ErrIncompatible)
+	}
+	if _, err := tx.ExecContext(ctx, body); err != nil {
+		return err
+	}
+	return integrityCheck(ctx, tx, "PRAGMA integrity_check")
+}
+
+type schemaReader interface {
+	QueryContext(context.Context, string, ...any) (*sql.Rows, error)
+	QueryRowContext(context.Context, string, ...any) *sql.Row
+}
+
+func integrityCheck(ctx context.Context, db schemaReader, check string) error {
+	var status string
+	if err := db.QueryRowContext(ctx, check).Scan(&status); err != nil {
+		return err
+	}
+	if status != "ok" {
+		return ErrCorrupt
+	}
+	rows, err := db.QueryContext(ctx, "PRAGMA foreign_key_check")
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	if rows.Next() {
+		return fmt.Errorf("%w: ungültige Fremdschlüssel", ErrCorrupt)
+	}
+	return rows.Err()
+}
+
+func checkSchemaObjects(ctx context.Context, db schemaReader, version int) error {
+	var count int
+	query := "SELECT count(*) FROM sqlite_schema WHERE type = 'table' AND name IN ('users','projects','project_members','audit_log')"
+	if err := db.QueryRowContext(ctx, query).Scan(&count); err != nil {
+		return err
+	}
+	if count != 4 {
+		return fmt.Errorf("%w: SQLite-Kerntabellen fehlen", ErrIncompatible)
+	}
+	if version == SchemaVersion {
+		query = "SELECT count(*) FROM sqlite_schema WHERE type = 'index' AND name = 'audit_by_operation_id' AND tbl_name = 'audit_log'"
+		if err := db.QueryRowContext(ctx, query).Scan(&count); err != nil {
+			return err
+		}
+		if count != 1 {
+			return fmt.Errorf("%w: SQLite-Auditindex fehlt", ErrIncompatible)
+		}
+	}
+	return nil
+}

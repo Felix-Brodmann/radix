@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"radix.local/api/internal/auth"
+	"radix.local/api/internal/database"
 	"radix.local/api/internal/httpapi"
 )
 
@@ -39,6 +40,16 @@ func Run(ctx context.Context, config Config, version string, assets fs.FS, logge
 	}
 	defer instance.Close()
 
+	store, err := database.Open(ctx, directory)
+	if err != nil {
+		return fmt.Errorf("Datenbank initialisieren: %w", err)
+	}
+	defer func() {
+		if err := store.Close(); err != nil {
+			logger.Error("SQLite-Verbindungen konnten nicht geordnet geschlossen werden")
+		}
+	}()
+
 	listener, err := new(net.ListenConfig).Listen(ctx, "tcp4", config.Listen)
 	if err != nil {
 		if errors.Is(err, syscall.EADDRINUSE) {
@@ -61,7 +72,7 @@ func Run(ctx context.Context, config Config, version string, assets fs.FS, logge
 		ErrorLog: log.New(io.Discard, "", 0),
 	}
 	logger.Info("Radix gestartet", "version", version, "modus", "lokal",
-		"adresse", "http://"+address, "frontend_eingebettet", assets != nil)
+		"adresse", "http://"+address, "frontend_eingebettet", assets != nil, "sqlite_schema", database.SchemaVersion)
 
 	stopped := make(chan error, 1)
 	go func() { stopped <- server.Serve(listener) }()
