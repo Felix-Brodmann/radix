@@ -67,9 +67,9 @@ func testAssets() fstest.MapFS {
 
 func TestLocalBootstrap(t *testing.T) {
 	now := time.Now()
-	sessions := auth.NewLocalSession(func() time.Time { return now })
+	sessions := auth.NewLocalSession(testID, func() time.Time { return now })
 	var logs bytes.Buffer
-	handler := LocalHandler(testHost, sessions, testAssets(), slog.New(slog.NewTextHandler(&logs, &slog.HandlerOptions{Level: slog.LevelDebug})))
+	handler := LocalHandler(testHost, sessions, testAssets(), slog.New(slog.NewTextHandler(&logs, &slog.HandlerOptions{Level: slog.LevelDebug})), nil)
 	token := sessions.IssueLaunch()
 	launchPath := "/auth/local?token=" + token
 
@@ -175,8 +175,8 @@ func TestLocalBootstrap(t *testing.T) {
 }
 
 func TestLocalAPISecurityAndRouting(t *testing.T) {
-	sessions := auth.NewLocalSession(time.Now)
-	handler := LocalHandler(testHost, sessions, testAssets(), slog.New(slog.NewTextHandler(io.Discard, nil)))
+	sessions := auth.NewLocalSession(testID, time.Now)
+	handler := LocalHandler(testHost, sessions, testAssets(), slog.New(slog.NewTextHandler(io.Discard, nil)), nil)
 	id, _ := sessions.RedeemLaunch(sessions.IssueLaunch())
 	cookie := &http.Cookie{Name: auth.CookieName, Value: id}
 	get := "/api/v1/trees"
@@ -269,7 +269,7 @@ func (repeatingBody) Read(p []byte) (int, error) {
 func TestLocalFrontendAndInternalError(t *testing.T) {
 	var logs bytes.Buffer
 	logger := slog.New(slog.NewTextHandler(&logs, nil))
-	handler := LocalHandler(testHost, auth.NewLocalSession(time.Now), testAssets(), logger)
+	handler := LocalHandler(testHost, auth.NewLocalSession(testID, time.Now), testAssets(), logger, nil)
 	for _, path := range []string{"/", "/personen", "/personen/profil", "/personen/"} {
 		out := testRequest(handler, http.MethodGet, path, nil, nil, nil)
 		if out.Code != http.StatusOK || !strings.HasPrefix(out.Header().Get("Content-Type"), "text/html") ||
@@ -318,7 +318,7 @@ func TestLocalFrontendAndInternalError(t *testing.T) {
 }
 
 func TestLocalRequestContext(t *testing.T) {
-	sessions := auth.NewLocalSession(time.Now)
+	sessions := auth.NewLocalSession(testID, time.Now)
 	local := localHandler{origin: testOrigin, session: sessions}
 	id, _ := sessions.RedeemLaunch(sessions.IssueLaunch())
 	request := httptest.NewRequest(http.MethodGet, "/api/v1/trees", nil)
@@ -328,7 +328,7 @@ func TestLocalRequestContext(t *testing.T) {
 
 	local.serveAPI(httptest.NewRecorder(), request.WithContext(ctx), http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
 		principal, ok := auth.PrincipalFromContext(r.Context())
-		if !ok || principal != auth.LocalOwner {
+		if !ok || principal.UserID != testID {
 			t.Fatal("local identity missing from request context")
 		}
 		cancel()

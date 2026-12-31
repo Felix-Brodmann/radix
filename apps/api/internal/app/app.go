@@ -50,6 +50,11 @@ func Run(ctx context.Context, config Config, version string, assets fs.FS, logge
 		}
 	}()
 
+	actorID, err := store.LocalActor(ctx)
+	if err != nil {
+		return fmt.Errorf("Lokalen Akteur initialisieren: %w", err)
+	}
+
 	listener, err := new(net.ListenConfig).Listen(ctx, "tcp4", config.Listen)
 	if err != nil {
 		if errors.Is(err, syscall.EADDRINUSE) {
@@ -60,9 +65,9 @@ func Run(ctx context.Context, config Config, version string, assets fs.FS, logge
 	defer listener.Close()
 
 	address := listener.Addr().String()
-	session := auth.NewLocalSession(time.Now)
+	session := auth.NewLocalSession(actorID, time.Now)
 	server := &http.Server{
-		Handler:           httpapi.LocalHandler(address, session, assets, logger),
+		Handler:           httpapi.LocalHandler(address, session, assets, logger, store),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       30 * time.Second,
 		WriteTimeout:      45 * time.Second,

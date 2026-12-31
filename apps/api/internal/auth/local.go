@@ -14,10 +14,9 @@ const (
 	LaunchTTL  = 120 * time.Second
 )
 
-type Principal uint8
-
-// LocalOwner denotes the local actor. Persistence resolves it to the local users row.
-const LocalOwner Principal = 1
+type Principal struct {
+	UserID string
+}
 
 type principalKey struct{}
 
@@ -32,6 +31,7 @@ func PrincipalFromContext(ctx context.Context) (Principal, bool) {
 
 type LocalSession struct {
 	sessionID string
+	principal Principal
 	now       func() time.Time
 
 	mu        sync.Mutex
@@ -39,8 +39,8 @@ type LocalSession struct {
 	expiresAt time.Time
 }
 
-func NewLocalSession(now func() time.Time) *LocalSession {
-	return &LocalSession{sessionID: randomID(), now: now}
+func NewLocalSession(userID string, now func() time.Time) *LocalSession {
+	return &LocalSession{sessionID: randomID(), principal: Principal{UserID: userID}, now: now}
 }
 
 func randomID() string {
@@ -75,7 +75,7 @@ func (s *LocalSession) RedeemLaunch(id string) (string, bool) {
 
 func (s *LocalSession) Authenticate(id string) (Principal, bool) {
 	if subtle.ConstantTimeCompare([]byte(id), []byte(s.sessionID)) != 1 {
-		return 0, false
+		return Principal{}, false
 	}
-	return LocalOwner, true
+	return s.principal, s.principal.UserID != ""
 }

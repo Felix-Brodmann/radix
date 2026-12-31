@@ -30,6 +30,10 @@ Der Anwendungsstart hält `radix.lock` für die gesamte Datenbank- und HTTP-Lauf
 
 Goose führt Migration 00001 eingebettet mit aktivierten Fremdschlüsseln aus. Für 00002 läuft ausschließlich eine temporäre Verbindung mit deaktivierter Fremdschlüsselprüfung. Die SQL-Datei bleibt die geprüfte Quelle. Der Adapter übernimmt ihren Up-Tabellenumbau und legt dessen bisherigen Transaktionsrahmen in die eigene IMMEDIATE-Transaktion von Goose. `integrity_check`, `foreign_key_check` und der Versionseintrag liegen dadurch innerhalb derselben Commit-Grenze. Eine kollidierende Operations-ID in einer alten Datenbank bricht die Hochstufung ab. Der temporäre Pool wird geschlossen, bevor die produktiven Pools geöffnet werden. Vorwärtsmigrationen sind der automatische Pfad. Die automatische Vorab-Sicherung gehört zur späteren Freigabe des Installers. [SQLite WAL](https://sqlite.org/wal.html) · [SQLite PRAGMAs](https://sqlite.org/pragma.html) · [Goose Provider](https://pkg.go.dev/github.com/pressly/goose/v3@v3.24.3#Provider)
 
+## Schema 3 und lokaler Akteur
+
+Etappe 4.3 ergänzt die eingebettete Goose-Migration 00003. Die Spalte `users.local_actor` markiert den lokalen Benutzer direkt. Ein partieller eindeutiger Index erzwingt die Einzelidentität. Der Start provisioniert und liest sie nach der Migration im IMMEDIATE-Writer und bindet sie vor dem HTTP-Start an die Sitzung. Ein deaktivierter lokaler Benutzer blockiert die Initialisierung. Ältere Datenbanken erhalten ihre vorhandenen Benutzer und Beziehungen. Fehlt eine lokale Markierung, entsteht ein neuer Benutzer mit leerer Projektmitgliedschaft.
+
 ## Schreibvorgänge und Revisionen
 
 1. Im Writer eine kurze IMMEDIATE-Transaktion öffnen. Autorisierung, erwartete Projekt-Revision und ggf. bereits erfolgreiche Operations-ID gegen denselben Stand prüfen. Bei gleicher wiederholter UID muss die fachliche Operation identisch sein. Go hält dafür eine geeignete Befehlskennung bzw. einen kompakten Vergleichswert im Änderungssatz.

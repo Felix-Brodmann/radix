@@ -38,8 +38,8 @@ Ziel der ersten produktiven Version (Abschluss nach Etappe 7) ist eine **zuverl�
 | --- | --- | ---: | ---: | ---: | ---: | ---: | --- |
 | **4.0** | Architekturkorrekturen (`00002`, OpenAPI, `sqlc`-Pin, Regressionstests) | 0 | 0 | 0 | 0 | **0** | **Abgeschlossen (Etappe 4.0)** |
 | **4.1** | Go-Backend-Grundstruktur, Sicherheit (ADR 0012) & Lebenszyklus | 0 | 0 | 0 | 0 | **0** | Abgenommen. Startfähiges Loopback-Binary mit React, `/auth/local` und `/healthz`. |
-| **4.2** | SQLite-Pools, Goose-Embed, Transaktions-, Revisions- & Replay-Kern | 0 | 0 | 0 | 0 | **0** | Verifizierter Writer/Reader-Kern, Audit, Replay und Cursor. Zur Abnahme. |
-| **4.3** | Projektverwaltung und persistierter lokaler Akteur | 5 | 0 | 0 | 0 | **5** | Erste produktive Projekt-API unter `/api/v1/trees` |
+| **4.2** | SQLite-Pools, Goose-Embed, Transaktions-, Revisions- & Replay-Kern | 0 | 0 | 0 | 0 | **0** | Abgenommen. Verifizierter Writer/Reader-Kern, Audit, Replay und Cursor. |
+| **4.3** | Projektverwaltung und persistierter lokaler Akteur | 5 | 0 | 0 | 0 | **5** | Produktive Projekt-API unter `/api/v1/trees` und lokaler Akteur. Zur Abnahme. |
 | **4.4** | Personen, Namen, Fachfragen, Aussagen & Präferenzen (Basis) | 16 | 0 | 0 | 0 | **16** | Erster genealogischer Kern-Vertikalschnitt |
 | **4.5** | Familienverbände, Partnerschaftsepisoden, Elternschaft & Geschwister | 13 | 2 | 0 | 0 | **15** | Vollständige Verwandtschaft + DAG-Zykluspfade |
 | **4.6** | Ereignisse, historische Kalenderlogik, Zeitleiste & Orte | 16 | 1 | 0 | 0 | **17** | Biografie, Kalenderarithmetik, historische Orte |
@@ -95,7 +95,7 @@ Ziel der ersten produktiven Version (Abschluss nach Etappe 7) ist eine **zuverl�
 - **Domänenkonzepte:** Projekt, Projektisolation, lokale Eigentümerschaft, Revisionsstart.
 - **Tabellen:** `users`, `projects`, `project_members`, `audit_log` (+ Zählungen über Kerntabellen).
 - **SQL-Abfragen:** `ListUserProjects`, `GetProjectOverview`, `GetProjectCounts`, `CreateProject`, `UpdateProject`, `DeleteProject`.
-- **API-Operationen (5 MVP):** `listTrees`, `createTree`, `getTree`, `updateTree`, `deleteTree`. *(Server-Mitglieder-Ops 6–9 bewusst zurückgestellt bis Etappe 8; nicht implementierte Routen liefern klar `501` oder sind explizit dokumentiert).*
+- **API-Operationen (5 MVP):** `listTrees`, `createTree`, `getTree`, `updateTree`, `deleteTree`. *(Server-Mitglieder-Ops 6–9 bewusst zurückgestellt bis Etappe 8; ausstehende Routen liefern `503 temporarily_unavailable`).*
 - **Fachlogik & Sicherheit:** Projektisolation (fremde `treeId` → 404, zu geringe Rolle → 403), Fokus-FK-Prüfung, Bestätigungsheader-Pflicht bei Delete, globale `Operation-Id`-Prüfung bei `createTree`.
 - **Tests:** HTTP-Integrationstests inkl. Replay von `createTree`, `412 revision_conflict`, `428 revision_required`, Projektlöschung ohne Bestätigungsheader (400), Kaskade lässt zweites Projekt intakt; Smoke-Test des kompilierten Binarys mit eingebettetem Frontend.
 - **Abnahmekriterien:** Go-Binary startet lokal, liefert statische UI + funktionierende `/api/v1/trees`-API, Daten überleben Neustart.

@@ -44,7 +44,8 @@ const test = base.extend<{ radix: Radix }>({
 async function requestTrees(page: Page) {
   return page.evaluate(async () => {
     const res = await fetch('/api/v1/trees')
-    return { status: res.status, type: res.headers.get('content-type'), code: (await res.json()).code as string }
+    const body = await res.json()
+    return { status: res.status, type: res.headers.get('content-type'), code: body.code, items: body.items }
   })
 }
 
@@ -70,21 +71,18 @@ test('Browser-Bootstrap setzt ein Strict-Cookie, räumt den Link auf und schütz
   expect(await page.evaluate(() => document.referrer.includes('token='))).toBe(false)
   expect(referrers.every((referrer) => !referrer.includes('token='))).toBe(true)
 
-  await expect(page.getByRole('alert')).toHaveText(/in dieser Backend-Etappe noch nicht verfügbar/)
-  const retryResponse = page.waitForResponse((response) =>
-    new URL(response.url()).pathname === '/api/v1/trees' && response.request().method() === 'GET')
-  await page.getByRole('button', { name: 'Erneut versuchen' }).click()
-  expect((await retryResponse).status()).toBe(503)
-  expect(await requestTrees(page)).toEqual({ status: 503, type: 'application/problem+json', code: 'temporarily_unavailable' })
+  await expect(page.getByRole('status')).toHaveText(/Projekt-API ist verfügbar/)
+  expect(await requestTrees(page)).toEqual({ status: 200, type: 'application/json', items: [] })
   const sameOriginWrite = await page.evaluate(async () => {
     const res = await fetch('/api/v1/trees', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'Operation-Id': '01939cc9-0800-7000-8000-000000000001' },
       body: JSON.stringify({ name: 'Synthetisches Testprojekt' }),
     })
-    return { status: res.status, code: (await res.json()).code as string }
+    const receipt = await res.json()
+    return { status: res.status, revision: receipt.revision, location: res.headers.get('Location') }
   })
-  expect(sameOriginWrite).toEqual({ status: 503, code: 'temporarily_unavailable' })
+  expect(sameOriginWrite).toMatchObject({ status: 201, revision: 1, location: expect.stringMatching(/^\/api\/v1\/trees\//) })
 
   const replay = await context.request.get(radix.link, { maxRedirects: 0 })
   expect(replay.status()).toBe(401)
@@ -92,7 +90,7 @@ test('Browser-Bootstrap setzt ein Strict-Cookie, räumt den Link auf und schütz
   const fresh = await radix.renew()
   await page.goto(fresh)
   await expect(page).toHaveURL(radix.origin + '/')
-  expect(await requestTrees(page)).toMatchObject({ status: 503 })
+  expect(await requestTrees(page)).toMatchObject({ status: 200, items: [{ name: 'Synthetisches Testprojekt', role: 'owner' }] })
   await context.clearCookies()
   expect(await requestTrees(page)).toMatchObject({ status: 401 })
 })
@@ -156,7 +154,7 @@ test('CGO-freies Binary liefert React, Fonts und direkte Navigation ohne MSW', a
     const html = await page.goto(radix.origin + '/personen')
     expect(html?.headers()['cache-control']).toBe('no-store')
     expect(html?.headers()['content-security-policy']).toContain("script-src 'self'")
-    await expect(page.getByRole('alert')).toHaveText(/in dieser Backend-Etappe noch nicht verfügbar/)
+    await expect(page.getByRole('status')).toHaveText(/Projekt-API ist verfügbar/)
     await expect.poll(() => page.evaluate(() => document.documentElement.classList.contains('dark'))).toBe(colorScheme === 'dark')
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width)
     await page.evaluate(() => document.fonts.ready.then(() => undefined))

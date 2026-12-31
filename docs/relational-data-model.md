@@ -94,7 +94,7 @@ Alle Tabellen sind STRICT. Typkürzel sind **T** TEXT, **I** INTEGER und **R** R
 
 | Tabelle und Verantwortung | Weitere Spalten und Werte | Fachregeln, FKs und Zugriff |
 | --- | --- | --- |
-| `users` · Installationsakteure | `id T`, `display_name T`, `state T=active`, `created_at I=UTC` | PK ID. Aktiv oder deaktiviert. Mitgliedschaft und Audit schützen referenzierte Akteure. |
+| `users` · Installationsakteure | `id T`, `display_name T`, `state T=active`, `created_at I=UTC`, `local_actor I=0` | PK ID. Aktiv oder deaktiviert. Ein partieller eindeutiger Index erlaubt ab Schema 3 genau eine lokale Markierung. Mitgliedschaft und Audit schützen referenzierte Akteure. |
 | `projects` · Besitzgrenze | `id T`, `name T`, `description T?`, `focus_person_id T?`, `revision I=0`, `created_at I=UTC` | PK ID und nichtnegativer Revisionsstand. Der Fokus referenziert eine Person desselben Projekts. |
 | `project_members` · Zugriff | `user_id T`, `role T`, `created_at I=UTC` | PK Projekt+Benutzer mit FK auf Benutzer. Rollen `owner/editor/viewer`. Umkehrindex nach Benutzer. |
 | `persons` · aktive Identität | `created_at I=UTC` | UUID-Liste je Projekt über eindeutigen Projektschlüssel. Trigger schützen Identität und reservierte Alt-IDs. |

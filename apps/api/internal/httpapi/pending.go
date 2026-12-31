@@ -14,45 +14,53 @@ const (
 	mediaLimit = 51 << 20
 )
 
-// pendingOperation is attached to matched generated operations after Chi has bound
-// transport parameters. It is replaced by the corresponding handler as features land.
-func pendingOperation(_ http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		upload := r.Method == http.MethodPost && r.Pattern == apiPrefix+"/trees/{treeId}/media"
-		limit := int64(jsonLimit)
-		if upload {
-			limit = mediaLimit
-		}
-		if r.ContentLength > limit {
-			bodyTooLarge.write(w)
-			return
-		}
-		if r.Body != nil && r.Body != http.NoBody {
-			r.Body = http.MaxBytesReader(w, r.Body, limit)
-			defer r.Body.Close()
-		}
-		if r.Method == http.MethodPost || r.Method == http.MethodPut {
-			if !checkPendingBody(w, r, upload) {
+// operationTransport applies size and format checks to matched generated routes.
+func operationTransport(projectsEnabled bool) MiddlewareFunc {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			upload := r.Method == http.MethodPost && r.Pattern == apiPrefix+"/trees/{treeId}/media"
+			limit := int64(jsonLimit)
+			if upload {
+				limit = mediaLimit
+			}
+			if r.ContentLength > limit {
+				bodyTooLarge.write(w)
 				return
 			}
-		} else if r.Body != nil && r.Body != http.NoBody {
-			if _, err := io.Copy(io.Discard, r.Body); err != nil {
-				writeBodyError(w, err)
+			if r.Body != nil && r.Body != http.NoBody {
+				r.Body = http.MaxBytesReader(w, r.Body, limit)
+				defer r.Body.Close()
+			}
+			active := projectsEnabled && (r.Pattern == apiPrefix+"/trees" || r.Pattern == apiPrefix+"/trees/{treeId}")
+			if r.Method == http.MethodPost || r.Method == http.MethodPut {
+				if active {
+					if validOperationBody(w, r, "application/json") {
+						next.ServeHTTP(w, r)
+					}
+					return
+				}
+				if !checkPendingBody(w, r, upload) {
+					return
+				}
+			} else if r.Body != nil && r.Body != http.NoBody {
+				if _, err := io.Copy(io.Discard, r.Body); err != nil {
+					writeBodyError(w, err)
+					return
+				}
+				invalidRequest.write(w)
 				return
 			}
-			invalidRequest.write(w)
-			return
-		}
-		operationPending.write(w)
-	})
+			if active {
+				next.ServeHTTP(w, r)
+				return
+			}
+			operationPending.write(w)
+		})
+	}
 }
 
-func checkPendingBody(w http.ResponseWriter, r *http.Request, upload bool) bool {
-	contentType, params, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
-	want := "application/json"
-	if upload {
-		want = "multipart/form-data"
-	}
+func validOperationBody(w http.ResponseWriter, r *http.Request, want string) bool {
+	contentType, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
 	if err != nil || contentType != want || len(r.Header.Values("Content-Type")) != 1 ||
 		len(r.Header.Values("Content-Encoding")) != 0 {
 		unsupportedMediaType.write(w)
@@ -62,7 +70,19 @@ func checkPendingBody(w http.ResponseWriter, r *http.Request, upload bool) bool 
 		invalidRequest.write(w)
 		return false
 	}
+	return true
+}
+
+func checkPendingBody(w http.ResponseWriter, r *http.Request, upload bool) bool {
+	want := "application/json"
 	if upload {
+		want = "multipart/form-data"
+	}
+	if !validOperationBody(w, r, want) {
+		return false
+	}
+	if upload {
+		_, params, _ := mime.ParseMediaType(r.Header.Get("Content-Type"))
 		if params["boundary"] == "" {
 			invalidRequest.write(w)
 			return false

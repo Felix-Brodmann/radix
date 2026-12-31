@@ -13,8 +13,9 @@ import (
 )
 
 const (
-	SchemaVersion = 2
-	rebuildFile   = "00002_audit_refinements.sql"
+	SchemaVersion  = 3
+	rebuildVersion = 2
+	rebuildFile    = "00002_audit_refinements.sql"
 )
 
 //go:embed migrations/*.sql
@@ -28,8 +29,13 @@ func migrate(ctx context.Context, path string) error {
 	if err := activateWAL(ctx, path, version); err != nil {
 		return fmt.Errorf("SQLite vorbereiten: %w", classify(err))
 	}
-	if version < SchemaVersion {
+	if version < rebuildVersion {
 		if err := runRebuild(ctx, path); err != nil {
+			return fmt.Errorf("SQLite-Migration %05d: %w", rebuildVersion, classify(err))
+		}
+	}
+	if version < SchemaVersion {
+		if err := migrateLocalActor(ctx, path); err != nil {
 			return fmt.Errorf("SQLite-Migration %05d: %w", SchemaVersion, classify(err))
 		}
 	}
@@ -119,13 +125,16 @@ func activateWAL(ctx context.Context, path string, version int) error {
 	return err
 }
 
-func migrationProvider(pool *sql.DB, options ...goose.ProviderOption) (*goose.Provider, error) {
+func migrationProvider(pool *sql.DB) (*goose.Provider, error) {
 	directory, err := fs.Sub(migrations, "migrations")
 	if err != nil {
 		return nil, err
 	}
-	options = append(options, goose.WithDisableGlobalRegistry(true), goose.WithExcludeNames([]string{rebuildFile}))
-	return goose.NewProvider(goose.DialectSQLite3, pool, directory, options...)
+	return goose.NewProvider(goose.DialectSQLite3, pool, directory,
+		goose.WithDisableGlobalRegistry(true),
+		goose.WithExcludeNames([]string{rebuildFile}),
+		goose.WithGoMigrations(goose.NewGoMigration(rebuildVersion, &goose.GoFunc{RunTx: rebuild}, nil)),
+	)
 }
 
 func runRebuild(ctx context.Context, path string) error {
@@ -137,14 +146,28 @@ func runRebuild(ctx context.Context, path string) error {
 	}
 	defer pool.Close()
 
-	provider, err := migrationProvider(pool, goose.WithGoMigrations(
-		goose.NewGoMigration(SchemaVersion, &goose.GoFunc{RunTx: rebuild}, nil),
-	))
+	provider, err := migrationProvider(pool)
 	if err != nil {
 		return err
 	}
-	_, err = provider.UpTo(ctx, SchemaVersion)
+	_, err = provider.UpTo(ctx, rebuildVersion)
 	return err
+}
+
+func migrateLocalActor(ctx context.Context, path string) error {
+	pool, err := openPool(path, "rw", 1, true)
+	if err != nil {
+		return err
+	}
+	defer pool.Close()
+	provider, err := migrationProvider(pool)
+	if err != nil {
+		return err
+	}
+	if _, err := provider.UpTo(ctx, SchemaVersion); err != nil {
+		return err
+	}
+	return integrityCheck(ctx, pool, "PRAGMA integrity_check")
 }
 
 func rebuild(ctx context.Context, tx *sql.Tx) error {
@@ -212,13 +235,22 @@ func checkSchemaObjects(ctx context.Context, db schemaReader, version int) error
 	if count != 4 {
 		return fmt.Errorf("%w: SQLite-Kerntabellen fehlen", ErrIncompatible)
 	}
-	if version == SchemaVersion {
+	if version >= rebuildVersion {
 		query = "SELECT count(*) FROM sqlite_schema WHERE type = 'index' AND name = 'audit_by_operation_id' AND tbl_name = 'audit_log'"
 		if err := db.QueryRowContext(ctx, query).Scan(&count); err != nil {
 			return err
 		}
 		if count != 1 {
 			return fmt.Errorf("%w: SQLite-Auditindex fehlt", ErrIncompatible)
+		}
+	}
+	if version >= SchemaVersion {
+		query = "SELECT count(*) FROM sqlite_schema WHERE type = 'index' AND name = 'users_one_local_actor' AND tbl_name = 'users'"
+		if err := db.QueryRowContext(ctx, query).Scan(&count); err != nil {
+			return err
+		}
+		if count != 1 {
+			return fmt.Errorf("%w: Index für lokalen Akteur fehlt", ErrIncompatible)
 		}
 	}
 	return nil

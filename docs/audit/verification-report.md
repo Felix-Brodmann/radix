@@ -1,4 +1,4 @@
-# Technisches Prüfprotokoll · Etappen 3.5 bis 4.2
+# Technisches Prüfprotokoll · Etappen 3.5 bis 4.3
 
 **Datum:** 29. Dezember 2026 · **Branch:** `feat/data-model` (Basiscommit `ca05cf0`, aktualisiert nach Korrekturpaket Etappe 4.0)
 **Host-Umgebung:** macOS 26.6 (Build `25G5052e`, arm64) · Go `1.26.1 darwin/arm64` · Node.js `v24.10.0` · npm `11.6.0` · Python `3.10.4` (SQLite `3.51.0`) · Docker Engine `29.0.1` (8 CPUs, ~6 GiB RAM)
@@ -158,3 +158,35 @@ Der macOS-Standardbrowseraufruf lieferte auf dem Prüfhost einen Fehler. Der Lau
 | sqlc-Ausgabe | `apps/api/internal/database/schemagen/db.go`, `models.go`, `families.sql.go`, `people.sql.go`, `research.sql.go`, `transactions.sql.go` |
 | HTTP | `apps/api/internal/httpapi/local.go`, `local_test.go`, `problem.go` |
 | Dokumentation | `README.md`, `docs/development-log.md`, `docs/sqlite-operation.md`, `docs/rest-api-persistence.md`, `docs/audit/architecture-review.md`, `docs/audit/roadmap-and-testing.md`, `docs/audit/security-and-operations.md`, `docs/audit/verification-report.md` |
+
+## Etappe 4.3 · Projekt-API und lokaler Akteur
+
+31. Dezember 2026, Branch `feat/go-backend`, Ausgangscommit `86d189b`. Prüfhost macOS arm64, Go 1.26.12, SQLite 3.54.1 über modernc.org/sqlite 1.64.0, Goose 3.24.3, sqlc 1.32.0 und Playwright 1.66.1. Die DB-Tests verwendeten ausschließlich temporäre SQLite-Dateien und synthetische Daten.
+
+| Prüfung | Ausgeführt und beobachtet |
+| --- | --- |
+| Lokaler Akteur und Migrationen | `TestLocalActorStableWithoutAdoptingExistingUsers` prüfte Schema 2 → 3, eine eigene UUIDv7 trotz vorhandener gleichnamiger Benutzer, Wiederverwendung und den deaktivierten Akteur. Die bisherigen Schema- und Integritätstests blieben grün. Die SQL-Dateien 00001 und 00002 sind bytegleich zum Ausgangscommit. |
+| Vollständiger HTTP-Ablauf | `TestProjectWorkflowAcrossProcessRestart` bestand mit echtem Listener, Einmal-Link, SQLite und Programmneustart. Ein separater HTTP-Smoke am kompilierten `bin/radix` bestätigte leere Liste, POST/GET/PUT, Scope Owner, neue Sitzung bei unveränderter Benutzer-ID, dauerhaft gespeicherte Revision 2 und die originale Erstellungsquittung beim Replay nach Neustart. Anschließend lieferte DELETE 204, GET 404 und die Liste wieder `items: []`. |
+| OpenAPI und Fehler | `TestProjectRouterResponsesMatchOpenAPI` validierte Antworten aller fünf produktiven Routen gegen 1.0.0, einschließlich exakter UTC-Millisekunden. `TestProjectRouterInputAndSessionErrors` prüfte explizites `null`, doppelte, unbekannte und ungültige Felder, Header und Cursor, Größenlimit, Content-Type, Host-/Origin-Schutz zusammen mit der bestehenden Security-Suite, 405 und 503. Die 47 bestehenden Workflow-Beispiele und der OpenAPI-Dokumenttest bestanden. |
+| Berechtigungen und Kaskade | `TestProjectRouterRolesCountsAndDeletion` prüfte Viewer und Editor mit 403, Nichtmitglieder mit 404, echte projektgebundene Zähler, Fokusreferenz und redigiertes Audit mit synthetischem vertraulichem Grund. Eine Medienreferenz gab 409 mit Blocker zurück. Bestätigtes Löschen entfernte unter anderem Projektmitgliedschaften, Personenweiterleitungen und Audit; das zweite Projekt blieb erhalten. |
+| Nebenläufigkeit und Atomarität | `TestProjectRouterConcurrencyCursorAndRollback` bestätigte identische Quittungen bei paralleler Anlage, genau einen Edit-Commit bei konkurrierender Vorrevision, Rollback bei gezieltem Audit-Fehler und akteursgebundene Pagination. |
+| Go und SQLite | `CGO_ENABLED=0 go test -count=1 -v ./...`, `CGO_ENABLED=1 go test -race -count=1 ./...` und `CGO_ENABLED=0 go vet -tags=radix_release ./...` bestanden. `PRAGMA integrity_check` ergab `ok`; `foreign_key_check` blieb leer. `RADIX_SCHEMA_BENCH=1 go test -count=1 -v ./internal/database -run '^TestQueryPlansAndSyntheticScale$'` prüfte 100, 5.000 und 50.000 Personen mit 29 Leseabfragen. |
+| Generierung und Pins | `./scripts/sqlc.sh compile` und zweimal `generate` reproduzierten sieben Go-Dateien bytegleich. `go generate ./internal/httpapi`, `npm run api:generate`, `npm run api:check` und `go mod verify` bestanden. Die generierten API-Schnittstellen, beide OpenAPI-Verträge und die bestehenden Abhängigkeitsversionen blieben bytegleich bzw. unverändert. |
+| Release und Schwachstellen | `npm --prefix apps/web run build:radix` und der abschließende Go-Release-Build mit `radix_release` bestanden. `go version -m bin/radix` bestätigte Go 1.26.12 und `CGO_ENABLED=0`. `govulncheck` 1.11.0 meldete im Quellcode mit `-test` und separat mit `-mode binary bin/radix` **keine Befunde**. Der offizielle Datenbankstand wurde am 31. Dezember frisch geladen und weist den 16. Dezember 2026 als Änderungsdatum aus. |
+| GEDCOM | `python3 tests/gedcom/binary_fixtures.py`, `python3 tests/gedcom/check_fixtures.py`, `node tests/gedcom/independent_validator.cjs /tmp/radix-gedcom-validation` und `CGO_ENABLED=0 go test -count=1 -v tests/gedcom/stream_test.go` bestanden, einschließlich 30 Text-Fixtures, acht Binärartefakten und der Stream-Probe mit 50.000 Personenmarkern. |
+| Frontend | `npm run lint`, `npm run typecheck`, `npm run test` mit **28/28** und beide Vite-Betriebsarten bestanden. Der bekannte Hinweis zur Vite-Moduldirektive `use no memo` blieb bestehen. |
+| Browser | **3/3** Release-Browsertests, **1/1** Produktions-Smoke und **54/54** Mock-Browserfälle bestanden. Docker war vor und nach den Läufen wegen fehlendem Socket nicht erreichbar. Die etablierten temporären Overlays verwendeten natives Chromium mit `--single-process --in-process-gpu --disable-gpu`, für Release und Mock je einen neuen Prozess pro Fall. Der Release-Test prüfte die UI bei 1440 × 900 in Hell, 1280 × 800 und 390 × 844 in Dunkel. |
+| Git-Diff | `git diff --check` und Prüfung der generierten Verträge, Migrationshistorie und Lockfiles bestanden. |
+
+**GO für die Abnahme.** Der durchgehend geprüfte Projektablauf belegt Persistenz, Rollenprüfung und die gemeinsamen Commit-Grenzen. Die Laufzeit- und Browserabnahme ist auf macOS arm64 und Chromium begrenzt. Die reguläre Oberfläche nutzt die Projektoperationen bis zu ihrer REST-Migration noch nicht. Datenbanken mit vorhandenen Konten ohne lokale Markierung erhalten einen neuen lokalen Akteur ohne automatische Übertragung vorhandener Mitgliedschaften. Die Bereinigung registrierter Dateien folgt mit dem Medienjournal. Etappe 4.4 baut auf aktiven Projektrollen und `WithProjectRead`/`WithProjectWrite` auf und ergänzt Personen, Namen, Fachfragen, Aussagen und deren Projektionen.
+
+### Dateien der Etappe 4.3
+
+| Bereich | Geändert oder erstellt |
+| --- | --- |
+| Programm und Authentifizierung | `apps/api/internal/app/app.go`, `apps/api/internal/auth/local.go`, `apps/api/cmd/radix/projects_test.go` |
+| SQLite und sqlc | `apps/api/internal/database/migrate.go`, `migrations/00003_local_actor.sql`, `projects.go`, `transactions.go`, `queries/projects.sql`, `schemagen/models.go`, `schemagen/projects.sql.go`, `apps/api/sqlc.yaml` |
+| Datenbanktests | `apps/api/internal/database/performance_test.go`, `schema_test.go`, `store_test.go` |
+| HTTP | `apps/api/internal/httpapi/local.go`, `local_test.go`, `pending.go`, `problem.go`, `projects.go`, `projects_test.go` |
+| Frontend und Browser | `apps/web/src/app/project.tsx`, `apps/web/e2e/local-backend.spec.ts` |
+| Dokumentation | `README.md`, `docs/development-log.md`, `docs/relational-data-model.md`, `docs/rest-api.md`, `docs/rest-api-persistence.md`, `docs/sqlite-operation.md`, `docs/decisions/0012-sicherheit-und-lokale-sitzung.md`, `docs/audit/architecture-review.md`, `docs/audit/roadmap-and-testing.md`, `docs/audit/verification-report.md` |

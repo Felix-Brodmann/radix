@@ -73,7 +73,7 @@ func TestProductionDatabaseLifecycle(t *testing.T) {
 			t.Fatal(err)
 		}
 		scalar(t, store.reader, "SELECT max(version_id) FROM goose_db_version", SchemaVersion)
-		scalar(t, store.reader, "SELECT count(*) FROM goose_db_version", 3)
+		scalar(t, store.reader, "SELECT count(*) FROM goose_db_version", SchemaVersion+1)
 		scalar(t, store.reader, "SELECT count(*) FROM projects", 0)
 		scalar(t, store.reader, "PRAGMA journal_mode", "wal")
 		mustIntegrity(t, store)
@@ -157,7 +157,7 @@ func TestProductionRebuildAndVersionCommit(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer store.Close()
-	scalar(t, store.reader, "SELECT max(version_id) FROM goose_db_version", 2)
+	scalar(t, store.reader, "SELECT max(version_id) FROM goose_db_version", SchemaVersion)
 	scalar(t, store.reader, "SELECT count(*) FROM pragma_table_info('assertions') WHERE name = 'supersedes_id'", 1)
 	scalar(t, store.reader, "SELECT count(*) FROM sqlite_schema WHERE name = 'audit_by_operation_id'", 1)
 	scalar(t, store.reader, "SELECT count(*) FROM questions WHERE id = ?", 1, testID(4))
@@ -276,4 +276,44 @@ func shortContext(t *testing.T) context.Context {
 	ctx, cancel := context.WithTimeout(t.Context(), 100*time.Millisecond)
 	t.Cleanup(cancel)
 	return ctx
+}
+
+func TestLocalActorStableWithoutAdoptingExistingUsers(t *testing.T) {
+	root := testRoot(t)
+	path := filepath.Join(root.Name(), Filename)
+	legacy := fixtureV1(t, root)
+	execute(t, legacy, "INSERT INTO users (id, display_name) VALUES (?, 'Lokaler Benutzer')", testID(91))
+	if err := legacy.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := runRebuild(t.Context(), path); err != nil {
+		t.Fatal(err)
+	}
+	store, err := Open(t.Context(), root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	actor, err := store.LocalActor(t.Context())
+	if err != nil || actor == testID(91) || !validUUID(actor) {
+		t.Fatalf("new local actor did not get a dedicated UUIDv7: %v", err)
+	}
+	scalar(t, store.reader, "SELECT count(*) FROM users", 2)
+	scalar(t, store.reader, "SELECT local_actor FROM users WHERE id=?", 0, testID(91))
+	if err := store.Close(); err != nil {
+		t.Fatal(err)
+	}
+	store, err = Open(t.Context(), root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	again, err := store.LocalActor(t.Context())
+	if err != nil || again != actor {
+		t.Fatalf("local actor changed after database restart: %v", err)
+	}
+	scalar(t, store.reader, "SELECT count(*) FROM users WHERE local_actor=1", 1)
+	execute(t, store.writer, "UPDATE users SET state='disabled' WHERE id=?", actor)
+	if _, err := store.LocalActor(t.Context()); !errors.Is(err, ErrInactiveActor) {
+		t.Fatalf("disabled actor must not be replaced or reactivated: %v", err)
+	}
 }

@@ -35,16 +35,18 @@ func (p problem) write(w http.ResponseWriter) {
 }
 
 func (p problem) writeWithRevision(w http.ResponseWriter, current *Revision) {
+	p.writePayload(w, Problem{CurrentRevision: current})
+}
+
+func (p problem) writePayload(w http.ResponseWriter, payload Problem) {
 	w.Header().Set("Content-Type", "application/problem+json")
 	w.Header().Set("Cache-Control", "no-store")
 	if p.code == ProblemCodeSessionRequired {
 		w.Header().Set("WWW-Authenticate", `Session realm="Radix"`)
 	}
+	payload.Code, payload.Type, payload.Status, payload.Title = p.code, "/api/problems/"+string(p.code), p.status, p.title
 	w.WriteHeader(p.status)
-	_ = json.NewEncoder(w).Encode(Problem{
-		Code: p.code, Type: "/api/problems/" + string(p.code), Status: p.status, Title: p.title,
-		CurrentRevision: current,
-	})
+	_ = json.NewEncoder(w).Encode(payload)
 }
 
 func writeMethodNotAllowed(w http.ResponseWriter, methods ...string) {
@@ -55,6 +57,7 @@ func writeMethodNotAllowed(w http.ResponseWriter, methods ...string) {
 func writeOperationError(w http.ResponseWriter, err error) {
 	var revision *database.RevisionConflict
 	var stale *database.CursorStale
+	var fileReferences *database.ProjectFilesBlockDeletion
 	switch {
 	case errors.As(err, &revision):
 		problem{http.StatusPreconditionFailed, ProblemCodeRevisionConflict, "Der Projektstand hat sich geändert"}.
@@ -68,6 +71,17 @@ func writeOperationError(w http.ResponseWriter, err error) {
 		problem{http.StatusConflict, ProblemCodeOperationIdReused, "Operations-ID bereits vergeben"}.write(w)
 	case errors.Is(err, database.ErrInvalidCursor):
 		problem{http.StatusBadRequest, ProblemCodeInvalidCursor, "Ungültiger Cursor"}.write(w)
+	case errors.Is(err, database.ErrReferenceConflict):
+		problem{http.StatusConflict, ProblemCodeReferenceConflict, "Projektbezug konnte nicht aufgelöst werden"}.write(w)
+	case errors.As(err, &fileReferences):
+		limit := min(len(fileReferences.MediaIDs), 50)
+		more := len(fileReferences.MediaIDs) > limit
+		refs := make([]ResourceRef, 0, limit)
+		for _, id := range fileReferences.MediaIDs[:limit] {
+			refs = append(refs, ResourceRef{Id: id, Kind: "media"})
+		}
+		problem{http.StatusConflict, ProblemCodeDeleteBlocked, "Dateiverweise blockieren die Projektlöschung"}.
+			writePayload(w, Problem{Blockers: &refs, MoreBlockers: &more})
 	case errors.Is(err, database.ErrInvalidCommand):
 		invalidRequest.write(w)
 	case errors.Is(err, database.ErrNotFound):

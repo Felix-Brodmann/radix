@@ -237,7 +237,13 @@ Der produktive Start initialisiert Schema 2 vor der HTTP-Bereitschaft. Die Migra
 
 Der abgestürzte Testschreiber, konkurrierende Befehle und ein absichtlich fehlgeschlagener Audit-Insert wurden mit echten SQLite-Dateien geprüft. Der separate Reader prüft Mitgliedschaft und Stand im gleichen Snapshot. Etappe 4.3 kann auf diesem Kern die lokale Sitzung an den gespeicherten Installationsakteur anbinden und die Projektoperationen freischalten. [Prüfprotokoll Etappe 4.2](verification-report.md#etappe-42--sqlite-und-transaktionen)
 
-## 9. Historische Freigabeempfehlung nach Etappe 4.0
+## 9. Stand nach Etappe 4.3
+
+Die Laufzeitsitzung übernimmt die UUIDv7 des in `users.local_actor` markierten aktiven Benutzers. Die fünf Projektoperationen arbeiten auf dem bestehenden Read-/Write- und Replay-Kern. Die Übersicht gibt redigierte Aktivitätsdaten aus. Nicht erreichbare Projekte liefern 404, sichtbare Projekte mit zu geringer Rolle 403. Projektlöschung erfasst auch Audit und Personenweiterleitungen. Registrierte Mediendateien blockieren vorläufig die Löschung über das bestehende `delete_blocked`-Problem.
+
+Die geprüfte Erstellungsquittung ließ sich nach einem vollständigen Programmneustart unverändert wiederholen. Die Windows- und Linux-Laufzeit und die spätere UI-Migration sind eigene Prüfpfade. [Prüfprotokoll Etappe 4.3](verification-report.md#etappe-43--projekt-api-und-lokaler-akteur)
+
+## 10. Historische Freigabeempfehlung nach Etappe 4.0
 
 **Empfehlung: `GO` für Etappe 4.1 (Go-Backend-Grundstruktur, Chi-Router und Loopback-Sicherheit gemäß ADR 0012).**
 

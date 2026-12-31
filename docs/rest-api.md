@@ -30,7 +30,7 @@ Der HTTP-Adapter gewinnt den Akteur aus der serverseitig geprüften Sitzung `rad
 
 Jede Operation hat ihre Mindestrolle als `x-radix-role` im Vertrag. Höhere Rollen schließen niedrigere ein. Bei der Eigentümerübergabe muss der Aufrufer aktiver Owner und das abweichende Ziel ein aktives Installationskonto sein. Dem Ziel wird Owner zugeordnet, dem Aufrufer die übermittelte Rolle. Die Abwicklung späterer Benutzeranlage liegt außerhalb dieses Projektschnitts.
 
-Lokal an Loopback binden und den tatsächlichen `Host` mit der erlaubten App-Origin abgleichen. Der lokale Start stellt einmalig eine Sitzung her. Die Sitzung nutzt ein HttpOnly-Cookie mit restriktiver SameSite-Einstellung, im HTTPS-Serverbetrieb zusätzlich `Secure`. Verifizierte exakte Origin bei Zustandsänderungen, einschließlich Upload und Vorschau-POST. `Sec-Fetch-Site` kann weitere Cross-Site-Requests abweisen. Zeichnet ein Browser den Origin-Header bei einem Write gar nicht auf, wird der Request abgewiesen. Keine permissive CORS-Konfiguration. Der Servermodus erhält seine erlaubte Origin aus vertrauenswürdiger Konfiguration. Etappe 4.1 implementiert diese Sitzung und den HTTP-Zugriffsschutz. Die generierten Chi-Routen antworten nach erfolgreicher Sitzungs- und Transportprüfung mit `503 temporarily_unavailable` und dem Hinweis, dass die Fachoperation noch nicht implementiert ist. [Projektkontext](../projekt-kontext.md#31-lokaler-erstbetrieb)
+Lokal an Loopback binden und den tatsächlichen `Host` mit der erlaubten App-Origin abgleichen. Der lokale Start stellt einmalig eine Sitzung her. Die Sitzung nutzt ein HttpOnly-Cookie mit restriktiver SameSite-Einstellung, im HTTPS-Serverbetrieb zusätzlich `Secure`. Verifizierte exakte Origin bei Zustandsänderungen, einschließlich Upload und Vorschau-POST. `Sec-Fetch-Site` kann weitere Cross-Site-Requests abweisen. Zeichnet ein Browser den Origin-Header bei einem Write gar nicht auf, wird der Request abgewiesen. Keine permissive CORS-Konfiguration. Der Servermodus erhält seine erlaubte Origin aus vertrauenswürdiger Konfiguration. Etappe 4.1 implementiert diese Sitzung und den HTTP-Zugriffsschutz. Etappe 4.3 bindet die lokale Sitzung an die persistente UUIDv7 aus `users` und stellt die fünf Projektoperationen bereit. Ausstehende Fachoperationen melden nach der Sitzungs- und Transportprüfung `503 temporarily_unavailable`. [Projektkontext](../projekt-kontext.md#31-lokaler-erstbetrieb)
 
 ## Revision, Quittung und Wiederholung
 
@@ -68,6 +68,14 @@ Bei zusammengehörigen Filtern wie `targetKind` und `targetId` bzw. `subjectKind
 | `Graph` | Personen, typisierte bevorzugte Kanten, Familien und offene Zweige. Das Layout entsteht aus dem Ausschnitt im Client. |
 
 Vorschauen sind kompakte Teilmengen. „Jüngste“ Vorschaueinträge werden nach vorhandenen Sortiertagen absteigend und UUID aufsteigend ausgewählt, bei unbekannten Datierungen nach den datierten Einträgen. Jede Mehrtabellenprojektion liest in einer gemeinsamen SQLite-Lesetransaktion. Hineinprojizierte Personenzusammenfassungen verwenden dieselbe Logik in Listen, Suche, Profil, Familienmitgliedschaft und Graph.
+
+## Projektverwaltung
+
+`GET /trees` liefert eine UUID-sortierte, auf aktive Mitgliedschaften beschränkte Seite mit `limit` und `cursor`. Die Kurzform enthält ID, Namen und eigene Rolle. Statistiken gehören in `GET /trees/{treeId}`. Die Projektübersicht zählt Personen, Familien, Ereignisse, Orte, Quellen sowie offene oder in Bearbeitung befindliche Notizen. Sie liefert außerdem den optionalen Fokus und bis zu zehn redigierte Audit-Projektionen aus demselben Lesesnapshot.
+
+`PUT /trees/{treeId}` ersetzt die Projekteinstellungen. Ausgelassene optionale Felder leeren Beschreibung bzw. Fokus. Explizites JSON-`null` für diese Felder ist nach `TreeEdit` ungültig. Eine gültige UUID aus einem fremden Projekt und eine fehlende Fokusperson ergeben denselben `409 reference_conflict`. Technische Zeitpunkte erscheinen in UTC mit genau drei Nachkommastellen.
+
+Ein Projekt mit Dateiverweisen in `media` liefert beim bestätigten Löschen `409 delete_blocked` mit bis zu 50 Referenzen. So bleiben Dateimetadaten und Zuordnung für die spätere journalgestützte Bereinigung erhalten. [Projekt-API und Persistenz](rest-api-persistence.md#projekt-api-in-etappe-43)
 
 ## Personen, Fachfragen und Aussagen
 

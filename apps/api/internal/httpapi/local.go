@@ -12,6 +12,7 @@ import (
 	"github.com/go-chi/chi/v5/middleware"
 
 	"radix.local/api/internal/auth"
+	"radix.local/api/internal/database"
 )
 
 const apiPrefix = "/api/v1"
@@ -23,7 +24,7 @@ type localHandler struct {
 	logger  *slog.Logger
 }
 
-func LocalHandler(host string, session *auth.LocalSession, assets fs.FS, logger *slog.Logger) http.Handler {
+func LocalHandler(host string, session *auth.LocalSession, assets fs.FS, logger *slog.Logger, store *database.Store) http.Handler {
 	local := localHandler{host: host, origin: "http://" + host, session: session, logger: logger}
 	api := chi.NewRouter()
 	api.NotFound(func(w http.ResponseWriter, _ *http.Request) { notFound.write(w) })
@@ -35,10 +36,10 @@ func LocalHandler(host string, session *auth.LocalSession, assets fs.FS, logger 
 		}
 		writeMethodNotAllowed(w, allowed...)
 	})
-	HandlerWithOptions(Unimplemented{}, ChiServerOptions{
+	HandlerWithOptions(projectServer{store: store}, ChiServerOptions{
 		BaseURL:          apiPrefix,
 		BaseRouter:       api,
-		Middlewares:      []MiddlewareFunc{pendingOperation},
+		Middlewares:      []MiddlewareFunc{operationTransport(store != nil)},
 		ErrorHandlerFunc: writeBindingError,
 	})
 

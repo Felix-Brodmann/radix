@@ -48,6 +48,22 @@ Der Kern für die Anlage verwaltet Revision 1, Erst-Owner und Audit in einer Tra
 
 Der Cursor-Codec authentifiziert einen versionierten Keyset-Cursor mit HMAC-SHA-256 und einem Schlüssel für die Dauer des gestarteten Stores. Der Scope bindet konkrete Route, Projekt, Akteur, normalisierte Filter und Sortierung. Die Seitengröße darf wechseln. Der Sortiertupel trägt eine UUID als stabilen Tie-Breaker, bei nullable Werten zusätzlich die Nullklasse. Ungültige Form, HMAC oder Scope ergeben `400 invalid_cursor`. Nur ein authentischer Cursor desselben Scopes mit abweichender Revision ergibt `409 cursor_stale`. Nach Neustart beginnt die Pagination erneut. Der Codec sichert die Integrität. Die fachlichen Sortierwerte im Cursor sind lesbar. SQL-Filter, Sortierung und erneute Autorisierung liegen bei der späteren Listenoperation.
 
+## Projekt-API in Etappe 4.3
+
+Migration `00003_local_actor.sql` ermöglicht die Markierung eines einzelnen Benutzerdatensatzes über `users.local_actor` und einen partiellen eindeutigen Index. Der Startup-Writer provisioniert eine neue UUIDv7, wenn die Markierung fehlt. Vorhandene Konten und ihre Mitgliedschaften behalten ihre IDs. Der Start übernimmt den markierten aktiven Akteur in die laufende Sitzung. Session- und Launch-Token leben im Prozessspeicher. Die HTTP-Anfrage kann ihre handelnde Rolle und ID nicht festlegen.
+
+| Methode und Pfad relativ zu `/api/v1` | OperationId | Rolle und Ergebnis |
+| --- | --- | --- |
+| `GET /trees` | `listTrees` | Sitzung, `200 TreePage` |
+| `POST /trees` | `createTree` | Sitzung, `201 WriteReceipt` mit `Location` und `Project-Revision` |
+| `GET /trees/{treeId}` | `getTree` | Viewer oder höher, `200 TreeOverview` mit `Project-Revision` |
+| `PUT /trees/{treeId}` | `updateTree` | Owner, `200 WriteReceipt` mit `Project-Revision` |
+| `DELETE /trees/{treeId}` | `deleteTree` | Owner mit Revision und Bestätigung, `204` |
+
+Die Liste verwendet `project_members` und den an den Akteur gebundenen Keyset-Cursor. Sie hat keine globale Revision. Die Übersicht liest Rolle, Metadaten, Zähler und Aktivität im selben Snapshot. SQLite liefert aus dem privaten Audit-JSON ausschließlich die typisierten betroffenen Ressourcen. Ältere Auditzeilen ohne solchen Beleg tragen weiterhin Aktion, Revision und Zeit. Vollständige Auditansichten sind einer späteren Etappe zugeordnet.
+
+Die Anlage und der Ersatz der Einstellungen nutzen die atomaren Quittungs- und Replay-Regeln. Die Löschung prüft im Writer die Sperrgründe, bevor SQLite den Projektbestand einschließlich Weiterleitungen, Audit und Mitgliedschaften kaskadierend entfernt. Solange das Dateijournal aussteht, blockiert jeder vorhandene `media`-Verweis die Löschung. Die Etappe führt keine Löschvorgänge am Dateisystem aus. Reine Import-Herkunftsdatensätze ohne eigene Dateireferenz sind Teil des relationalen Bestands.
+
 ## Grenzen und Entscheidungen
 
 - **Bevorzugte Verneinung.** `PreferredLifeFacts` blendet `occurred=0` aus, die API muss sie von einem fehlenden Anker unterscheiden. Für die Vollprojektion `event_facts` projektbezogen mitgebunden abfragen und die Standardfilter nur für normale Timeline-Seiten anwenden. Das ist eine Ergänzung der SQL-Abfrage. Die freigegebene Sicht kann dafür weiterverwendet werden.

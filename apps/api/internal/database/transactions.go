@@ -130,7 +130,7 @@ func (s *Store) CreateProject(ctx context.Context, actor, operation string, seed
 		return WriteResult{}, ErrInvalidCommand
 	}
 	const action = "createTree"
-	request := CommandRequest{Method: "POST", Route: "/api/v1/trees", Payload: seed}
+	request := CommandRequest{Method: "POST", Route: treesRoute, Payload: seed}
 	digest, err := request.digest(nil)
 	if err != nil {
 		return WriteResult{}, err
@@ -174,7 +174,7 @@ func (s *Store) CreateProject(ctx context.Context, actor, operation string, seed
 		ref := ObjectRef{Kind: "project", ID: project}
 		result, err = commitChange(ctx, queries, snapshot, operation, action, digest, now, Change{
 			Created: []CreatedRef{{ObjectRef: ref}}, Affected: []ObjectRef{ref},
-			Location: "/api/v1/trees/" + project,
+			Location: treesRoute + "/" + project,
 		})
 		return err
 	})
@@ -197,6 +197,13 @@ func (s *Store) DeleteProject(ctx context.Context, project, actor string, expect
 		}
 		if err := expectRevision(snapshot.Revision, expected); err != nil {
 			return err
+		}
+		files, err := queries.ProjectFileReferences(ctx, project)
+		if err != nil {
+			return err
+		}
+		if len(files) != 0 {
+			return &ProjectFilesBlockDeletion{MediaIDs: files}
 		}
 		removed, err := queries.DeleteProjectRecord(ctx, schemagen.DeleteProjectRecordParams{
 			ProjectID: project, ExpectedRevision: snapshot.Revision,

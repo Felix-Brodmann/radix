@@ -394,4 +394,5 @@ type User struct {
 	DisplayName string
 	State       string
 	CreatedAt   int64
+	LocalActor  int64
 }

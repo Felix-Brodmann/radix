@@ -320,3 +320,13 @@ Etappe 4.2 benötigt die SQLite-Pools mit Startprüfungen, eingebettete Goose-Mi
 - Go-Tests und Race Detector, Go-Vet, Schema- und Integritätstests, Abfragepläne bis 50.000 Personen, reproduzierte sqlc- und OpenAPI-Ausgaben, GEDCOM-Fixtures, Frontend-Lint und Typecheck sowie 28 Vitest-Tests bestanden. Der CGO-freie Build bestand alle drei Release-Browserprüfungen. Auch der Produktions-Smoke-Test und alle 54 Mock-Browserfälle bestanden. Docker blieb beim Vorher-/Nachher-Check unerreichbar. Der Prüfhost nutzte isolierte Chromium-Prozesse. [Befehle, Grenzen und Dateiliste](audit/verification-report.md#etappe-42--sqlite-und-transaktionen)
 
 **GO für die Abnahme von 4.2.** Etappe 4.3 bindet die lokale Sitzung an die gespeicherte Identität und schaltet die Projekt-API mit transaktionaler Rollenprüfung und End-to-End-Abnahme frei. Die SQLite-Vorab-Sicherung bleibt ein Freigabepunkt des ersten produktiven Releases.
+
+## 31. Dezember 2026 · Etappe 4.3 · Produktive Projektverwaltung
+
+- Goose-Migration 00003 markiert den lokalen Akteur in `users`. Das Programm provisioniert dessen UUIDv7 unter der Prozesssperre und verwendet sie bei späteren Starts erneut. Die lokale Sitzung überträgt die serverseitig bestimmte ID an die HTTP-Handler.
+- Die fünf generierten Chi-Operationen `listTrees`, `createTree`, `getTree`, `updateTree` und `deleteTree` arbeiten mit SQLite. Die Liste paginiert über aktuelle Mitgliedschaften. Die Übersicht liest reale Zähler und redigierte Aktivitäten in einem Snapshot. Projekteinstellungen verwenden vollständigen `PUT`. `DELETE` berücksichtigt Rollen, Revision, Kaskaden und Dateiverweise.
+- Die Quittung einer Anlage wird nach Neustart für denselben lokalen Akteur wiederholt. Ein fehlgeschlagenes Audit rollt die Projektänderung zurück. Revisionskonflikte, parallele Wiederholung, Projektisolation, Referenzprüfung und Medienblocker wurden am produktiven Router getestet.
+- Go, Vet und Race Detector, SQL- und OpenAPI-Codegenerierung, Integritätsprüfungen, GEDCOM-Fixtures, Quellen- und Binary-Schwachstellenscan sowie Frontend-Build bestanden. Der vollständige Ablauf wurde zusätzlich am CGO-freien Release-Binary ausgeführt. 28 Vitest-Tests, drei Release-Browserprüfungen, ein Produktions-Smoke und 54 Mock-Browserfälle waren erfolgreich.
+- Die eingebettete Oberfläche weist bei einer REST-1.0.0-Projektliste auf die getrennte Projekt-API hin. Der Legacy-Mock-Modus bleibt der Weg für alle regulären Oberflächen-Workflows. [Prüfprotokoll, Einschränkungen und Dateien](audit/verification-report.md#etappe-43--projekt-api-und-lokaler-akteur)
+
+**GO für die Abnahme von 4.3.** Etappe 4.4 baut auf den vorhandenen Projektrollen, Transaktionen und HTTP-Konventionen die Personen-, Namens- und Aussageoperationen auf.
