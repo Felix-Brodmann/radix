@@ -1,0 +1,263 @@
+-- name: PageResearchQuestions :many
+SELECT q.*,
+    CAST(COALESCE((SELECT a.id FROM assertions a WHERE a.project_id = q.project_id AND a.question_id = q.id AND a.is_preferred = 1), '') AS TEXT) AS preferred_id,
+    (SELECT count(*) FROM assertions a WHERE a.project_id = q.project_id AND a.question_id = q.id) AS assertion_count
+FROM questions q
+WHERE q.project_id = sqlc.arg(project_id)
+    AND ((sqlc.arg(subject_kind) = 'person' AND q.person_id = sqlc.arg(subject_id))
+      OR (sqlc.arg(subject_kind) = 'event' AND q.event_id = sqlc.arg(subject_id))
+      OR (sqlc.arg(subject_kind) = 'episode' AND q.episode_id = sqlc.arg(subject_id)))
+    AND (sqlc.arg(filter_kind) = '' OR q.kind = sqlc.arg(filter_kind)) AND q.id > sqlc.arg(after_id)
+ORDER BY q.id LIMIT sqlc.arg(page_size);
+
+-- name: PageResearchAssertions :many
+SELECT a.*
+FROM assertions a
+WHERE a.project_id = sqlc.arg(project_id) AND a.question_id = sqlc.arg(question_id)
+    AND (sqlc.arg(include_withdrawn) = 1 OR a.state = 'active')
+    AND (a.is_preferred < sqlc.arg(after_preferred)
+      OR (a.is_preferred = sqlc.arg(after_preferred) AND a.id > sqlc.arg(after_id)))
+ORDER BY a.is_preferred DESC, a.id LIMIT sqlc.arg(page_size);
+
+-- name: AssertionEvidenceCounts :many
+SELECT e.assertion_id, count(*) AS evidence_count
+FROM evidence e
+WHERE e.project_id = sqlc.arg(project_id)
+    AND e.assertion_id IN (SELECT value FROM json_each(sqlc.arg(ids)))
+GROUP BY e.assertion_id;
+
+-- name: ResearchDatesByID :many
+SELECT * FROM historical_dates
+WHERE project_id = sqlc.arg(project_id) AND id IN (SELECT value FROM json_each(sqlc.arg(ids)));
+
+-- name: PagePersonIdentities :many
+WITH candidates AS (
+    SELECT p.id, p.project_id,
+        (SELECT a.id FROM questions q JOIN assertions a
+            ON a.project_id = q.project_id AND a.question_id = q.id
+         WHERE q.project_id = p.project_id AND q.person_id = p.id AND q.kind = 'name' AND a.state = 'active'
+         ORDER BY a.is_display_name DESC, a.is_preferred DESC, a.id LIMIT 1) AS name_id
+    FROM persons p
+    WHERE p.project_id = sqlc.arg(project_id)
+      AND (sqlc.arg(prefix_start) = '' OR p.id IN (
+          SELECT a.subject_person_id FROM assertions a
+          WHERE a.project_id = sqlc.arg(project_id) AND a.state = 'active' AND a.kind = 'name'
+            AND a.search_key >= sqlc.arg(prefix_start) AND a.search_key < sqlc.arg(prefix_end)))
+      AND (sqlc.arg(birth_place) = '' OR EXISTS (
+          SELECT 1 FROM event_facts f WHERE f.project_id = p.project_id AND f.person_id = p.id AND f.kind = 'birth'
+            AND f.occurred IS NOT 0 AND f.place_id = sqlc.arg(birth_place)))
+      AND (sqlc.arg(missing_date) = -1 OR sqlc.arg(missing_date) = NOT EXISTS (
+          SELECT 1 FROM event_facts f JOIN historical_dates d ON d.id = f.date_id AND d.project_id = f.project_id
+          WHERE f.project_id = p.project_id AND f.person_id = p.id AND f.kind = 'birth'
+            AND f.occurred IS NOT 0 AND d.form <> 'unknown'))
+)
+SELECT c.id, COALESCE(a.search_key, '') AS sort_key,
+    CAST(a.id IS NULL AS INTEGER) AS unnamed,
+    COALESCE(a.id, '') AS name_id, COALESCE(a.name_full, '') AS name_full,
+    CAST(COALESCE(a.is_display_name, 0) AS INTEGER) AS selected
+FROM candidates c
+LEFT JOIN assertions a ON a.id = c.name_id AND a.project_id = c.project_id
+WHERE (a.id IS NULL, COALESCE(a.search_key, ''), c.id) >
+  (CAST(sqlc.arg(after_unnamed) AS INTEGER), sqlc.arg(after_name), sqlc.arg(after_id))
+ORDER BY a.id IS NULL, a.search_key, c.id
+LIMIT sqlc.arg(page_size);
+
+-- name: PagePersonIdentitiesByID :many
+-- Force the UUID page boundary before projecting the display names for its members.
+WITH page AS MATERIALIZED (
+    SELECT p.id, p.project_id
+    FROM persons p
+    WHERE p.project_id = sqlc.arg(project_id)
+      AND p.id > sqlc.arg(after_id)
+      AND (sqlc.arg(prefix_start) = '' OR p.id IN (
+          SELECT a.subject_person_id FROM assertions a
+          WHERE a.project_id = sqlc.arg(project_id) AND a.state = 'active' AND a.kind = 'name'
+            AND a.search_key >= sqlc.arg(prefix_start) AND a.search_key < sqlc.arg(prefix_end)))
+      AND (sqlc.arg(birth_place) = '' OR EXISTS (
+          SELECT 1 FROM event_facts f WHERE f.project_id = p.project_id AND f.person_id = p.id AND f.kind = 'birth'
+            AND f.occurred IS NOT 0 AND f.place_id = sqlc.arg(birth_place)))
+      AND (sqlc.arg(missing_date) = -1 OR sqlc.arg(missing_date) = NOT EXISTS (
+          SELECT 1 FROM event_facts f JOIN historical_dates d ON d.id = f.date_id AND d.project_id = f.project_id
+          WHERE f.project_id = p.project_id AND f.person_id = p.id AND f.kind = 'birth'
+            AND f.occurred IS NOT 0 AND d.form <> 'unknown'))
+    ORDER BY p.id LIMIT sqlc.arg(page_size)
+)
+SELECT p.id, COALESCE(chosen.search_key, '') AS sort_key,
+    CAST(chosen.id IS NULL AS INTEGER) AS unnamed,
+    COALESCE(chosen.id, '') AS name_id, COALESCE(chosen.name_full, '') AS name_full,
+    CAST(COALESCE(chosen.is_display_name, 0) AS INTEGER) AS selected
+FROM page p LEFT JOIN assertions chosen ON chosen.project_id = p.project_id AND chosen.id =
+(SELECT a.id FROM questions q JOIN assertions a
+            ON a.project_id = q.project_id AND a.question_id = q.id
+         WHERE q.project_id = p.project_id AND q.person_id = p.id AND q.kind = 'name' AND a.state = 'active'
+         ORDER BY a.is_display_name DESC, a.is_preferred DESC, a.id LIMIT 1)
+ORDER BY p.id;
+
+-- name: PersonSearchCandidates :one
+SELECT count(*) FROM (
+    SELECT a.subject_person_id FROM assertions a
+    WHERE a.project_id = sqlc.arg(project_id) AND a.state = 'active' AND a.kind = 'name'
+      AND a.search_key >= sqlc.arg(prefix_start) AND a.search_key < sqlc.arg(prefix_end)
+    LIMIT 50001
+);
+
+-- name: PersonDisplayProjection :one
+SELECT a.id, a.name_full, a.is_display_name, a.search_key
+FROM questions q JOIN assertions a ON a.project_id = q.project_id AND a.question_id = q.id
+WHERE q.project_id = ? AND q.person_id = ? AND q.kind = 'name' AND a.state = 'active'
+ORDER BY a.is_display_name DESC, a.is_preferred DESC, a.id LIMIT 1;
+
+-- name: PersonLifePage :many
+SELECT e.id, e.person_id, e.kind, f.occurred, f.date_assertion_id, f.date_id, f.place_assertion_id
+FROM events e JOIN event_facts f ON f.project_id = e.project_id AND f.id = e.id
+WHERE e.project_id = sqlc.arg(project_id) AND e.kind IN ('birth', 'death')
+    AND e.person_id IN (SELECT value FROM json_each(sqlc.arg(ids)));
+
+-- name: PersonPortraitPage :many
+SELECT l.person_id, CAST(min(m.id) AS TEXT) AS media_id
+FROM media_links l JOIN media m ON m.project_id = l.project_id AND m.id = l.linked_media_id
+WHERE l.project_id = sqlc.arg(project_id) AND l.person_id IN (SELECT value FROM json_each(sqlc.arg(ids)))
+    AND m.state = 'available' AND m.mime_type IN ('image/jpeg', 'image/png', 'image/webp', 'image/tiff')
+GROUP BY l.person_id;
+
+-- name: ResearchAssertionsByID :many
+SELECT * FROM assertions
+WHERE project_id = sqlc.arg(project_id) AND id IN (SELECT value FROM json_each(sqlc.arg(ids)));
+
+-- name: ResearchPlaceLabel :many
+SELECT p.id, CAST(COALESCE((SELECT n.name FROM place_names n WHERE n.project_id = p.project_id
+    AND n.place_id = p.id ORDER BY n.is_display DESC, n.id LIMIT 1), '') AS TEXT) AS label
+FROM places p WHERE p.project_id = sqlc.arg(project_id) AND p.id IN (SELECT value FROM json_each(sqlc.arg(ids)));
+
+-- name: ResearchQuestionCount :one
+SELECT count(*) FROM questions WHERE project_id = ? AND person_id = ? AND kind = 'name';
+
+-- name: PersonContextCounts :one
+WITH linked_citations AS (
+    SELECT c.context_citation_id AS id FROM citation_context c
+    WHERE c.project_id = sqlc.arg(project_id) AND c.person_id = sqlc.arg(person_id)
+    UNION
+    SELECT e.citation_id FROM questions q
+    JOIN assertions a ON a.project_id = q.project_id AND a.question_id = q.id
+    JOIN evidence e ON e.project_id = a.project_id AND e.assertion_id = a.id
+    WHERE q.project_id = sqlc.arg(project_id) AND q.person_id = sqlc.arg(person_id)
+    UNION
+    SELECT e.citation_id FROM events anchor
+    JOIN questions q ON q.project_id = anchor.project_id AND q.event_id = anchor.id
+    JOIN assertions a ON a.project_id = q.project_id AND a.question_id = q.id
+    JOIN evidence e ON e.project_id = a.project_id AND e.assertion_id = a.id
+    WHERE anchor.project_id = sqlc.arg(project_id) AND anchor.person_id = sqlc.arg(person_id)
+)
+SELECT (SELECT count(DISTINCT linked_note_id) FROM note_links n
+        WHERE n.project_id = sqlc.arg(project_id) AND n.person_id = sqlc.arg(person_id)) AS note_count,
+       (SELECT count(*) FROM linked_citations) AS citation_count;
+
+-- name: PersonFamilyPreview :many
+WITH related AS (
+    SELECT a.family_value_id AS id FROM questions q JOIN assertions a ON a.project_id = q.project_id AND a.question_id = q.id
+    WHERE q.project_id = sqlc.arg(project_id) AND q.person_id = sqlc.arg(person_id) AND q.kind = 'membership' AND a.is_preferred = 1 AND a.flag_value = 1
+    UNION
+    SELECT e.family_id FROM assertions a JOIN questions q ON q.project_id = a.project_id AND q.id = a.question_id
+    JOIN partnership_episodes e ON e.project_id = q.project_id AND e.id = q.episode_id
+    WHERE a.project_id = sqlc.arg(project_id) AND (a.person_value_id = sqlc.arg(person_id) OR a.second_person_id = sqlc.arg(person_id))
+        AND a.kind = 'partners' AND a.is_preferred = 1
+    UNION
+    SELECT pc.family_id FROM parentage_family_context pc JOIN assertions a ON a.project_id = pc.project_id AND a.id = pc.assertion_id
+    WHERE a.project_id = sqlc.arg(project_id) AND (a.subject_person_id = sqlc.arg(person_id) OR a.person_value_id = sqlc.arg(person_id))
+        AND a.is_preferred = 1
+)
+SELECT f.id, COALESCE(f.label, '') AS label, count(*) OVER () AS total,
+    (SELECT count(*) FROM partnership_episodes e WHERE e.project_id = f.project_id AND e.family_id = f.id) AS episode_count,
+    (SELECT count(DISTINCT q.person_id) FROM assertions a JOIN questions q ON q.project_id = a.project_id AND q.id = a.question_id
+     WHERE a.project_id = f.project_id AND a.family_value_id = f.id AND a.is_preferred = 1 AND a.flag_value = 1 AND q.category = 'adult') AS adult_count,
+    (SELECT count(DISTINCT q.person_id) FROM assertions a JOIN questions q ON q.project_id = a.project_id AND q.id = a.question_id
+     WHERE a.project_id = f.project_id AND a.family_value_id = f.id AND a.is_preferred = 1 AND a.flag_value = 1 AND q.category = 'child') AS child_count
+FROM related r JOIN families f ON f.project_id = sqlc.arg(project_id) AND f.id = r.id
+ORDER BY f.id LIMIT 5;
+
+-- name: PersonTimelinePreview :many
+WITH related AS (
+    SELECT person_event.id FROM events person_event WHERE person_event.project_id = sqlc.arg(project_id) AND person_event.person_id = sqlc.arg(person_id)
+    UNION
+    SELECT q.event_id FROM assertions a JOIN questions q ON q.project_id = a.project_id AND q.id = a.question_id
+    WHERE a.project_id = sqlc.arg(project_id) AND a.person_value_id = sqlc.arg(person_id)
+        AND a.kind = 'participant' AND a.is_preferred = 1
+)
+SELECT e.id, e.kind, e.title, e.person_id, e.family_id, e.episode_id, f.occurred,
+       f.date_id, f.date_assertion_id, f.place_assertion_id, count(*) OVER () AS total,
+       CAST(COALESCE((SELECT a.id FROM questions q JOIN assertions a ON a.project_id = q.project_id AND a.question_id = q.id
+        WHERE q.project_id = e.project_id AND q.event_id = e.id AND q.kind = 'occurrence' AND a.is_preferred = 1), '') AS TEXT) AS occurrence_assertion_id
+FROM related r JOIN events e ON e.id = r.id AND e.project_id = sqlc.arg(project_id)
+JOIN event_facts f ON f.project_id = e.project_id AND f.id = e.id
+WHERE f.occurred IS NOT 0
+ORDER BY f.sort_day IS NULL, f.sort_day DESC, e.id LIMIT 5;
+
+-- name: PersonTimelineAlternatives :many
+WITH ranked AS (
+    SELECT a.id, q.event_id, count(*) OVER (PARTITION BY q.event_id) AS total,
+           row_number() OVER (PARTITION BY q.event_id ORDER BY
+               CASE q.kind WHEN 'event_date' THEN 0 WHEN 'event_place' THEN 1 WHEN 'occurrence' THEN 2 ELSE 3 END, a.id) AS position
+    FROM questions q JOIN assertions a ON a.project_id = q.project_id AND a.question_id = q.id
+    WHERE q.project_id = sqlc.arg(project_id) AND q.event_id IN (SELECT value FROM json_each(sqlc.arg(ids)))
+        AND a.state = 'active' AND a.is_preferred = 0
+)
+SELECT id, event_id, total FROM ranked WHERE position <= 6 ORDER BY event_id, position;
+
+-- name: ResearchQuestionAssertionCount :one
+SELECT count(*) FROM assertions WHERE project_id = ? AND question_id = ?;
+
+-- name: PersonTimelineReportOrigins :many
+WITH selected AS (
+    SELECT q.event_id, a.id AS assertion_id
+    FROM questions q JOIN assertions a ON a.project_id = q.project_id AND a.question_id = q.id
+    WHERE q.project_id = sqlc.arg(project_id) AND q.kind IN ('occurrence','event_date','event_place')
+      AND a.is_preferred = 1 AND q.event_id IN (SELECT value FROM json_each(sqlc.arg(ids)))
+), grouped AS (
+    SELECT s.event_id, s.assertion_id, r.report_id
+    FROM selected s JOIN report_members r ON r.project_id = sqlc.arg(project_id)
+        AND r.event_id = s.event_id AND r.assertion_id = s.assertion_id
+), known AS (
+    SELECT g.event_id, count(DISTINCT g.assertion_id) AS field_count FROM grouped g GROUP BY g.event_id
+), overlap AS (
+    SELECT g.event_id, g.report_id, count(*) AS field_count FROM grouped g GROUP BY g.event_id, g.report_id
+), ranked AS (
+    SELECT g.event_id, g.assertion_id, g.report_id,
+           row_number() OVER (PARTITION BY g.assertion_id ORDER BY g.report_id) AS position
+    FROM grouped g
+)
+SELECT r.event_id, r.assertion_id, r.report_id,
+    CAST(k.field_count > 1 AND NOT EXISTS (
+        SELECT 1 FROM overlap o WHERE o.event_id = r.event_id AND o.field_count = k.field_count) AS INTEGER) AS mixed
+FROM ranked r JOIN known k ON k.event_id = r.event_id
+WHERE r.position <= 21 ORDER BY r.assertion_id, r.report_id;
+
+
+-- name: PreviewFamilyNames :many
+WITH family_roles AS (
+    SELECT ep.family_id, a.person_value_id AS person_id, 0 AS rank
+    FROM partnership_episodes ep JOIN questions q ON q.project_id = ep.project_id AND q.episode_id = ep.id AND q.kind = 'partners'
+    JOIN assertions a ON a.project_id = q.project_id AND a.question_id = q.id AND a.is_preferred = 1
+    WHERE ep.project_id = sqlc.arg(project_id) AND ep.family_id IN (SELECT value FROM json_each(sqlc.arg(ids)))
+    UNION ALL
+    SELECT ep.family_id, a.second_person_id, 0
+    FROM partnership_episodes ep JOIN questions q ON q.project_id = ep.project_id AND q.episode_id = ep.id AND q.kind = 'partners'
+    JOIN assertions a ON a.project_id = q.project_id AND a.question_id = q.id AND a.is_preferred = 1
+    WHERE ep.project_id = sqlc.arg(project_id) AND ep.family_id IN (SELECT value FROM json_each(sqlc.arg(ids)))
+        AND a.second_person_id IS NOT NULL
+    UNION ALL
+    SELECT a.family_value_id, q.person_id, 1
+    FROM assertions a JOIN questions q ON q.project_id = a.project_id AND q.id = a.question_id AND q.category = 'adult'
+    WHERE a.project_id = sqlc.arg(project_id) AND a.kind = 'membership' AND a.is_preferred = 1 AND a.flag_value = 1
+        AND a.family_value_id IN (SELECT value FROM json_each(sqlc.arg(ids)))
+), distinct_roles AS (
+    SELECT fr.family_id, fr.person_id, min(fr.rank) AS rank FROM family_roles fr GROUP BY fr.family_id, fr.person_id
+), named AS (
+    SELECT r.family_id, chosen.name_full AS label,
+        row_number() OVER (PARTITION BY r.family_id ORDER BY r.rank, r.person_id) AS position
+    FROM distinct_roles r JOIN assertions chosen ON chosen.id = (
+        SELECT a.id FROM questions q JOIN assertions a ON a.project_id = q.project_id AND a.question_id = q.id
+        WHERE q.project_id = sqlc.arg(project_id) AND q.person_id = r.person_id AND q.kind = 'name' AND a.state = 'active'
+        ORDER BY a.is_display_name DESC, a.is_preferred DESC, a.id LIMIT 1
+    )
+)
+SELECT family_id, label FROM named WHERE position <= 2 ORDER BY family_id, position;

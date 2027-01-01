@@ -5,6 +5,8 @@ sql:
     # The SQLite analyzer does not resolve recursive self-references in traversal.sql.
     queries:
       - internal/database/queries/people.sql
+      - internal/database/queries/person_commands.sql
+      - internal/database/queries/person_projections.sql
       - internal/database/queries/families.sql
       - internal/database/queries/research.sql
       - internal/database/queries/transactions.sql

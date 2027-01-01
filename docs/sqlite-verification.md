@@ -114,3 +114,29 @@ Die isolierte Vergleichstabelle hält 50.000 identische Schlüsselwerte und Name
 | Warmer Schlüsselzugriff | 8 µs | 11 µs |
 
 BLOB beansprucht in diesem isolierten Vergleich 44 % weniger Seitenplatz. Der Einzelzugriff ist wegen Messrauschen und der BLOB-Konversion im SQL kein belastbarer Geschwindigkeitsvergleich.
+
+## Produktive Personenabfragen in Etappe 4.4
+
+Die Messung verwendet die produktiven SQL-Statements aus [person_projections.sql](../apps/api/internal/database/queries/person_projections.sql). SQLite 3.54.1 lief unter Go 1.26.12 mit `CGO_ENABLED=0` auf macOS 26.6 (arm64). Die synthetische Verteilung enthält zehn Prozent unbenannte Personen, 20 Namenspräfixklassen, Geburtsanker für jede zweite Person, Ortsbezug und Datumsfrage für jede vierte Person sowie ausdrücklich unbekannte Daten für jede achte Person. Gemessen wurden 21 warme Ausführungen einschließlich Row-Scan nach `ANALYZE`. Das Seitenlimit im SQL beträgt 51 inklusive Fortsetzungsmarker. Die Messung erfasst weder HTTP noch die nachgelagerte Batch-Anreicherung.
+
+| Produktive Abfrage, Median in ms | 100 Personen | 5.000 Personen | 50.000 Personen |
+| --- | ---: | ---: | ---: |
+| UUID, erste Seite | 1,010 | 0,795 | 0,824 |
+| UUID, Seite ab 50 | 0,842 | 0,850 | 0,857 |
+| Sichtbarer Name | 1,011 | 26,761 | 220,851 |
+| Indizierter Präfix und sichtbarer Name | 0,933 | 11,985 | 42,270 |
+| UUID und Geburtsort | 2,108 | 2,700 | 1,446 |
+| UUID und fehlendes Geburtsdatum | 1,222 | 2,342 | 1,045 |
+| Sichtbarer Name, Geburtsort und fehlendes Datum | 2,252 | 46,414 | 358,001 |
+| SQLite-Dateigröße in Bytes nach WAL-Checkpoint | 1.191.936 | 15.130.624 | 143.372.288 |
+
+Der endgültige Lauf lief parallel zur Regression und schwankte stärker. In der vorangehenden vergleichbaren Einzelmessung sank die UUID-Seite bei 50.000 Personen von 183,841 auf 0,735 ms durch das Verschieben der Seitengrenze vor den Namenslookup. Der Median der Namenssortierung lag dort bei 189,921 ms und der kombinierte Namens-/Geburtsfilter bei 305,685 ms.
+
+`EXPLAIN QUERY PLAN` zeigte beim UUID-Pfad `MATERIALIZE page` und einen Bereichszugriff über `sqlite_autoindex_persons_2 (project_id=? AND id>?)`. Die Namenspräfix-Suche benutzt `assertions_name_search (project_id=? AND search_key>? AND search_key<?)`. Namen kommen aus `questions_by_person` und `assertions_by_question`. Geburtsfilter benutzen `events_by_person`, `questions_by_event` und `assertions_by_question` für die bevorzugten Werte. Die Namensreihenfolge benötigt einen temporären B-Baum über die gefilterten Personen. Alle drei Fixtures meldeten `integrity_check=ok` und leere Fremdschlüsselprüfungen.
+
+Es wurde kein Index ergänzt. Damit fallen für die Verbesserung des UUID-Pfads weder zusätzliche Indexseiten noch Indexschreibvorgänge an. Schema 4 speichert einen Inhaltsstatus und aktualisiert ihn bei der ersten Auswertung, Auswahl oder Belegung. Ein dauerhaft materialisierter Namenssortierschlüssel hätte zusätzliche Schreibkosten. Die Messung weist die Größenordnung der gegenwärtigen Namenssortierung aus. Der Präfixpfad liefert `search_too_broad` oberhalb von 50.000 passenden Namensaussagen.
+
+```sh
+cd apps/api
+RADIX_PEOPLE_BENCH=1 GOTOOLCHAIN=go1.26.12 CGO_ENABLED=0 go test -count=1 -v ./internal/database -run '^TestProductionPersonQueryPlans$'
+```

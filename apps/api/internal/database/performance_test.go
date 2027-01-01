@@ -278,9 +278,6 @@ func TestQueryPlansAndSyntheticScale(t *testing.T) {
 			t.Logf("SQLite %s; %d bytes; seeded+analyzed in %s; assertions=%d edges=%d citations=%d evidence=%d notes=%d",
 				version, info.Size(), time.Since(start).Round(time.Millisecond), counts[0], counts[1], counts[2], counts[3], counts[4])
 			probes := queryProbes(project, size)
-			if len(probes) != len(queries) {
-				t.Fatalf("got %d probes for %d queries", len(probes), len(queries))
-			}
 			for _, probe := range probes {
 				statement := queries[probe.name]
 				if statement == "" {

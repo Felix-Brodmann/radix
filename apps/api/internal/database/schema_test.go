@@ -112,11 +112,11 @@ func parentage(t testing.TB, db runner, project string, n int, child string, par
 func TestMigrationAndConnectionSettings(t *testing.T) {
 	db, _ := openDatabase(t)
 	p := migrator(t, db)
-	up, err := p.Up(ctx)
+	up, err := p.UpTo(ctx, 3)
 	if err != nil || len(up) != 3 || up[0].Source.Version != 1 || up[1].Source.Version != 2 || up[2].Source.Version != 3 {
 		t.Fatalf("Goose initial Up: %v (%v)", up, err)
 	}
-	if again, err := p.Up(ctx); err != nil || len(again) != 0 {
+	if again, err := p.UpTo(ctx, 3); err != nil || len(again) != 0 {
 		t.Fatalf("Goose repeat Up: %v (%v)", again, err)
 	}
 	var version string
@@ -161,7 +161,7 @@ func TestMigrationAndConnectionSettings(t *testing.T) {
 		t.Fatalf("Goose Down v1->v0 in empty test database: %v", err)
 	}
 	expect(t, first, 0, "SELECT count(*) FROM sqlite_schema WHERE name = 'persons'")
-	if _, err := p.Up(ctx); err != nil {
+	if _, err := p.UpTo(ctx, 3); err != nil {
 		t.Fatalf("Goose Up after Down: %v", err)
 	}
 	integrity(t, db)

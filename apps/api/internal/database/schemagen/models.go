@@ -39,6 +39,7 @@ type Assertion struct {
 	PlaceText         sql.NullString
 	PlaceParts        sql.NullString
 	UnknownParentText sql.NullString
+	ContentLocked     int64
 }
 
 type AuditLog struct {

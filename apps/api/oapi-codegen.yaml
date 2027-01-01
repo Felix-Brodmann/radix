@@ -2,6 +2,7 @@ package: httpapi
 output: internal/httpapi/contract.gen.go
 generate:
   models: true
+  embedded-spec: true
   chi-server: true
   strict-server: true
 output-options:

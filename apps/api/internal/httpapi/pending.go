@@ -31,7 +31,7 @@ func operationTransport(projectsEnabled bool) MiddlewareFunc {
 				r.Body = http.MaxBytesReader(w, r.Body, limit)
 				defer r.Body.Close()
 			}
-			active := projectsEnabled && (r.Pattern == apiPrefix+"/trees" || r.Pattern == apiPrefix+"/trees/{treeId}")
+			active := projectsEnabled && productionRoute(r.Pattern)
 			if r.Method == http.MethodPost || r.Method == http.MethodPut {
 				if active {
 					if validOperationBody(w, r, "application/json") {
@@ -56,6 +56,25 @@ func operationTransport(projectsEnabled bool) MiddlewareFunc {
 			}
 			operationPending.write(w)
 		})
+	}
+}
+
+func productionRoute(pattern string) bool {
+	switch pattern {
+	case apiPrefix + "/trees",
+		apiPrefix + "/trees/{treeId}",
+		apiPrefix + "/trees/{treeId}/persons",
+		apiPrefix + "/trees/{treeId}/persons/{personId}",
+		apiPrefix + "/trees/{treeId}/persons/{personId}/changes",
+		apiPrefix + "/trees/{treeId}/persons/{personId}/display-name",
+		apiPrefix + "/trees/{treeId}/questions",
+		apiPrefix + "/trees/{treeId}/questions/{questionId}",
+		apiPrefix + "/trees/{treeId}/questions/{questionId}/assertions",
+		apiPrefix + "/trees/{treeId}/assertions/{assertionId}",
+		apiPrefix + "/trees/{treeId}/preferences":
+		return true
+	default:
+		return false
 	}
 }
 

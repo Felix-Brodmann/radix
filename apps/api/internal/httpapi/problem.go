@@ -55,10 +55,13 @@ func writeMethodNotAllowed(w http.ResponseWriter, methods ...string) {
 }
 
 func writeOperationError(w http.ResponseWriter, err error) {
+	var domain *researchError
 	var revision *database.RevisionConflict
 	var stale *database.CursorStale
 	var fileReferences *database.ProjectFilesBlockDeletion
 	switch {
+	case errors.As(err, &domain):
+		domain.writePayload(w, domain.payload)
 	case errors.As(err, &revision):
 		problem{http.StatusPreconditionFailed, ProblemCodeRevisionConflict, "Der Projektstand hat sich geändert"}.
 			writeWithRevision(w, &revision.Current)

@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"strings"
 
 	"modernc.org/sqlite"
 	sqlite3 "modernc.org/sqlite/lib"
@@ -56,4 +57,28 @@ func transactionError(ctx context.Context, err error) error {
 		return ctx.Err()
 	}
 	return classify(err)
+}
+
+type PreferenceError uint8
+
+const (
+	PreferenceAncestryCycle PreferenceError = iota + 1
+	PreferenceDuplicateEdge
+)
+
+// ClassifyPreferenceError maps the ancestry trigger and the unique edge constraint.
+func ClassifyPreferenceError(err error) PreferenceError {
+	var failure *sqlite.Error
+	if !errors.As(err, &failure) {
+		return 0
+	}
+	switch failure.Code() {
+	case sqlite3.SQLITE_CONSTRAINT_TRIGGER:
+		if strings.Contains(failure.Error(), "preferred ancestry cycle") {
+			return PreferenceAncestryCycle
+		}
+	case sqlite3.SQLITE_CONSTRAINT_UNIQUE:
+		return PreferenceDuplicateEdge
+	}
+	return 0
 }

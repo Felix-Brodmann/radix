@@ -248,3 +248,9 @@ Die geprüfte Erstellungsquittung ließ sich nach einem vollständigen Programmn
 **Empfehlung: `GO` für Etappe 4.1 (Go-Backend-Grundstruktur, Chi-Router und Loopback-Sicherheit gemäß ADR 0012).**
 
 Alle fünf Vorbedingungen aus dem Etappe-3.5-`CONDITIONAL GO` sind vollständig erfüllt und durch automatisierte Regressionstests nachgewiesen. Als begleitender Betriebshinweis aus dem nachgeholten `govulncheck` sollte die lokale Go-Toolchain vor der ersten produktiven Auslieferung (spätestens vor Etappe 7, empfohlen bereits vor Etappe 4.1) von `go1.26.1` auf `go1.26.12+` gepatcht werden.
+
+## 11. Stand nach Etappe 4.4
+
+Die 16 Personen- und Aussagenoperationen laufen über die generierten Chi-Routen. Die bestehenden Transaktionsgrenzen tragen den gesamten Personenbefehl, Präferenzbündel und Audit. Schema 4 ergänzt eine dauerhafte Markierung für ausgewertete Aussageinhalte. Die bereits geprüfte Nachfolgerrelation aus Schema 2 bleibt maßgeblich. Bekannte Weiterleitungen werden im Personenprofil und in der Fragenliste projektgebunden aufgelöst. Die Löschprüfung führt Referenzen als typisierte Blocker und löst den Projektfokus bei zulässiger Personenlöschung atomar.
+
+R-08 wurde mit den produktiven Abfragen bei bis zu 50.000 Personen erneut gemessen. Der UUID-Pfad begrenzt die Identitäten vor der Namensprojektion. Die vorhandenen Indizes unterstützen Präfix- und Beziehungszugriffe. Namenssortierung über den sichtbaren Namen erfordert eine temporäre SQLite-Sortierung der Kandidaten. Beschleunigung über eine dauerhaft materialisierte Sortierprojektion bleibt eine getrennte, messungsabhängige Entscheidung. [Messwerte](../sqlite-verification.md#produktive-personenabfragen-in-etappe-44) · [Abschlussbericht](stage-4.4-operations.md)

@@ -118,7 +118,11 @@ func TestInvalidStartupConfiguration(t *testing.T) {
 
 func startProcess(t *testing.T, dir string) (*exec.Cmd, *url.URL, *bytes.Buffer) {
 	t.Helper()
-	cmd := process("--data-dir", dir, "--listen", "127.0.0.1:0", "--no-browser")
+	return awaitProcess(t, process("--data-dir", dir, "--listen", "127.0.0.1:0", "--no-browser"))
+}
+
+func awaitProcess(t *testing.T, cmd *exec.Cmd) (*exec.Cmd, *url.URL, *bytes.Buffer) {
+	t.Helper()
 	logs := new(bytes.Buffer)
 	cmd.Stderr = logs
 	pipe, err := cmd.StdoutPipe()

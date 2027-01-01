@@ -56,7 +56,7 @@ func (q *Queries) ListPersons(ctx context.Context, arg ListPersonsParams) ([]Lis
 }
 
 const listQuestionAssertions = `-- name: ListQuestionAssertions :many
-SELECT a.project_id, a.id, a.question_id, a.kind, a.subject_person_id, a.subject_category, a.supersedes_id, a.state, a.research_status, a.is_preferred, a.is_display_name, a.created_at, a.name_full, a.name_given, a.name_surname, a.name_prefix, a.name_suffix, a.language, a.script, a.search_key, a.text_value, a.flag_value, a.date_id, a.person_value_id, a.second_person_id, a.family_value_id, a.place_id, a.place_text, a.place_parts, a.unknown_parent_text
+SELECT a.project_id, a.id, a.question_id, a.kind, a.subject_person_id, a.subject_category, a.supersedes_id, a.state, a.research_status, a.is_preferred, a.is_display_name, a.created_at, a.name_full, a.name_given, a.name_surname, a.name_prefix, a.name_suffix, a.language, a.script, a.search_key, a.text_value, a.flag_value, a.date_id, a.person_value_id, a.second_person_id, a.family_value_id, a.place_id, a.place_text, a.place_parts, a.unknown_parent_text, a.content_locked
 FROM assertions a
 WHERE a.project_id = ?1 AND a.question_id = ?2
 ORDER BY a.is_preferred DESC, a.id
@@ -107,6 +107,7 @@ func (q *Queries) ListQuestionAssertions(ctx context.Context, arg ListQuestionAs
 			&i.PlaceText,
 			&i.PlaceParts,
 			&i.UnknownParentText,
+			&i.ContentLocked,
 		); err != nil {
 			return nil, err
 		}

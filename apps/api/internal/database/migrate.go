@@ -13,9 +13,10 @@ import (
 )
 
 const (
-	SchemaVersion  = 3
-	rebuildVersion = 2
-	rebuildFile    = "00002_audit_refinements.sql"
+	SchemaVersion     = 4
+	localActorVersion = 3
+	rebuildVersion    = 2
+	rebuildFile       = "00002_audit_refinements.sql"
 )
 
 //go:embed migrations/*.sql
@@ -35,7 +36,7 @@ func migrate(ctx context.Context, path string) error {
 		}
 	}
 	if version < SchemaVersion {
-		if err := migrateLocalActor(ctx, path); err != nil {
+		if err := migrateStandard(ctx, path); err != nil {
 			return fmt.Errorf("SQLite-Migration %05d: %w", SchemaVersion, classify(err))
 		}
 	}
@@ -154,7 +155,7 @@ func runRebuild(ctx context.Context, path string) error {
 	return err
 }
 
-func migrateLocalActor(ctx context.Context, path string) error {
+func migrateStandard(ctx context.Context, path string) error {
 	pool, err := openPool(path, "rw", 1, true)
 	if err != nil {
 		return err
@@ -244,13 +245,22 @@ func checkSchemaObjects(ctx context.Context, db schemaReader, version int) error
 			return fmt.Errorf("%w: SQLite-Auditindex fehlt", ErrIncompatible)
 		}
 	}
-	if version >= SchemaVersion {
+	if version >= localActorVersion {
 		query = "SELECT count(*) FROM sqlite_schema WHERE type = 'index' AND name = 'users_one_local_actor' AND tbl_name = 'users'"
 		if err := db.QueryRowContext(ctx, query).Scan(&count); err != nil {
 			return err
 		}
 		if count != 1 {
 			return fmt.Errorf("%w: Index für lokalen Akteur fehlt", ErrIncompatible)
+		}
+	}
+	if version >= SchemaVersion {
+		query = "SELECT count(*) FROM sqlite_schema WHERE type = 'trigger' AND name IN ('assertions_remember_evaluation_insert','assertions_remember_evaluation_update','evidence_remember_evaluation')"
+		if err := db.QueryRowContext(ctx, query).Scan(&count); err != nil {
+			return err
+		}
+		if count != 3 {
+			return fmt.Errorf("%w: Auswertungshistorie für Aussagen fehlt", ErrIncompatible)
 		}
 	}
 	return nil

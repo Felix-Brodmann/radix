@@ -330,3 +330,13 @@ Etappe 4.2 benötigt die SQLite-Pools mit Startprüfungen, eingebettete Goose-Mi
 - Die eingebettete Oberfläche weist bei einer REST-1.0.0-Projektliste auf die getrennte Projekt-API hin. Der Legacy-Mock-Modus bleibt der Weg für alle regulären Oberflächen-Workflows. [Prüfprotokoll, Einschränkungen und Dateien](audit/verification-report.md#etappe-43--projekt-api-und-lokaler-akteur)
 
 **GO für die Abnahme von 4.3.** Etappe 4.4 baut auf den vorhandenen Projektrollen, Transaktionen und HTTP-Konventionen die Personen-, Namens- und Aussageoperationen auf.
+
+## 31. Dezember 2026 · Etappe 4.4 · Personen, Namen und genealogische Aussagen
+
+Die lokale API stellt die sechs Personenoperationen und die zehn Operationen für Fragen, Aussagen und Präferenzen bereit. HTTP-Kommandos verwenden die projektgebundene Rolle, Revision, Operation-Id und Auditquittung des vorhandenen Transaktionskerns. Schema 4 ergänzt den dauerhaften Auswertungsschutz. Die Namens-, Lebensdaten-, Porträt- und Profilprojektionen lesen SQLite-Snapshots. Varianten, Befundgruppen und Belege bleiben beim Auswahlwechsel miteinander verknüpft.
+
+Die Personenliste nutzt nach UUID ein Seitenlimit vor der Projektion. Die Messung an 100, 5.000 und 50.000 Personen dokumentiert unterschiedliche Abfragekosten für UUID-, Namens- und Filterpfade. Die neue Etappe benötigt keine zusätzlichen Indizes. [Abfragepläne und Messwerte](sqlite-verification.md#produktive-personenabfragen-in-etappe-44)
+
+Die vollständige Go- und Race-Suite, Go-Vet, Codegeneratoren, Vertragsprüfung, GEDCOM-Fixtures, Frontend-Prüfungen und der CGO-freie Build sind im technischen Prüfprotokoll dokumentiert. Das Release wurde mit echter lokaler Sitzung zweimal gestartet, einschließlich Namenswechsel, widersprüchlicher Geburtsdaten, aufgehobener Präferenz, Replay und erlaubter sowie blockierter Löschung. Docker war vor und nach den Browserläufen nicht erreichbar. Natives Chromium führte drei Release-Tests, den Produktions-Smoke-Test und alle 54 Mock-Browsertests aus. [Technisches Prüfprotokoll](audit/verification-report.md#etappe-44--personen-und-genealogische-aussagen)
+
+**GO für die Abnahme von 4.4.** Die UI-Workflows verbleiben beim Mock-Vertrag. Etappe 4.5 kann nach Freigabe den zentralen Präferenzbefehl um die familiären Endzustandsregeln und den DAG-Diagnosepfad ergänzen. [Operationsmatrix und Abschlussbericht](audit/stage-4.4-operations.md)

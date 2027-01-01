@@ -114,7 +114,7 @@ Ziel der ersten produktiven Version (Abschluss nach Etappe 7) ist eine **zuverl�
 - **Tests:** Alle relevanten OpenAPI-Workflow-Beispiele aus `workflows.json` gegen echte Handler laufen lassen! Tests für `suggested`-Anzeigename, widersprüchliche Varianten, Präferenzwechsel + Rollback, Löschblocker mit `blockers`-Liste, Projektgrenzen.
 - **Abnahmekriterien:** Personen mit mehreren Namen, widersprüchlichen Geburtsdaten und Präferenzwechsel funktionieren End-to-End über HTTP gegen echtes SQLite.
 - **Risiken:** Komplexität von `applyPersonChanges` und Batch-Projektion für `PersonSummary` → `PersonSummary`-Projektionsdienst früh zentralisieren!
-- **Ausgeschlossen:** Elternschafts-DAG-Prüfung (wird in 4.5 in `changePreferences` eingehängt), Initial-Evidence in `createAssertion` (wird in 4.7 ergänzt), Alias-Auflösung (4.9).
+- **Ausgeschlossen:** Elternschafts-DAG-Prüfung (wird in 4.5 in `changePreferences` eingehängt), Initial-Evidence in `createAssertion` (4.7), Alias-Endpunkt und Merge (4.9). Die Personenprofil- und Fragenprojektion berücksichtigt vorhandene Weiterleitungen bereits in 4.4. [Operationsmatrix und Abschluss](stage-4.4-operations.md)
 - **Commit-Meilenstein:** `feat(api): implement persons, names, questions, assertions and preferences`.
 
 #### 4.5 · Familienverbände, Partnerschaftsepisoden, Elternschaft & Geschwister
