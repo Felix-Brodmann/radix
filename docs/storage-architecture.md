@@ -1,6 +1,6 @@
-# Storage-Architektur · Etappe 4.8.1
+# Storage-Architektur · Stand Etappe 4.8.4
 
-**Stand:** 2. Januar 2027 (Etappe 4.8.1, zur Freigabe) · **Geltungsbereich:** Binärobjekte (Medien, später private Importoriginale und abgeleitete Vorschaubilder/Artefakte)
+**Stand:** 2. Januar 2027 (Etappe 4.8.4 umgesetzt: `LocalFSAdapter` + `S3Adapter` + SeaweedFS-Integration) · **Geltungsbereich:** Binärobjekte (Medien, später private Importoriginale und abgeleitete Vorschaubilder/Artefakte)
 
 Dieses Dokument definiert die providerunabhängige Speicherarchitektur für Radix über alle drei Zielbetriebsarten hinweg, die minimale Go-Storage-Schnittstelle sowie die aktuelle Technologiebewertung für lokales Dateisystem und S3-kompatible Objektspeicher.
 
@@ -184,7 +184,7 @@ Alle Adapter bilden interne OS-Fehler (`os.ErrNotExist`, `syscall.ENOSPC`, `sysc
 | Aspekt | Lokales Dateisystem (`os.OpenRoot`) | S3-kompatibler Object Storage (AWS SDK v2) | Konsequenz für Radix |
 | --- | --- | --- | --- |
 | **Atomares Schreiben** | Schreiben in Temp-Datei im selben Dateisystem + `Sync()` + `Rename()` (bzw. `Hardlink`/`O_EXCL`) + Parent-Dir-`Sync()` | `PutObject` ist auf Objektebene atomar: ein Objekt ist entweder vollständig sichtbar oder gar nicht | `LocalFSAdapter.Put` kapselt Temp-Datei + `fsync` + atomare Zielerzeugung **intern**. Die Fachschicht sieht bei beiden Adaptern denselben atomaren `Put`-Vertrag. |
-| **Überschreibschutz (`PutIfAbsent`)** | Strikt lokal durchsetzbar (`O_CREATE\|O_EXCL` oder Link/Rename-Guard unter Projekt-Mutex) | `If-None-Match: "*"` wird von AWS S3, SeaweedFS, R2 und Hetzner unterstützt — **jedoch von Garage ignoriert!** | Doppelte Absicherung: (1) Schlüssel enthalten frische UUIDv7 (Kollisionswahrscheinlichkeit vernachlässigbar), (2) Adapter sendet `If-None-Match: "*"` konfigurierbar (`conditional_writes: auto\|strict\|off`), (3) das Dateijournal koordiniert jede Schlüsselvergabe exklusiv über SQLite. |
+| **Überschreibschutz (`PutIfAbsent`)** | Strikt lokal durchsetzbar (`O_CREATE\|O_EXCL` oder Link/Rename-Guard unter Projekt-Mutex) | `If-None-Match: "*"` wird von AWS S3, SeaweedFS `4.60`, R2 und Hetzner unterstützt — **jedoch von Garage ignoriert!** | Dreifache Absicherung: (1) Schlüssel enthalten frische UUIDv7, (2) Adapter sendet im Modus `auto`/`strict` `If-None-Match: "*"` und erzwingt für Garage-kompatible Anbieter `head_guard` (`HeadObject`-Prüfung vor `PutObject`); ein ungeprüfter `off`-Modus ist unzulässig und wird abgelehnt, (3) das Dateijournal koordiniert jede Schlüsselvergabe exklusiv über SQLite. |
 | **Verzeichnisse & Präfixe** | Echte hierarchische Verzeichnisse; `MkdirAll` nötig; leere Verzeichnisse nach `Delete` ggf. aufräumen | Flacher Key-Namespace; `/` ist nur Namensbestandteil; keine leeren Verzeichnisse | Fachschicht arbeitet nur mit logischen Präfixen (`media/<project-id>/`). `LocalFSAdapter` legt Unterverzeichnisse transparent an und entfernt leere Projektordner beim Aufräumen. |
 | **Umbenennen / Verschieben** | `os.Root.Rename` ist O(1) innerhalb desselben FS | **Kein atomares Rename** (nur `CopyObject` + `DeleteObject`, nicht atomar, O(Größe)) | **Verzicht auf `Rename` im `BlobStore`-Interface.** Staging/Validierung geschieht immer lokal im Temp-Spool der Go-Instanz; erst das validierte Objekt wird einmalig auf den finalen Schlüssel geschrieben. |
 | **HTTP Range Requests** | `file.Seek(start)` + `io.LimitReader(file, length)` über `os.File` | `GetObject` mit `Range: bytes=start-end` → S3 streamt direkt den angeforderten Teilbereich | Beide Adapter bedienen `OpenRange` effizient ohne Lesen der Gesamtdatei. |
@@ -263,25 +263,29 @@ Bewertungsgrundlage ist die aktuelle offizielle Dokumentation (Stand Ende 2026 /
 1. **Standard für Desktop-Installation:** `LocalFSAdapter` mit Go-Standardbibliothek (`os.OpenRoot`). Null Zusatzdienste, 100 % offline.
 2. **S3-Client:** `S3Adapter` auf Basis von **AWS SDK for Go v2** (`service/s3`, `RequestChecksumCalculationWhenRequired`, `BaseEndpoint`, `UsePathStyle`).
 3. **Bevorzugter lokaler S3-Kandidat (Self-Hosted & Integrationstests in 4.8.4):** **SeaweedFS (`weed mini`)** wegen Apache-2.0-Lizenz, minimalem Single-Node-Setup ohne manuelle Layout-Schritte, `If-None-Match`-Unterstützung und sauberem ARM64-Docker-Image.
-4. **Kompatibilität mit Garage & Cloud-S3:** Durch Verzicht auf herstellerspezifische S3-Erweiterungen und eine optionale Konfiguration `RADIX_S3_CONDITIONAL_WRITES=auto|strict|off` bleibt der `S3Adapter` vollständig kompatibel zu Garage, AWS S3, Hetzner, Scaleway, Backblaze B2 und Cloudflare R2.
+4. **Kompatibilität mit Garage & Cloud-S3:** Durch Verzicht auf herstellerspezifische S3-Erweiterungen und die konfigurierbare Option `RADIX_S3_CONDITIONAL_WRITES=auto|strict|head_guard` (kein ungeprüftes Überschreiben) bleibt der `S3Adapter` vollständig kompatibel zu SeaweedFS, Garage, AWS S3, Hetzner, Scaleway, Backblaze B2 und Cloudflare R2.
 
 ---
 
-## 4. Konfigurationsmodell (Entwurf für Etappe 4.8.3 / 4.8.4)
+## 4. Produktives Konfigurationsmodell und Betriebs-Schutzmechanismen (Etappe 4.8.4)
 
-Die Konfiguration folgt denselben Prinzipien wie `apps/api/internal/app/config.go` (CLI-Flags vor Umgebungsvariablen; keine Zugangsdaten in SQLite, Logs oder Projektdateien):
+Die Konfiguration ist in `apps/api/internal/app/config.go`, `apps/api/internal/app/storage_guard.go` und `apps/api/internal/storage/s3.go` umgesetzt (CLI-Flags vor Umgebungsvariablen; Zugangsdaten ausschließlich per Umgebungsvariable, `*_FILE`-Secretdatei oder AWS-Standard-Credential-Chain — niemals als CLI-Flag, niemals in SQLite oder Logs):
 
 | Variable / Flag | Standard | Zweck |
 | --- | --- | --- |
-| `RADIX_STORAGE_BACKEND` | `local` | Aktives Backend: `local` oder `s3` |
-| `RADIX_DATA_DIR` | plattformspezifisch | Basis für `genealogy.db`, `tmp/`, lokale `media/`-Ablage und `radix.lock` |
-| `RADIX_S3_ENDPOINT` | *(leer)* | Custom S3-Endpunkt (z. B. `http://seaweedfs:8333` oder `https://s3.eu-central.example`) |
-| `RADIX_S3_REGION` | `us-east-1` | S3-Region für SigV4-Signierung |
-| `RADIX_S3_BUCKET` | *(Pflicht bei `s3`)* | Privater Bucket-Name |
-| `RADIX_S3_PREFIX` | *(leer)* | Optionaler Schlüsselpräfix im Bucket (z. B. `radix-prod/`) |
-| `RADIX_S3_PATH_STYLE` | `true` bei Custom Endpoint, sonst `false` | Erzwingt Path-Style-Adressierung (`<endpoint>/<bucket>/<key>`) |
-| `RADIX_S3_ALLOW_INSECURE_HTTP` | `false` | Nur explizit für lokale/interne Netze (`127.0.0.1`, Docker-Intern); entfernte Endpunkte verlangen zwingend `https://` |
-| `RADIX_S3_ACCESS_KEY_ID` / `RADIX_S3_SECRET_ACCESS_KEY` | *(oder AWS Default Chain / File-Mount)* | Zugangsdaten ausschließlich aus Env/Secret-Datei/IAM-Rolle, niemals in Logs oder DB |
-| `RADIX_S3_CONDITIONAL_WRITES` | `auto` | Steuert `If-None-Match: *` beim `Put` (`off` für Provider wie Garage ohne Unterstützung) |
+| `--storage-backend` / `RADIX_STORAGE_BACKEND` | `local` | Aktives Backend: `local` (Desktop-Standard ohne Docker/S3) oder `s3` |
+| `--data-dir` / `RADIX_DATA_DIR` | plattformspezifisch | Basis für `genealogy.db`, `tmp/`, lokale `blobs/`-Ablage, `storage-identity.json` und `radix.lock` |
+| `--s3-endpoint` / `RADIX_S3_ENDPOINT` | *(leer)* | Custom S3-Endpunkt (z. B. `http://127.0.0.1:8333` oder `https://s3.eu-central.example`) |
+| `--s3-region` / `RADIX_S3_REGION` | `us-east-1` | S3-Region für SigV4-Signierung |
+| `--s3-bucket` / `RADIX_S3_BUCKET` | *(Pflicht bei `s3`)* | Privater Bucket-Name |
+| `--s3-prefix` / `RADIX_S3_PREFIX` | *(leer)* | Optionaler Schlüsselpräfix im Bucket (z. B. `radix-prod/`) |
+| `--s3-path-style` / `RADIX_S3_PATH_STYLE` | `true` bei Custom Endpoint, sonst `false` | Erzwingt Path-Style-Adressierung (`<endpoint>/<bucket>/<key>`) |
+| `--s3-allow-insecure-http` / `RADIX_S3_ALLOW_INSECURE_HTTP` | `false` | Nur explizit für lokale/interne Endpunkte (`127.0.0.1`, `localhost`, RFC1918/Docker-Intern); entfernte Endpunkte erzwingen stets `https://` mit TLS 1.2+ |
+| `RADIX_S3_ACCESS_KEY_ID[_FILE]` / `RADIX_S3_SECRET_ACCESS_KEY[_FILE]` / `RADIX_S3_SESSION_TOKEN[_FILE]` | *(oder AWS Default Chain)* | Zugangsdaten ausschließlich per Env/Secretdatei/IAM-Rolle (niemals CLI-Flag, niemals geloggt oder in SQLite gespeichert) |
+| `--s3-conditional-writes` / `RADIX_S3_CONDITIONAL_WRITES` | `auto` | `auto`/`strict`: natives `If-None-Match: "*"`; `head_guard`: `HeadObject`-Prüfung vor `PutObject` (für Anbieter wie Garage). Ungeprüftes `off` wird abgelehnt. |
+| `RADIX_S3_REQUEST_TIMEOUT` / `RADIX_S3_TRANSFER_TIMEOUT` | `15s` / `5m` | Kontrollierte Timeouts für Metadaten- (`Stat`/`Delete`/`ListPrefix`/`HeadBucket`) bzw. Streaming-Operationen (`Put`/`Open`/`OpenRange`) |
 
-Beim Start prüft Radix die Storage-Konfiguration mit einem kurzen, schreibfreien Startcheck (`LocalFS`: Root-Verzeichnisrechte & Symlink-Check; `S3`: Endpunkt-/TLS-Validierung und `HeadBucket`/Zugriffstest) **vor** Freigabe des HTTP-Listeners.
+**Startprüfung und Storage-Switch-Guard (vor HTTP-Readiness):**
+1. Vor Freigabe des HTTP-Listeners prüft Radix das gewählte Backend (`LocalFS`: `os.OpenRoot`; `S3`: Endpunkt-/TLS-Validierung + `HeadBucket`). Bei einem S3-Fehler startet Radix **nicht** und fällt **niemals** stillschweigend auf einen leeren lokalen Speicher zurück.
+2. In `<data-dir>/storage-identity.json` (`0600`) speichert Radix ausschließlich nicht-geheime Ziel-Fingerprints (Backend + gehashter Ziel-Fingerprint ohne Credentials). Ein unbemerkter Wechsel zwischen `local` und `s3` oder auf einen anderen Bucket/Präfix wird beim Start abgelehnt; bei bereits vorhandenen Medienreferenzen in SQLite verifiziert Radix zusätzlich ein Referenzobjekt per `Stat`. Ein echter Speicherwechsel bleibt der gesonderten Migrationsfunktion vorbehalten.
+3. Das reproduzierbare SeaweedFS-Single-Node-Setup (`chrislusf/seaweedfs:4.60`, Apache-2.0, AMD64/ARM64) liegt unter [deploy/seaweedfs/](../deploy/seaweedfs/README.md).

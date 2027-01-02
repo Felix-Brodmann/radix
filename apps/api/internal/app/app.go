@@ -17,7 +17,6 @@ import (
 	"radix.local/api/internal/database"
 	"radix.local/api/internal/httpapi"
 	"radix.local/api/internal/media"
-	"radix.local/api/internal/storage"
 )
 
 const shutdownTimeout = 5 * time.Second
@@ -57,13 +56,16 @@ func Run(ctx context.Context, config Config, version string, assets fs.FS, logge
 		return fmt.Errorf("Lokalen Akteur initialisieren: %w", err)
 	}
 
-	blobs, err := storage.OpenLocalFS(directory, "blobs")
+	if config.StorageBackend == "" {
+		config.StorageBackend = StorageBackendLocal
+	}
+	blobs, err := openBlobStore(ctx, directory, store, config)
 	if err != nil {
-		return fmt.Errorf("Lokalen Medienspeicher initialisieren: %w", err)
+		return err
 	}
 	defer func() {
 		if err := blobs.Close(); err != nil {
-			logger.Error("Lokaler Medienspeicher konnte nicht geordnet geschlossen werden")
+			logger.Error("Medienspeicher konnte nicht geordnet geschlossen werden")
 		}
 	}()
 
@@ -111,7 +113,8 @@ func Run(ctx context.Context, config Config, version string, assets fs.FS, logge
 		ErrorLog: log.New(io.Discard, "", 0),
 	}
 	logger.Info("Radix gestartet", "version", version, "modus", "lokal",
-		"adresse", "http://"+address, "frontend_eingebettet", assets != nil, "sqlite_schema", database.SchemaVersion)
+		"adresse", "http://"+address, "frontend_eingebettet", assets != nil,
+		"sqlite_schema", database.SchemaVersion, "storage_backend", config.StorageBackend)
 
 	stopped := make(chan error, 1)
 	go func() { stopped <- server.Serve(listener) }()

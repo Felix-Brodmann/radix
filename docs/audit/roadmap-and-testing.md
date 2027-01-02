@@ -47,9 +47,9 @@ Ziel der ersten produktiven Version (Abschluss nach Etappe 7) ist eine **zuverl�
 | **4.7** | Quellen, Fundstellen, Transkriptionen, Belege & Kontext | 22 | 1 | 0 | 0 | **23** | Freigegeben. Quellenorientierte Forschung (76 Ops gesamt, Schema 6). |
 | **4.7b** | *Optional / MVP+:* Archive, Aufbewahrungen & Befundgruppen | 0 | 0 | 15 | 0 | **15** | `repositories` (5), `holdings` (5), `report-groups` (5) |
 | **4.8.1** | Storage-Architektur, Medienkonzept, ADRs & Machbarkeitsproben | 0 | 0 | 0 | 0 | **0** | Freigegeben (ADR 0013/0014, S-01–S-04, A-01–A-04; A-05 zurückgestellt). |
-| **4.8.2** | Produktive Forschungsnotizen | 5 | 0 | 0 | 0 | **5** | Zur Abnahme. 5 Notiz-Operationen auf Schema 6 (81 Ops gesamt, 8 Zieltypen, Cursor-Pagination). |
-| **4.8.3** | Lokaler Dateispeicher, Medienverwaltung & Dateijournal | 9 | 0 | 0 | 0 | **9** | Freigegebene Basis (ADR 0013/0014, S-01–S-04 inkl. max. 1 primäres Porträt/Person, A-01–A-04, Migration `00007`). |
-| **4.8.4** | S3-Adapter (AWS SDK v2) & Integrationstests (SeaweedFS) | 0 | 0 | 0 | 0 | **0** | `S3Adapter`, verbindliche SeaweedFS-/S3-Liveprüfungen, `storage verify` & `storage migrate`. |
+| **4.8.2** | Produktive Forschungsnotizen | 5 | 0 | 0 | 0 | **5** | Freigegeben. 5 Notiz-Operationen auf Schema 6 (81 Ops gesamt, 8 Zieltypen, Cursor-Pagination). |
+| **4.8.3** | Lokaler Dateispeicher, Medienverwaltung & Dateijournal | 9 | 1 | 0 | 0 | **10** | Freigegeben. `LocalFSAdapter`, `file_journal`, Migration `00007`, OpenAPI `1.1.0` (91 Ops gesamt). |
+| **4.8.4** | S3-Adapter (AWS SDK v2) & produktive S3-Integration (SeaweedFS) | 0 | 0 | 0 | 0 | **0** | Zur Abnahme. `S3Adapter`, Storage-Switch-Guard, SeaweedFS-4.60-Compose, Live-Vertrags-/Crash-/Release-Nachweis. |
 | **4.8.5** | Gesamtabnahme Etappe 4.8 | 0 | 0 | 0 | 0 | **0** | End-to-End-Abnahme (Desktop lokal + S3), Skalierung, Sicherheit, `govulncheck`. |
 | **4.9** | *Nachgelagert / MVP+:* Personenmerges, Alt-IDs & Owner-Auditansicht | 0 | 0 | 4 | 0 | **4** | Merge-Preview/Commit, `resolvePerson`, `listProjectActivity` |
 | **4.10** | Stammbaum-Graph, Globale Suche, Benchmarks & Backend-Abnahme | 2 | 0 | 0 | 0 | **2** | **Backend-Abnahme für Etappe 5 (88 MVP + 4 Opt. = 92 Ops)** |

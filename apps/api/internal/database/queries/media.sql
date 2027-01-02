@@ -183,3 +183,12 @@ SELECT EXISTS (SELECT 1 FROM projects WHERE id = ?);
 UPDATE media
 SET state = ?, verified_at = ?
 WHERE project_id = ? AND id = ?;
+
+-- name: CountMediaAndOpenJournal :one
+SELECT CAST((SELECT count(*) FROM media) + (SELECT count(*) FROM file_journal WHERE state <> 'done') AS INTEGER) AS total;
+
+-- name: SampleAvailableMediaKey :one
+SELECT storage_path FROM media
+WHERE state = 'available'
+ORDER BY id
+LIMIT 1;

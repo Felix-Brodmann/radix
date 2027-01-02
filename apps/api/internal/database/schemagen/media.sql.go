@@ -26,6 +26,17 @@ func (q *Queries) ClearPersonPrimaryPortrait(ctx context.Context, arg ClearPerso
 	return err
 }
 
+const countMediaAndOpenJournal = `-- name: CountMediaAndOpenJournal :one
+SELECT CAST((SELECT count(*) FROM media) + (SELECT count(*) FROM file_journal WHERE state <> 'done') AS INTEGER) AS total
+`
+
+func (q *Queries) CountMediaAndOpenJournal(ctx context.Context) (int64, error) {
+	row := q.db.QueryRowContext(ctx, countMediaAndOpenJournal)
+	var total int64
+	err := row.Scan(&total)
+	return total, err
+}
+
 const getFileJournal = `-- name: GetFileJournal :one
 SELECT id, project_id, op, scope, object_key, media_id, operation_id, expected_sha256, expected_bytes, state, attempts, last_error, lease_until, created_at, updated_at FROM file_journal
 WHERE id = ?
@@ -722,6 +733,20 @@ func (q *Queries) ReplaceMediaMetadata(ctx context.Context, arg ReplaceMediaMeta
 		arg.ID,
 	)
 	return err
+}
+
+const sampleAvailableMediaKey = `-- name: SampleAvailableMediaKey :one
+SELECT storage_path FROM media
+WHERE state = 'available'
+ORDER BY id
+LIMIT 1
+`
+
+func (q *Queries) SampleAvailableMediaKey(ctx context.Context) (string, error) {
+	row := q.db.QueryRowContext(ctx, sampleAvailableMediaKey)
+	var storage_path string
+	err := row.Scan(&storage_path)
+	return storage_path, err
 }
 
 const upsertMediaLink = `-- name: UpsertMediaLink :exec
