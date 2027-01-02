@@ -2,8 +2,8 @@
 openapi: 3.0.4
 info:
   title: Radix REST-API
-  version: 1.0.0
-  description: Verbindlicher Vertragsstand aus Etappe 3.3, bereinigt in Etappe 4.0 (F-01 bis F-07). Fachregeln, Rollenzuordnung und Projekttransaktionen sind in docs/rest-api.md beschrieben. Alle Antworten tragen Cache-Control no-store; unbekannte Methoden liefern 405 mit Allow.
+  version: 1.1.0
+  description: Verbindlicher Vertragsstand aus Etappe 3.3, bereinigt in Etappe 4.0 (F-01 bis F-07) und additiv erweitert in Etappe 4.8.3 (A-01 bis A-04 sowie manuelle Porträtauswahl S-04). Fachregeln, Rollenzuordnung und Projekttransaktionen sind in docs/rest-api.md beschrieben. Alle Antworten tragen Cache-Control no-store; unbekannte Methoden liefern 405 mit Allow.
 servers: [{url: /api/v1}]
 security: [{SessionCookie: []}]
 tags:
@@ -2675,7 +2675,7 @@ paths:
         - {$ref: '#/components/parameters/TreeId'}
         - {$ref: '#/components/parameters/Limit'}
         - {$ref: '#/components/parameters/Cursor'}
-        - {name: targetKind, in: query, required: false, schema: {type: string, enum: [person, source, citation]}}
+        - {name: targetKind, in: query, required: false, schema: {type: string, enum: [person, family, event, source, citation]}}
         - {name: targetId, in: query, required: false, schema: {$ref: '#/components/schemas/UuidV7'}}
     post:
       operationId: uploadMedia
@@ -2778,13 +2778,15 @@ paths:
     get:
       operationId: downloadMedia
       tags: [Medien]
-      summary: Projektmedium als Anhang herunterladen
+      summary: Projektmedium vollständig oder als Bytebereich herunterladen
       x-radix-role: viewer
       responses:
         '200':
-          description: Erfolgreich
+          description: Erfolgreich (vollständige Originaldatei)
           headers:
             Project-Revision: {$ref: '#/components/headers/ProjectRevision'}
+            Accept-Ranges: {$ref: '#/components/headers/AcceptRanges'}
+            Content-Length: {$ref: '#/components/headers/ContentLength'}
             Content-Disposition: {$ref: '#/components/headers/ContentDisposition'}
             X-Content-Type-Options: {$ref: '#/components/headers/NoSniff'}
           content:
@@ -2794,6 +2796,48 @@ paths:
             image/tiff: {schema: {type: string, format: binary}}
             application/pdf: {schema: {type: string, format: binary}}
             text/plain: {schema: {type: string, format: binary}}
+        '206':
+          description: Erfolgreich (angeforderter Bytebereich)
+          headers:
+            Project-Revision: {$ref: '#/components/headers/ProjectRevision'}
+            Accept-Ranges: {$ref: '#/components/headers/AcceptRanges'}
+            Content-Range: {$ref: '#/components/headers/ContentRange'}
+            Content-Length: {$ref: '#/components/headers/ContentLength'}
+            Content-Disposition: {$ref: '#/components/headers/ContentDisposition'}
+            X-Content-Type-Options: {$ref: '#/components/headers/NoSniff'}
+          content:
+            image/jpeg: {schema: {type: string, format: binary}}
+            image/png: {schema: {type: string, format: binary}}
+            image/webp: {schema: {type: string, format: binary}}
+            image/tiff: {schema: {type: string, format: binary}}
+            application/pdf: {schema: {type: string, format: binary}}
+            text/plain: {schema: {type: string, format: binary}}
+        '400': {$ref: '#/components/responses/Problem400'}
+        '401': {$ref: '#/components/responses/Problem401'}
+        '403': {$ref: '#/components/responses/Problem403'}
+        '404': {$ref: '#/components/responses/Problem404'}
+        '409': {$ref: '#/components/responses/Problem409'}
+        '416': {$ref: '#/components/responses/Problem416'}
+        '500': {$ref: '#/components/responses/Problem500'}
+        '503': {$ref: '#/components/responses/Problem503'}
+      parameters:
+        - {$ref: '#/components/parameters/TreeId'}
+        - {$ref: '#/components/parameters/MediaId'}
+        - {$ref: '#/components/parameters/RangeHeader'}
+    head:
+      operationId: headMedia
+      tags: [Medien]
+      summary: Metadaten und Byte-Range-Fähigkeit eines Projektmediums abfragen
+      x-radix-role: viewer
+      responses:
+        '200':
+          description: Erfolgreich (Metadaten ohne Nutzdaten)
+          headers:
+            Project-Revision: {$ref: '#/components/headers/ProjectRevision'}
+            Accept-Ranges: {$ref: '#/components/headers/AcceptRanges'}
+            Content-Length: {$ref: '#/components/headers/ContentLength'}
+            Content-Disposition: {$ref: '#/components/headers/ContentDisposition'}
+            X-Content-Type-Options: {$ref: '#/components/headers/NoSniff'}
         '400': {$ref: '#/components/responses/Problem400'}
         '401': {$ref: '#/components/responses/Problem401'}
         '403': {$ref: '#/components/responses/Problem403'}
@@ -2829,7 +2873,7 @@ paths:
     put:
       operationId: setMediaLink
       tags: [Medien]
-      summary: Medium mit Person, Quelle oder Fundstelle verknüpfen
+      summary: Medium mit Person, Familie, Ereignis, Quelle oder Fundstelle verknüpfen
       x-radix-role: editor
       responses:
         '200':
@@ -2993,7 +3037,13 @@ components:
       in: path
       required: true
       schema: {type: string, enum: [person, family, episode, event, place, place_name, place_hierarchy, source, repository]}
-    MediaTargetKind: {name: targetKind, in: path, required: true, schema: {type: string, enum: [person, source, citation]}}
+    MediaTargetKind: {name: targetKind, in: path, required: true, schema: {type: string, enum: [person, family, event, source, citation]}}
+    RangeHeader:
+      name: Range
+      in: header
+      required: false
+      schema: {type: string, minLength: 1, maxLength: 120}
+      description: Optionaler HTTP-Bytebereich nach RFC 9110 (z. B. bytes=0-65535).
     ExpectedRevision:
       name: If-Project-Revision
       in: header
@@ -3054,6 +3104,18 @@ components:
       description: Sicherer Downloadname in attachment; filename und bei Bedarf filename*.
       required: true
       schema: {type: string, minLength: 1, maxLength: 1200}
+    AcceptRanges:
+      description: Kennzeichnet Unterstützung für HTTP-Byte-Range-Requests.
+      required: true
+      schema: {type: string, enum: [bytes]}
+    ContentLength:
+      description: Exakte Länge der ausgelieferten Nutzdaten in Bytes.
+      required: true
+      schema: {type: integer, minimum: 1, format: int64}
+    ContentRange:
+      description: Ausgelieferter Bytebereich (bytes Start-End/Gesamt) oder Gesamtgröße bei 416 (bytes */Gesamt).
+      required: true
+      schema: {type: string, minLength: 8, maxLength: 120, pattern: '^bytes ((\d+-\d+/\d+)|(\*/\d+))$'}
     NoSniff: {required: true, schema: {type: string, enum: [nosniff]}}
     CacheControlNoStore:
       description: Private Projektdaten, Quittungen, Fehler und Downloads dürfen nicht zwischengespeichert werden.
@@ -3118,6 +3180,11 @@ components:
     Problem415:
       description: unsupported_media_type
       x-radix-problem-codes: [unsupported_media_type]
+      content: {application/problem+json: {schema: {$ref: '#/components/schemas/Problem'}}}
+    Problem416:
+      description: range_not_satisfiable
+      x-radix-problem-codes: [range_not_satisfiable]
+      headers: {Content-Range: {$ref: '#/components/headers/ContentRange'}}
       content: {application/problem+json: {schema: {$ref: '#/components/schemas/Problem'}}}
     Problem422:
       description: validation_failed, self_relationship, invalid_role, invalid_historical_date, invalid_selection, graph_too_large, invalid_media, search_too_broad
@@ -3231,7 +3298,7 @@ components:
       type: object
       additionalProperties: false
       required: [kind, id]
-      properties: {kind: {type: string, enum: [person, source, citation]}, id: {$ref: '#/components/schemas/UuidV7'}}
+      properties: {kind: {type: string, enum: [person, family, event, source, citation]}, id: {$ref: '#/components/schemas/UuidV7'}}
     ProblemCode:
       type: string
       enum:
@@ -3263,6 +3330,7 @@ components:
         - merge_preview_stale
         - payload_too_large
         - unsupported_media_type
+        - range_not_satisfiable
         - validation_failed
         - self_relationship
         - invalid_role
@@ -3994,7 +4062,7 @@ components:
         birth: {$ref: '#/components/schemas/LifeFact'}
         death: {$ref: '#/components/schemas/LifeFact'}
         portraitMediaId: {$ref: '#/components/schemas/UuidV7'}
-      description: Einheitliche Personenprojektion. portraitMediaId ist im MVP deterministisch das erste verfügbare, autorisierte Bildmedium der Person (JPEG/PNG/WebP/TIFF), sortiert nach Medien-UUID aufsteigend.
+      description: Einheitliche Personenprojektion. portraitMediaId wählt das ausdrücklich als primär markierte verfügbare Bildmedium der Person (isPrimary) und fällt andernfalls deterministisch auf das erste verfügbare, autorisierte Bildmedium (JPEG/PNG/WebP/TIFF) nach Medien-UUID aufsteigend zurück.
     PersonResolution:
       type: object
       additionalProperties: false
@@ -4710,6 +4778,7 @@ components:
         updatedAt: {$ref: '#/components/schemas/Timestamp'}
         legacyDate: {type: string, minLength: 1, maxLength: 500}
     MimeType: {type: string, enum: [image/jpeg, image/png, image/webp, image/tiff, application/pdf, text/plain]}
+    MediaOrigin: {type: string, enum: [upload, gedcom_import, replacement, migration]}
     MediaUpload:
       type: object
       additionalProperties: false
@@ -4736,6 +4805,11 @@ components:
         checksumSha256: {type: string, minLength: 64, maxLength: 64, pattern: '^[a-f0-9]{64}$'}
         title: {type: string, minLength: 1, maxLength: 120}
         rightsNote: {type: string, minLength: 1, maxLength: 4000}
+        origin: {$ref: '#/components/schemas/MediaOrigin'}
+        width: {type: integer, minimum: 1}
+        height: {type: integer, minimum: 1}
+        pageCount: {type: integer, minimum: 1}
+        supersedesMediaId: {$ref: '#/components/schemas/UuidV7'}
     MediaLink:
       type: object
       additionalProperties: false
@@ -4744,6 +4818,9 @@ components:
         target: {$ref: '#/components/schemas/MediaTarget'}
         segment: {type: string, minLength: 1, maxLength: 120}
         label: {type: string, minLength: 1, maxLength: 120}
+        pageStart: {type: integer, minimum: 1, maximum: 1000000}
+        pageEnd: {type: integer, minimum: 1, maximum: 1000000}
+        isPrimary: {type: boolean}
     MediaDetail:
       type: object
       additionalProperties: false
@@ -5128,7 +5205,14 @@ components:
       properties:
         items: {type: array, items: {$ref: '#/components/schemas/MediaLink'}, maxItems: 100}
         nextCursor: {$ref: '#/components/schemas/Cursor'}
-    MediaLinkInput: {type: object, additionalProperties: false, properties: {label: {type: string, minLength: 1, maxLength: 120}}}
+    MediaLinkInput:
+      type: object
+      additionalProperties: false
+      properties:
+        label: {type: string, minLength: 1, maxLength: 120}
+        pageStart: {type: integer, minimum: 1, maximum: 1000000}
+        pageEnd: {type: integer, minimum: 1, maximum: 1000000}
+        isPrimary: {type: boolean}
     SearchPage:
       type: object
       additionalProperties: false

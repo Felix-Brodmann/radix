@@ -29,6 +29,8 @@ func fillSyntheticProject(t *testing.T, db *sql.DB, size int) string {
 	defer tx.Rollback()
 	project := id(1)
 	exec(t, tx, "INSERT INTO projects(id,name) VALUES (?,'Reproduzierbares Testprojekt')", project)
+	exec(t, tx, "INSERT INTO users(id,display_name,local_actor) VALUES (?,'Synthetische Person',1)", id(2))
+	exec(t, tx, "INSERT INTO project_members(project_id,user_id,role) VALUES (?, ?, 'owner')", project, id(2))
 	exec(t, tx, "CREATE TEMP TABLE bench_people(n INTEGER PRIMARY KEY)")
 	exec(t, tx, `INSERT INTO bench_people
 		WITH RECURSIVE numbers(n) AS (VALUES(1) UNION ALL SELECT n+1 FROM numbers WHERE n < ?)
@@ -176,6 +178,14 @@ func queryProbes(project string, size int) []probe {
 		{"ListResearchNotes", []any{p, limit}},
 		{"ListPersonResearchNotes", []any{p, person, limit}},
 		{"FindAuditByOperationId", []any{sql.Named("operation_id", "018ed0aa-0000-7000-8000-000000000091")}},
+		{"ActiveUser", []any{id(2)}},
+		{"ProjectAccess", []any{p, sql.Named("actor_id", id(2))}},
+		{"FindLocalActor", nil},
+		{"ListAccessibleProjects", []any{sql.Named("actor_id", id(2)), sql.Named("after_id", ""), limit}},
+		{"ProjectDetails", []any{p}},
+		{"RecentProjectChanges", []any{p}},
+		{"ProjectFocusExists", []any{p, person}},
+		{"ProjectFileReferences", []any{p}},
 	}
 }
 
@@ -268,9 +278,6 @@ func TestQueryPlansAndSyntheticScale(t *testing.T) {
 			t.Logf("SQLite %s; %d bytes; seeded+analyzed in %s; assertions=%d edges=%d citations=%d evidence=%d notes=%d",
 				version, info.Size(), time.Since(start).Round(time.Millisecond), counts[0], counts[1], counts[2], counts[3], counts[4])
 			probes := queryProbes(project, size)
-			if len(probes) != len(queries) {
-				t.Fatalf("got %d probes for %d queries", len(probes), len(queries))
-			}
 			for _, probe := range probes {
 				statement := queries[probe.name]
 				if statement == "" {

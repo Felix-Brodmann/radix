@@ -2,7 +2,58 @@
 
 Radix ist der vorläufige Name einer Open-Source-Anwendung für genealogische Forschung. Der abgenommene React- und Mock-API-Prototyp verwendet das Modern-Heritage-Design. Alle Personen, Orte, Bilder und Belege der Demoprojekte sind fiktiv.
 
-## Lokal starten
+## Lokale Radix-Anwendung bauen und starten
+
+Vorausgesetzt werden Node.js 24 oder 26, npm 11 und ein Go-Kommando mit Toolchain-Auswahl. Das Go-Modul und der Release-Build verwenden Go **1.26.12**. Der Build lädt diese Version bei Bedarf in den Go-Modulcache. [Offizielle Go-Downloads](https://go.dev/dl/#go1.26.12)
+
+Vom Repository-Stamm aus starten.
+
+```sh
+npm --prefix apps/web run build:radix
+./bin/radix
+```
+
+Der Befehl installiert die Frontend-Abhängigkeiten mit `npm ci`, baut die Vite-Produktion, übernimmt die Assets nach `apps/api/internal/webassets/dist/` und kompiliert `bin/radix` (Windows `bin/radix.exe`) mit `CGO_ENABLED=0`. Das Binary liefert React, Schriftdateien und Bilder offline aus. Es benötigt zur Laufzeit weder Node noch einen Vite-Server.
+
+Radix bindet nur an `127.0.0.1` und wählt standardmäßig einen freien Port. Es öffnet im Standardbrowser einen Einmal-Link, der 120 Sekunden gültig ist. Bei Startproblemen im Browser benutze ein privates Terminal und `./bin/radix --no-browser`. Öffne dort den ausgegebenen Link. Enter erstellt bei Bedarf einen neuen Link. Die Ausgabe des Einmal-Links gehört zum Launcher und sollte vertraulich bleiben. Strg+C beendet Radix. Ein geschlossener Browser-Tab lässt den Prozess weiterlaufen.
+
+| Einstellung | Vorgabe |
+| --- | --- |
+| `--data-dir` / `RADIX_DATA_DIR` | macOS `~/Library/Application Support/Radix`, Windows `%LOCALAPPDATA%\Radix`, Linux `$XDG_DATA_HOME/radix` oder `~/.local/share/radix` |
+| `--listen` / `RADIX_LISTEN` | `127.0.0.1:0`. Alternativ einen freien Port wie `127.0.0.1:48141` wählen. Port 80 ist wegen der exakten Host-Prüfung ausgeschlossen. |
+| `--no-browser` | Manueller Start auf derselben Loopback-Adresse. Der Einmal-Link erscheint auf stdout und die Diagnosen auf stderr. |
+| `--storage-backend` / `RADIX_STORAGE_BACKEND` | `local` (Desktop-Standard ohne Docker/S3). Optional `s3` für S3-kompatible Objektspeicher (SeaweedFS / Cloud-S3). |
+| `--s3-endpoint` / `RADIX_S3_ENDPOINT`, `--s3-bucket` / `RADIX_S3_BUCKET`, `--s3-region` / `RADIX_S3_REGION`, `--s3-prefix` / `RADIX_S3_PREFIX` | Nur bei `RADIX_STORAGE_BACKEND=s3`. Zugangsdaten ausschließlich per Umgebungsvariable (`RADIX_S3_ACCESS_KEY_ID[_FILE]`, `RADIX_S3_SECRET_ACCESS_KEY[_FILE]`) oder AWS-Standard-Chain. Entfernte Endpunkte erzwingen HTTPS (TLS 1.2+). |
+| `--debug` | HTTP-Diagnosen mit Bereich, Status und Dauer |
+
+CLI-Flags haben Vorrang vor den Umgebungsvariablen. Verwende ein privates Datenverzeichnis auf einem lokalen Dateisystem außerhalb des Repositorys und Installationsordners. Pro Datenverzeichnis läuft eine Instanz.
+
+Vor HTTP-Bereitschaft initialisiert Radix `genealogy.db` oder migriert eine unterstützte ältere Datenbank vorwärts auf Schema 7. Der Start legt den lokalen Benutzer an, öffnet das gewählte Storage-Backend (standardmäßig `LocalFSAdapter` auf `<data-dir>/blobs` via `os.OpenRoot`, optional `S3Adapter` mit `HeadBucket`-Readiness-Check und Storage-Switch-Guard über `<data-dir>/storage-identity.json`), bereinigt temporäre Upload-Spools (`<data-dir>/tmp/uploads`) und führt die Startup-Recovery des Dateijournals (`file_journal`) aus. Die lokale Desktop-Installation funktioniert weiterhin vollständig ohne Docker, S3 oder Internetverbindung. Die Migrationen liegen im Binary. Schema 7 ergänzt `file_journal`, erweiterte Medienmetadaten, Familien-/Ereignis-Medienlinks, digitale PDF-Seitenbereiche und manuelle primäre Personenporträts. Zur Freigabe muss der Datenbank- und Storage-Start erfolgreich sein; bei einem S3-Fehler erfolgt kein stiller Rückfall auf einen leeren lokalen Speicher. Sichere vorhandene Daten vor einem Upgrade bei gestopptem Prozess mit einem SQLite-konsistenten Verfahren. [SQLite-Betrieb und Migrationen](docs/sqlite-operation.md) · [Storage-Architektur](docs/storage-architecture.md) · [SeaweedFS-Testsetup](deploy/seaweedfs/README.md)
+
+Die authentifizierte REST-API unter `/api/v1` verwaltet Projekte, Personen, Fachfragen, Aussagen und Familien in SQLite. Sie unterstützt Familienverbände mit typisierten Mitgliedschaften, getrennten Partnerschaftsepisoden und expliziter Elternschaft. Ein Familienbündel kann Personen und Beziehungen atomar anlegen. Aus der bevorzugten Abstammung entstehen azyklische Eltern-Kind-Kanten und abgeleitete biologische Geschwister. Eine neue Installation hat eine leere Projektliste. [Projekt-API](docs/rest-api-persistence.md#projekt-api-in-etappe-43) · [Personen- und Aussagen-API](docs/rest-api-persistence.md#personen-und-aussagen-api-in-etappe-44) · [Familien-API](docs/rest-api-persistence.md#familien-api-in-etappe-45)
+
+Das eingebettete Release-Frontend zeigt den Hinweis zur Projekt-API. Die regulären Projekt- und Genealogie-Workflows der Oberfläche verwenden den eingefrorenen Prototyp-Vertrag im separaten Mock-Modus. Die lokale HTTP-API bietet 93 produktive Operationen für Projekte, Personen, Aussagen, Familien, Ereignisse, Zeitleisten, Orte, quellenorientierte Forschung, Forschungsnotizen, Medienverwaltung, Stammbaum und projektweite Suche (identisch für `LocalFSAdapter` und `S3Adapter`). Medien unterstützen validierte Multipart-Uploads (JPEG, PNG, WebP, TIFF, PDF, `text/plain` bis 50 MiB), unveränderliche Originaldateien im lokalen `os.OpenRoot`- oder S3-kompatiblen Speicher, crash-sicheres Dateijournal, Verknüpfungen mit Personen, Familien, Ereignissen, Quellen und Fundstellen (inkl. digitaler PDF-Seitenbereiche und manueller Porträtauswahl) sowie autorisiertes HTTP-Range-Streaming (`200`/`206`/`416`/`HEAD`). Produktive S3-Umgebungen verwenden serverseitig atomares `If-None-Match: "*"` (`auto`/`strict`); `head_guard` ist experimentell und nicht für den produktiven Einsatz freigegeben. Ausstehende Fachoperationen melden `503 temporarily_unavailable`. [Quellen-API](docs/rest-api-persistence.md#quellen-und-belege-in-etappe-47) · [Forschungsnotizen](docs/rest-api-persistence.md#forschungsnotizen-in-etappe-482) · [Medienverwaltung](docs/rest-api-persistence.md#lokaler-dateispeicher-medienverwaltung-und-dateijournal-in-etappe-483) · [Übergabe Etappe 5](docs/rest-api-migration.md#umsetzungsreihenfolge-und-abnahme-für-etappe-5) · [Gesamtabnahme 4.8.5](docs/audit/stage-4.8.5-acceptance.md) · [Historische Datumswerte](docs/historical-dates.md)
+
+### Build direkt prüfen
+
+```sh
+GOTOOLCHAIN=go1.26.12 go version -m bin/radix
+cd apps/web
+npx playwright install chromium firefox webkit
+npm run test:local
+```
+
+Die Build-Metadaten weisen `go1.26.12`, `radix_release` und `CGO_ENABLED=0` aus. Die Browser-Suite startet ausschließlich das gebaute Binary, prüft den Einmal-Link, navigiert direkt zu `/personen` und überprüft Fetch-Aufrufe, lokale Assets, Themes und den fehlenden Service Worker. Die Go-Prozesstests prüfen Projekt-, Personen-, Familien- und Ereignisworkflows mit Neustart.
+
+```sh
+cd apps/api
+GOTOOLCHAIN=go1.26.12 CGO_ENABLED=0 go test -count=1 -v ./cmd/radix -run TestProjectWorkflowAcrossProcessRestart
+RADIX_RELEASE_BINARY="$PWD/../../bin/radix" GOTOOLCHAIN=go1.26.12 CGO_ENABLED=0 go test -count=1 -v ./cmd/radix -run 'Test(Person|Family|Event)WorkflowAcrossProcessRestart'
+```
+
+[Befehle und Ergebnisse](docs/audit/verification-report.md#etappe-46--ereignisse-historische-daten-und-orte)
+
+## Mock-Prototyp lokal starten
 
 Vorausgesetzt werden Node.js 24 oder 26 und npm 11. Mit installiertem nvm wählt `nvm use` Node.js 24 aus `.nvmrc`.
 
@@ -77,21 +128,22 @@ Die Browser-Tests belegen lokal Port 4173 und schreiben Screenshots der Kernansi
 
 ## REST-API
 
-Der [verbindliche REST-Vertrag 1.0.0](openapi/openapi.yaml) verwendet OpenAPI 3.0.4 und die gleichursprüngliche Basis `/api/v1`. Er beschreibt paginierte Lesemodelle, genealogische Aussagen und Präferenzen, Familien- und Forschungsbefehle, Medien, Merge und maschinenlesbare HTTP-Fehler. Die [API-Konventionen](docs/rest-api.md), der [SQLite-Abgleich](docs/rest-api-persistence.md) und die [fiktiven HTTP-Beispiele](openapi/examples/workflows.json) begleiten den Vertrag.
+Der [verbindliche REST-Vertrag 1.1.0](openapi/openapi.yaml) verwendet OpenAPI 3.0.4 und die gleichursprüngliche Basis `/api/v1`. Der aktive Teil umfasst alle 88 ursprünglichen MVP-Operationen, die vier ursprünglichen optionalen Operationen und das additiv eingeführte Medien-`HEAD`. Er beschreibt paginierte Lesemodelle, genealogische Aussagen und Präferenzen, Familien- und Forschungsbefehle, Medien (inkl. Byte-Ranges, `HEAD`, Familien-/Ereignislinks, PDF-Seitenbereiche und Porträtauswahl), Merge und maschinenlesbare HTTP-Fehler. Die [API-Konventionen](docs/rest-api.md), der [SQLite-Abgleich](docs/rest-api-persistence.md) und die [fiktiven HTTP-Beispiele](openapi/examples/workflows.json) begleiten den Vertrag.
 
-Die Go-Modelle und Chi-Schnittstellen liegen in `apps/api/internal/httpapi`, die TypeScript-Typen für den neuen Vertrag in `apps/web/src/api/contract`. Go 1.26 oder neuer wird für die Go-Generierung verwendet.
+Die Go-Modelle und Chi-Schnittstellen liegen in `apps/api/internal/httpapi`, die TypeScript-Typen für den neuen Vertrag in `apps/web/src/api/contract`. Die verifizierte Go-Toolchain für Generierung, Tests und Release ist Go 1.26.12.
 
 ```sh
 cd apps/api
+export GOTOOLCHAIN=go1.26.12
 go generate ./internal/httpapi
 CGO_ENABLED=0 go test -count=1 -v ./internal/httpapi
 ```
 
-Der startfähige React-Prototyp verwendet bis zur Umstellung weiterhin den [eingefrorenen Vertrag 0.4.1](openapi/legacy/prototype-0.4.1.yaml) mit seinem Demo-Arbeitsbereich und MSW. Seine versionierten Browserdaten und die bisherigen Workflows sind weiterhin prüfbar. Die [Migrationsmatrix](docs/rest-api-migration.md) dokumentiert den Wechsel. Der neue Vertrag enthält in dieser Etappe generierten Transportcode und isolierte Vertragsprüfungen. Der produktive Go-Server folgt in Etappe 4.
+Der startfähige React-Prototyp verwendet bis zur Umstellung weiterhin den [eingefrorenen Vertrag 0.4.1](openapi/legacy/prototype-0.4.1.yaml) mit seinem Demo-Arbeitsbereich und MSW. Seine versionierten Browserdaten und die bisherigen Workflows sind weiterhin prüfbar. Die [Migrationsmatrix](docs/rest-api-migration.md) dokumentiert den Wechsel. Der Go-Server bindet die generierten Chi-Routen. Ausstehende Fachoperationen antworten mit `503 temporarily_unavailable`.
 
 ## Relationales Schema prüfen
 
-In `apps/api` liegen die Goose-Migrationen (`00001_initial.sql`, `00002_audit_refinements.sql`) mit repräsentativen SQL-Abfragen und isolierten Datenbankprüfungen. Das Go-Modul verwendet ausschließlich fiktive Daten in temporären SQLite-Dateien.
+In `apps/api` liegen die Goose-Migrationen (SQL-Migrationen 1–4 und Go-Migration 5), der SQLite-Transaktionskern und die generierten sqlc-Abfragen. Beim normalen Release-Build stehen die generierten Go-Dateien bereits im Repository. Das Go-Modul verwendet ausschließlich fiktive Daten in temporären SQLite-Dateien.
 
 ```sh
 cd apps/api
@@ -121,7 +173,9 @@ RADIX_SCHEMA_BENCH=1 CGO_ENABLED=0 go test -count=1 -v ./internal/database -run 
 - [Threat Model, Sicherheit, Datenschutz & Betriebskonzept](docs/audit/security-and-operations.md)
 - [Konkretisierung offener GEDCOM-Architekturentscheidungen](docs/audit/gedcom-decisions.md)
 - [MVP-Abgrenzung, Implementierungspläne (Etappe 4 & 5) & Teststrategie](docs/audit/roadmap-and-testing.md)
-- [Technisches Prüfprotokoll Etappe 3.5 & 4.0](docs/audit/verification-report.md)
-- [Architekturentscheidungen (ADRs 0001–0012)](docs/decisions/)
+- [Technisches Prüfprotokoll bis Etappe 4.7](docs/audit/verification-report.md)
+- [Abschlussberichte und Operationsmatrizen für Etappe 4.4](docs/audit/stage-4.4-operations.md) und [Etappe 4.5](docs/audit/stage-4.5-operations.md) · [Etappe 4.6](docs/audit/stage-4.6-operations.md) · [Etappe 4.7](docs/audit/stage-4.7-operations.md) · [Etappe 4.8.2](docs/audit/stage-4.8.2-operations.md) · [Etappe 4.8.3](docs/audit/stage-4.8.3-operations.md) · [Etappe 4.8.4](docs/audit/stage-4.8.4-operations.md)
+- [Storage-Architektur](docs/storage-architecture.md), [Medien- und Dokumentenkonzept](docs/media-concept.md), [Medien-Sicherheit und Datenschutz](docs/media-security-and-privacy.md), [Backup und Storage-Migration](docs/media-backup-and-migration.md), [SeaweedFS-Testsetup](deploy/seaweedfs/README.md), [Schema-/OpenAPI-Abgleich 4.8.1](docs/audit/stage-4.8.1-schema-api-alignment.md) und [Detailplan 4.8.2–4.8.5](docs/audit/stage-4.8-plan.md)
+- [Architekturentscheidungen (ADRs 0001–0014)](docs/decisions/)
 
-Etappen 2, 3.1–3.5 und 4.0 (Architekturkorrekturen F-01 bis F-07) sind umgesetzt. Migration `00002_audit_refinements.sql`, die bereinigte OpenAPI-Spezifikation (`1.0.0`), die reproduzierbare `sqlc`-Pinning-Konfiguration (`v1.32.0`) und der abgeglichene 120-Operationen-Implementierungsplan für Etappe 4 wurden vollständig verifiziert (Go/SQLite-Integritäts- und 50k-Planprüfungen, 47 OpenAPI-Workflow-Beispiele, GEDCOM-Fixtures, Frontend-Lint/Typecheck/Build, 28 Vitest-Tests, `npm audit` mit 0 Befunden, 1 Produktions-Smoke-Test und 54/54 Mock-Browsertests im Playwright-Container). Die erneute Empfehlung lautet **GO für Etappe 4.1**; als Betriebshinweis aus `govulncheck` wird ein Patch-Update der lokalen Go-Toolchain (`go1.26.1` → `go1.26.12+`) vor produktiver Auslieferung empfohlen. Der produktive Go-Server beginnt erst nach Freigabe in Etappe 4.1. Im Repository liegt eine GPLv3-Lizenzdatei; die endgültige Lizenzentscheidung wird weiterhin als offener Punkt geführt. [Technisches Prüfprotokoll](docs/audit/verification-report.md)
+Etappe 4.0 ist in `main` integriert. Etappen 4.1 bis 4.8.5 sind abgenommen bzw. freigegeben. Etappe 4.10 schließt den Backend-MVP ab. Der Arbeitsstand von Etappe 5 wartet auf Freigabe. Etappe 4.8.4 ergänzt den produktiven `S3Adapter` (AWS SDK for Go v2), die Backend-Konfiguration inkl. Storage-Switch-Guard sowie das reproduzierbare SeaweedFS-4.60-Docker-Compose-Setup mit Live-Integrationstests bei unverändert offline lauffähigem Desktop-Standard (`RADIX_STORAGE_BACKEND=local`). Im Repository liegt eine GPLv3-Lizenzdatei. Die endgültige Lizenzentscheidung ist offen. [Entwicklungslog](docs/development-log.md) · [Backend-Abschluss 4.10](docs/audit/stage-4.10-acceptance.md)

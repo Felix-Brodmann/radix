@@ -1,6 +1,6 @@
 # ADR 0012 · Loopback-Sicherheit, lokale Sitzung und Dateijournal-Grenze
 
-**Status** · Grundsätzlich freigegeben in Etappe 4.0; produktive Implementierung und Sicherheitstests folgen in Etappe 4.1 (Dateijournal in Etappe 4.8).
+**Status** · In Etappe 4.0 freigegeben. Lokale HTTP-Sitzung und Schutzmaßnahmen in Etappe 4.1 abgenommen. Etappe 4.3 bindet die Sitzung an den persistenten lokalen Akteur. Das Dateijournal folgt in Etappe 4.8.
 
 **Kontext** · Radix startet im Erstbetrieb als lokaler Go-HTTP-Server auf Loopback (`127.0.0.1`) mit eingebettetem React-Frontend (`go:embed`). Der REST-Vertrag 1.0.0 verlangt das Cookie `radix_session` auf allen `/api/v1/*`-Endpunkten sowie Host-/Origin-Prüfungen (`docs/rest-api.md`). Auch auf Loopback können fremde Browser-Tabs oder DNS-Rebinding-Angriffe ungeschützte lokale HTTP-Ports angreifen. Zudem erfordert die Medienverwaltung ab Etappe 4.8 ein konsistentes Verfahren zwischen SQLite und Dateisystem.
 
@@ -26,3 +26,16 @@
 - Im Entwicklungsmodus (Vite Dev Server + Proxy auf Go) ist ein explizit per `-dev`-Flag auf Loopback aktivierter Dev-Sitzungspfad zulässig; das Produktions-Binary deaktiviert diesen Flag vollständig.
 - E2E- und HTTP-Integrationstests in Etappe 4.1 testen sämtliche Schutzmaßnahmen direkt (fremder `Host`, fehlender/fremder `Origin`, fehlendes Cookie, abgelaufener/wiederverwendeter Launch-Token, `Sec-Fetch-Site: cross-site`).
 - Im späteren Serverbetrieb (Etappe 8) wird ausschließlich der lokale Bootstrap-Endpunkt durch echte Benutzeranmeldung (`POST /auth/login`) + `Secure`-Cookie ersetzt; alle `/api/v1/*`-Handler bleiben unverändert.
+
+## Umsetzung in Etappe 4.1
+
+- Der kanonische Host enthält die tatsächliche Portnummer. Der Launcher bindet nur IPv4-Loopback. Die strikte Prüfung lehnt auch absolute HTTP-Request-Targets ab. Weiterleitungsheader fließen nicht in die Vertrauensentscheidung ein.
+- Der Laufzeit-Akteur `LocalOwner` gelangt aus der bestätigten Sitzung in den Request-Kontext. Der Start öffnet in dieser Etappe keine Datenbank. Die Bindung dieses Akteurs an den lokalen `users`-Datensatz folgt mit SQLite-Initialisierung und Projektverwaltung.
+- Der Bootstrap akzeptiert direkte Navigation und gleichursprüngliche Dokumentnavigation. Vorhandene Fetch-Metadata muss dazu passen. Iframes, Fremdseiten und Prefetch dürfen den Einmal-Link nicht einlösen. Der Prozess hält maximal einen offenen Launch-Token. Enter am Launcher ersetzt ihn bei Bedarf. Eine bestehende Sitzung bleibt für die Dauer desselben Prozesses gültig.
+- Für Schreibzugriffe dienen das Sitzungscookie, der exakt übereinstimmende `Origin` und zulässige Fetch-Metadata gemeinsam als CSRF-Schutz. API-Lesezugriffe weisen abweichende mitgesendete Origins und fremde Fetch-Metadata ebenfalls ab. Der private Launcher-Kanal und der Standardbrowser erhalten den Bootstrap-Link. Die HTTP- und Anwendungsdiagnosen enthalten keine Token oder Cookie-Werte.
+- Das Release enthält keinen Dev-Sitzungsweg. Die Mock-Oberfläche nutzt den eigenen Vite-/MSW-Ablauf. [Prüfprotokoll](../audit/verification-report.md#etappe-41--laufzeit-und-sicherheit)
+
+
+## Zuordnung in Etappe 4.3
+
+Migration 00003 ermöglicht eine eindeutige Markierung des lokalen Benutzers in `users`. Das Programm liest oder erstellt dessen UUIDv7 vor dem Öffnen des HTTP-Listeners. Erfolgreich authentifizierte Requests übernehmen diese ID aus der prozessgebundenen Sitzung. Projektrollen stammen aus der aktuellen SQLite-Mitgliedschaft innerhalb der Lese- oder Schreibtransaktion. Nach Neustart bleibt die Benutzer-ID bestehen, während sich das Sitzungscookie erneuert.

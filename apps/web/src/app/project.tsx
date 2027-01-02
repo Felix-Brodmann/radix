@@ -52,7 +52,8 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     setTheme(value)
   }
   const trees = useQuery(treesQuery)
-  const treeId = trees.data?.find(({ id }) => id === active)?.id ?? trees.data?.[0]?.id
+  const legacyTrees = Array.isArray(trees.data) ? trees.data : undefined
+  const treeId = legacyTrees?.find(({ id }) => id === active)?.id ?? legacyTrees?.[0]?.id
   const workspace = useQuery(workspaceQuery(treeId))
 
   function switchTo(id: string) {
@@ -76,8 +77,23 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     )
   }
 
-  if (!trees.data) {
-    return <ReadState loading="Familienprojekte werden geladen …" failure="Familienprojekte konnten nicht geladen werden."
+  if (trees.data && !legacyTrees) {
+    return (
+      <main className="page reading stack">
+        <h1>Familienprojekte</h1>
+        <p role="status">Die Projekt-API ist verfügbar. Die Oberfläche verwendet noch den Prototyp-Vertrag.</p>
+      </main>
+    )
+  }
+  if (!legacyTrees) {
+    let failure = 'Familienprojekte konnten nicht geladen werden.'
+    if (!demoMode && error instanceof ApiError) {
+      if (error.status === 401) failure = 'Die lokale Sitzung fehlt. Öffne den aktuellen Einmal-Link aus dem Radix-Launcher.'
+      if (error.status === 503 && String(error.body?.code) === 'temporarily_unavailable') {
+        failure = 'Familienprojekte sind in dieser Backend-Etappe noch nicht verfügbar.'
+      }
+    }
+    return <ReadState loading="Familienprojekte werden geladen …" failure={failure}
       retry={trees.isError ? () => void trees.refetch() : undefined} />
   }
   if (!treeId) return <NoProjects select={switchTo} />
@@ -98,7 +114,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const pinned = (pins[project.id] ?? []).filter((id) => project.people.some((person) => person.id === id))
   return (
     <Context.Provider value={{
-      project, projects: trees.data, switchTo, filters, setFilters, theme, setTheme: changeTheme, pinned, togglePin,
+      project, projects: legacyTrees, switchTo, filters, setFilters, theme, setTheme: changeTheme, pinned, togglePin,
     }}>
       {children}
     </Context.Provider>

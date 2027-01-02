@@ -52,6 +52,18 @@ Bereits beim **ersten startbaren Go-Backend in Etappe 4** (nicht erst in Etappe 
 
 ---
 
+### Radix lokal · Umsetzung in Etappe 4.1
+
+Der Listener akzeptiert ausschließlich IPv4-Loopback. Die Host-Allowlist enthält den tatsächlich gebundenen Port. Die Start-URL mit Einmal-Token gilt 120 Sekunden und wird atomar eingelöst. Das prozessgebundene Cookie ist hostgebunden und trägt `Path=/`, `HttpOnly` und `SameSite=Strict`. Der `303` führt auf `/`. Die Seite selbst und ihre statischen Assets können vor der Anmeldung geladen werden. Die Fach-API prüft jede Anfrage auf die Sitzung. Der lokale HTTP-Betrieb verwendet das Cookie gemäß ADR ohne `Secure`. HTTPS im späteren Servermodus erfordert dieses Attribut. [ADR 0012](../decisions/0012-sicherheit-und-lokale-sitzung.md)
+
+Der Launcher verwendet auf macOS `open`, auf Linux `xdg-open` und unter Windows `ShellExecuteW`. Der Link wird dem OS-Browseraufruf oder gezielt dem manuellen Launcher-Kanal übergeben und gehört zu den vertraulichen Laufzeitdaten. Betriebssystem, Prozesse desselben Benutzers und das Browserprofil liegen in der lokalen Vertrauensgrenze. Browser-Cookies sind hostgebunden, ihre Gültigkeit ist nicht auf einen TCP-Port beschränkt. Der Server prüft deshalb zusätzlich Origin und Fetch-Metadata. Die Test- und Diagnoseausgabe enthält keine echten genealogischen Daten oder Sitzungswerte.
+
+API-Fehler benutzen RFC 9457, `Cache-Control: no-store` und `nosniff`. Die CSP erlaubt gebündelte Skripte und Fonts derselben Origin. Inline-Stile bleiben für React-Komponenten möglich. Einbettung in fremde Frames und Worker sind gesperrt. `/healthz` meldet lokal die HTTP-Bereitschaft mit `204`. JSON und der Medien-Upload-Transport sind auf 512 KiB bzw. 51 MiB begrenzt. HTML ist ungecacht, gehashte Vite-Assets sind unveränderlich cachebar.
+
+Das private lokale Verzeichnis und eine Betriebssystem-Sperre auf `radix.lock` halten den späteren SQLite-Standort exklusiv. Der Dateiname bleibt als stabiler Sperranker bestehen. Das Betriebssystem gibt die Sperre bei Prozessende oder Absturz frei. Auf macOS und Linux prüft Radix Eigentümer und POSIX-Modus, auf Windows Eigentümer und NTFS-ACL. Die Datenbank und automatische Migrationen folgen in Etappe 4.2.
+
+---
+
 ## 3. Datenschutz – Technische Maßnahmen vs. rechtliche Grenze (§14)
 
 **Wichtige Abgrenzung:** Die folgenden Maßnahmen sind **technische Datenschutz- und Datensparsamkeitsmechanismen** (Privacy by Design). Sie stellen ausdrücklich **keine Rechtsberatung und keine Zertifizierung der DSGVO- oder sonstigen Rechtskonformität** dar. Die rechtliche Verantwortung für Erhebung, Speicherung, Weitergabe und Löschung personenbezogener Daten (insbesondere lebender Verwandter) liegt beim jeweiligen Betreiber/Nutzer.
@@ -73,7 +85,7 @@ Die in `docs/sqlite-operation.md` festgelegte Basis wird durch das Audit bestät
 
 | Parameter | Writer-Pool (`*sql.DB`) | Reader-Pool (`*sql.DB`) | Begründung & Prüfpflicht |
 | --- | --- | --- | --- |
-| `MaxOpenConns` | **1** (dedizierter Single-Writer) | **4** (konfigurierbar 2–8) | Vermeidet Go-interne `SQLITE_BUSY`-Stürme zwischen parallelen Schreib-Goroutinen; Reader arbeiten im WAL-Modus konkurrierend ohne Writer zu blockieren. |
+| `MaxOpenConns` | **1** (dedizierter Single-Writer) | **4** (Startwert; spätere Betriebsoption 2–8) | Vermeidet Go-interne `SQLITE_BUSY`-Stürme zwischen parallelen Schreib-Goroutinen; Reader arbeiten im WAL-Modus konkurrierend ohne Writer zu blockieren. |
 | `MaxIdleConns` | **1** | **4** | Verhindert häufiges Neuöffnen von Verbindungen inkl. PRAGMA-Overhead. |
 | `foreign_keys` | `1` (per DSN `_pragma=foreign_keys(1)`) | `1` (per DSN) | Muss pro physischer Verbindung aktiv sein; beim Start auf beiden Pools per `PRAGMA foreign_keys` verifizieren. |
 | `journal_mode` | `WAL` (einmalig exklusiv vor Pool-Start) | erbt WAL aus DB-Datei | Ergebnis `wal` beim Start zwingend prüfen; bei Fehlschlag (z. B. read-only/unpassendes FS) Start abbrechen. |
@@ -82,7 +94,7 @@ Die in `docs/sqlite-operation.md` festgelegte Basis wird durch das Audit bestät
 | Transaktionsmodus | `_txlock=immediate` | `_pragma=query_only(1)` + `DEFERRED` | Writer reserviert Schreibsperre sofort beim Transaktionsbeginn (verhindert Deadlocks durch Read-to-Write-Upgrades). Reader erzwingt reine Lesezugriffe auf DB-Ebene. |
 | `temp_store` / `cache_size` | Standard (`FILE`/Default) | Standard, optional `-16000` (~16 MiB) | Verhindert unkontrollierten RAM-Verbrauch; bei 50k-Beständen messbar optimierbar. |
 
-**Datenbankmigrationen:** Goose läuft beim Anwendungsstart **exklusiv vor** dem Öffnen des Reader-Pools und vor Start des HTTP-Listeners. Ab dem ersten produktiven Release erstellt der Start-Manager vor jeder Schema-Hochstufung automatisch eine Vorab-Sicherung (mindestens SQLite-Backup-Kopie) im Datenverzeichnis. Nach jeder Migration und nach jedem Restore laufen `PRAGMA integrity_check` (`ok`) und `PRAGMA foreign_key_check` (0 Zeilen).
+**Datenbankmigrationen:** Goose läuft beim Anwendungsstart **exklusiv vor** dem Öffnen des Reader-Pools und vor Start des HTTP-Listeners. Ab dem ersten produktiven Release erstellt der Start-Manager vor jeder Schema-Hochstufung automatisch eine Vorab-Sicherung (mindestens SQLite-Backup-Kopie) im Datenverzeichnis. Etappe 4.2 prüft `integrity_check` und `foreign_key_check` im Schema-2-Commit. Bei normalen Starts kommen `quick_check(1)` und `foreign_key_check` zum Einsatz. [SQLite-Start und Migration](../sqlite-operation.md#umsetzung-in-etappe-42)
 
 ### 4.2 Konsistenter Backup-Zeitpunkt (SQLite + Medien + Importoriginale)
 

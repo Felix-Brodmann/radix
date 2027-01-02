@@ -47,9 +47,9 @@ Alle 31 Tabellen aus `apps/api/internal/database/migrations/00001_initial.sql` s
 
 ---
 
-## 3. Vollständige Klassifizierung aller 120 REST-Operationen (§9) & Implementierungsmatrix Etappe 4
+## 3. Vollständige Klassifizierung der REST-Operationen (§9) & Implementierungsmatrix Etappe 4
 
-Jede der **120 Operationen** aus `openapi/openapi.yaml` ist eindeutig **genau einem** Implementierungsabschnitt (`4.3`, `4.4`, `4.5`, `4.6`, `4.6b`, `4.7`, `4.7b`, `4.8`, `4.9`, `4.10`, `8`) und **genau einem** Status zugeordnet:
+Jede der **120 ursprünglichen Operationen** des Vertrags 1.0.0 ist eindeutig **genau einem** Implementierungsabschnitt (`4.3`, `4.4`, `4.5`, `4.6`, `4.6b`, `4.7`, `4.7b`, `4.8`, `4.9`, `4.10`, `8`) und **genau einem** Status zugeordnet:
 - **MVP (88 Ops):** Zwingende Kernoperationen für den ersten produktiven lokalen Betrieb (4.3–4.8 + 4.10).
 - **Optional (4 Ops):** Schmale Komfort-Einzeloperationen innerhalb der MVP-Schnitte (4.5, 4.6, 4.7), die bei geringem Aufwand mitumgesetzt oder zunächst ausgelassen werden können (MVP-Durchstich gesamt: **88 + 4 = 92 Ops**).
 - **Später · MVP+ (24 Ops):** Nachgelagerte Forschungs- und Merge-Schnittstellen (`4.6b`: 5, `4.7b`: 15, `4.9`: 4).
@@ -67,9 +67,9 @@ Jede der **120 Operationen** aus `openapi/openapi.yaml` ist eindeutig **genau ei
 | 8 | `DELETE /trees/{treeId}/members/{userId}` | `removeProjectMember` | owner | **Später (Etappe 8)** | **8** | Erst für Mehrbenutzer-Servermodus benötigt |
 | 9 | `POST /trees/{treeId}/owner-transfer` | `transferProjectOwnership` | owner | **Später (Etappe 8)** | **8** | Erst für Mehrbenutzer-Servermodus benötigt |
 | 10 | `GET /trees/{treeId}/activity` | `listProjectActivity` | owner | **Später (MVP+)** | **4.9** | **F-02 behoben:** eigenes Owner-Schema `AuditEntry` (mit `actorUserId`, `reason`) |
-| 11 | `GET /trees/{treeId}/persons` | `listPersons` | viewer | **MVP** | **4.4** | `sort=name`, `birthPlaceId`, `missingBirthDate` in 4.10 messen (R-08) |
+| 11 | `GET /trees/{treeId}/persons` | `listPersons` | viewer | **MVP** | **4.4** | Produktiv. Neuer SQL-Plan für Namenssortierung und kombinierte Geburtsfilter in 4.10 |
 | 12 | `POST /trees/{treeId}/persons` | `createPerson` | editor | **MVP** | **4.4** | Kernfunktion |
-| 13 | `GET /trees/{treeId}/persons/{personId}` | `getPerson` | viewer | **MVP** | **4.4** | Alias-Auflösung ab 4.9; Porträt via `ResolvePersonPortrait` ab 4.8 |
+| 13 | `GET /trees/{treeId}/persons/{personId}` | `getPerson` | viewer | **MVP** | **4.4** | Produktiv. Bestehende Weiterleitungen im Read, Porträt aus gemeinsamer Projektion |
 | 14 | `DELETE /trees/{treeId}/persons/{personId}` | `deletePerson` | editor | **MVP** | **4.4** | **F-05 behoben:** Fokus auf `NULL`, Merge-Ziel-Blocker `person_redirect` |
 | 15 | `GET /trees/{treeId}/persons/{personId}/resolution` | `resolvePerson` | viewer | **Später (MVP+)** | **4.9** | Produktiv ab Personenmerge (vorher trivial `active`) |
 | 16 | `POST /trees/{treeId}/persons/{personId}/changes` | `applyPersonChanges` | editor | **MVP** | **4.4** | Zentraler atomarer Personenedit |
@@ -101,7 +101,7 @@ Jede der **120 Operationen** aus `openapi/openapi.yaml` ist eindeutig **genau ei
 | 42 | `PUT /trees/{treeId}/assertions/{assertionId}` | `updateAssertion` | editor | **MVP** | **4.4** | Status/Forschungsstand/redaktionelle Korrektur |
 | 43 | `DELETE /trees/{treeId}/assertions/{assertionId}` | `deleteAssertion` | editor | **MVP** | **4.4** | Unreferenzierte, abgewählte Variante löschen |
 | 44 | `POST /trees/{treeId}/preferences` | `changePreferences` | editor | **MVP** | **4.4** | Atomarer Präferenzwechsel (DAG-/Bio-Prüfung ab 4.5) |
-| 45 | `GET /trees/{treeId}/graph` | `getGraph` | viewer | **MVP** | **4.10** | Kernfunktion Stammbaum |
+| 45 | `GET /trees/{treeId}/graph` | `getGraph` | viewer | **MVP** | **4.10** | Produktiv. Bevorzugte Kanten, Aliasauflösung, Frontier und Budgets |
 | 46–50 | `GET/POST/GET/PUT/DELETE .../events[/{eventId}]` (5 Ops) | `*Event` | viewer / editor | **MVP** | **4.6** | Ereignis-CRUD inkl. initialer Aussagen |
 | 51–55 | `GET/POST/GET/PUT/DELETE .../events/{eventId}/report-groups[/{reportId}]` (5 Ops) | `*ReportGroup` | viewer / editor | **Später (MVP+)** | **4.7b** | Befundgruppen-CRUD |
 | 56–60 | `GET/POST/GET/PUT/DELETE .../places[/{placeId}]` (5 Ops) | `*Place` | viewer / editor | **MVP** | **4.6** | Kern-Ortsverwaltung |
@@ -121,9 +121,9 @@ Jede der **120 Operationen** aus `openapi/openapi.yaml` ist eindeutig **genau ei
 | 109–114 | `GET/POST/GET/PUT/DELETE .../media[/{mediaId}]`, `GET .../content` (6 Ops) | `*Media`, `uploadMedia`, `downloadMedia` | viewer / editor | **MVP** | **4.8** | **F-06 behoben:** `ResolvePersonPortrait`; Dateijournal in 4.8 |
 | 115–117 | `GET/PUT/DELETE .../media/{mediaId}/links[/{targetKind}/{targetId}]` (3 Ops) | `*MediaLink` | viewer / editor | **MVP** | **4.8** | Verknüpfung an Person, Quelle, Fundstelle (`?segment=...`) |
 | 118–119 | `POST .../person-merges/preview`, `POST .../person-merges` (2 Ops) | `previewPersonMerge`, `mergePersons` | editor | **Später (MVP+)** | **4.9** | Optional nach MVP (`projekt-kontext.md` §5) |
-| 120 | `GET /trees/{treeId}/search` | `searchProject` | viewer | **MVP** | **4.10** | Globale Suche (`⌘K`) |
+| 120 | `GET /trees/{treeId}/search` | `searchProject` | viewer | **MVP** | **4.10** | Produktiv. Sechs Treffertypen, Präfix und Revisionscursor |
 
-**Summenprüfung (maschinell gegen `openapi/openapi.yaml` verifiziert):**
+**Ursprüngliche Summenprüfung**
 
 | Abschnitt | MVP | Optional | Später (MVP+) | Später (Etappe 8) | Summe |
 | --- | ---: | ---: | ---: | ---: | ---: |
@@ -139,6 +139,27 @@ Jede der **120 Operationen** aus `openapi/openapi.yaml` ist eindeutig **genau ei
 | **4.10** · Stammbaum-Graph & Globale Suche | 2 | 0 | 0 | 0 | **2** |
 | **8** · Mehrbenutzer-Mitgliederverwaltung & Owner-Transfer | 0 | 0 | 0 | 4 | **4** |
 | **Gesamt** | **88** | **4** | **24** | **4** | **120** |
+
+
+### Produktiver Status im Vertrag 1.1.0
+
+Methode, Pfad und `operationId` wurden gegen das OpenAPI-Dokument, die Freischaltung in `productionRoute` und die konkreten Methoden von `projectServer` abgeglichen. Der folgende Status gilt für sämtliche oben aufgeführten Zeilen. Die Release-Fixtures und Domänentests prüfen fachliche Abläufe zusätzlich zum strukturellen Abgleich.
+
+| Status | Anzahl | Zugehörige Operationen |
+| --- | ---: | --- |
+| Produktiver ursprünglicher MVP | **88/88** | Alle ursprünglichen Zeilen `MVP`, einschließlich `getGraph` und `searchProject` |
+| Produktiv, ursprünglich optional | **4/4** | `createPartnershipEpisode`, `getPartnershipEpisode`, `getPlaceName`, `getTranscription` |
+| Produktiv, additiv seit 1.1.0 | **1** | `headMedia` (`HEAD …/media/{mediaId}/content`) |
+| Bewusst zurückgestellt, 4.6b | **5** | `listPlaceHierarchies`, `createPlaceHierarchy`, `getPlaceHierarchy`, `updatePlaceHierarchy`, `deletePlaceHierarchy` |
+| Bewusst zurückgestellt, 4.7b | **15** | Je fünf Listen-/Detail-/Schreiboperationen für `repositories`, `holdings` und `report-groups` |
+| Bewusst zurückgestellt, 4.9 | **4** | `previewPersonMerge`, `mergePersons`, `resolvePerson`, `listProjectActivity` |
+| Bewusst zurückgestellt, Etappe 8 | **4** | `listProjectMembers`, `setProjectMember`, `removeProjectMember`, `transferProjectOwnership` |
+| Unimplementiert im freigegebenen Backend-MVP | **0** | Alle 88 Pflichtoperationen sind freigeschaltet |
+| Gesamt 1.1.0 | **121** | **93 produktiv**, **28 bewusst zurückgestellt** |
+
+Die ausstehenden Routen sind registriert und antworten bei gültiger Sitzung und Anfrage mit `503 temporarily_unavailable`. Die vorgelagerte Sitzungsprüfung kann `401 session_required` liefern. Die Personendetail- und Graphabfrage lösen bestehende Alt-IDs auf. `resolvePerson` als separater Endpunkt und das Anlegen von Aliasbeziehungen durch Merge bleiben in 4.9.
+
+Weitere additive Änderungen aus 4.8.3 betreffen Byte-Ranges (`206`/`416`), Familien- und Ereignis-Medienlinks, PDF-Seitenbereiche, Medienmetadaten und primäre Porträts. Sie erweitern vorhandene Operationen. OpenAPI 1.1.0 erhält in 4.10 keine neuen Operationen oder Felder. [Medien-Vertragsabgleich](stage-4.8.1-schema-api-alignment.md) · [Backend-Abschluss](stage-4.10-acceptance.md)
 
 ---
 

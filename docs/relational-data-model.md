@@ -94,7 +94,7 @@ Alle Tabellen sind STRICT. Typkürzel sind **T** TEXT, **I** INTEGER und **R** R
 
 | Tabelle und Verantwortung | Weitere Spalten und Werte | Fachregeln, FKs und Zugriff |
 | --- | --- | --- |
-| `users` · Installationsakteure | `id T`, `display_name T`, `state T=active`, `created_at I=UTC` | PK ID. Aktiv oder deaktiviert. Mitgliedschaft und Audit schützen referenzierte Akteure. |
+| `users` · Installationsakteure | `id T`, `display_name T`, `state T=active`, `created_at I=UTC`, `local_actor I=0` | PK ID. Aktiv oder deaktiviert. Ein partieller eindeutiger Index erlaubt ab Schema 3 genau eine lokale Markierung. Mitgliedschaft und Audit schützen referenzierte Akteure. |
 | `projects` · Besitzgrenze | `id T`, `name T`, `description T?`, `focus_person_id T?`, `revision I=0`, `created_at I=UTC` | PK ID und nichtnegativer Revisionsstand. Der Fokus referenziert eine Person desselben Projekts. |
 | `project_members` · Zugriff | `user_id T`, `role T`, `created_at I=UTC` | PK Projekt+Benutzer mit FK auf Benutzer. Rollen `owner/editor/viewer`. Umkehrindex nach Benutzer. |
 | `persons` · aktive Identität | `created_at I=UTC` | UUID-Liste je Projekt über eindeutigen Projektschlüssel. Trigger schützen Identität und reservierte Alt-IDs. |
@@ -127,6 +127,12 @@ Alle Tabellen sind STRICT. Typkürzel sind **T** TEXT, **I** INTEGER und **R** R
 | `audit_log` · Änderungssatz | `revision I`, `actor_user_id T? → users`, `action T`, `reason T?`, `operation_id T?`, `affected_ids T`, `change_json T?`, `created_at I=UTC` | Eindeutige positive Revision je Projekt sowie installationsweit eindeutige optionale `operation_id` über partiellen Index `audit_by_operation_id` (Migration 00002, O(log N)-Replay für `POST /trees`). JSON-Array stabiler historischer IDs, optional JSON-Objekt mit Änderungen. Trigger schützen das Protokoll während der Projektlebensdauer. |
 | `person_redirects` · dauerhafte Alt-ID | `old_person_id T`, `target_person_id T → persons`, `audit_id T → audit_log` | PK alte UUID. Jede aufgegebene ID verweist direkt auf eine aktive Person. Projekt-FKs und Trigger schützen Identität und ursprünglichen Änderungsnachweis. Indizes Ziel und Audit. |
 
+## Produktive Durchsetzung in Etappe 4.5
+
+Schema 4 trägt die produktive Familienverwaltung. Der Familien-Writer nutzt dieselben Fremdschlüssel, Aussagefelder und Trigger wie die Personen- und Aussagen-API. Aktive bevorzugte Elternkanten stammen ausschließlich aus `preferred_parent_edges`. Die Erreichbarkeitsprüfung bindet Projekt und Transaktion. Der Konfliktpfad wird nur für tatsächlich zyklische Vorschläge rekonstruiert. Gemeinsame Vorfahren führen dabei zu einem wiederbesuchten Knoten, den die Erreichbarkeitsprüfung dedupliziert.
+
+Anwendungsregeln ergänzen den Datenbankschutz für Mindestkontext, zeitliche Mitgliedschaftsdubletten und Vollständigkeit des biologischen Bestands. Die Endzustandsprüfung findet im gemeinsamen Writer statt. Elternschaftskontexte bleiben typisierte Links an stabilen Aussage-IDs. Geschwister entstehen beim Lesen. Für diese Etappe reichen die bestehenden Indizes und Migrationen. [Persistenzregeln](rest-api-persistence.md#familien-api-in-etappe-45)
+
 ## Aufteilung der Invarianten
 
 | Regel | SQLite | Go und API |
@@ -138,3 +144,11 @@ Alle Tabellen sind STRICT. Typkürzel sind **T** TEXT, **I** INTEGER und **R** R
 | Zusammengehörige Angaben | Gruppe FK-gesichert auf ein Ereignis und eine Fundstelle, Belegpaare und eine Variante pro Frage. | Deutung als zusammengehörige Passage, Behandlung mehrerer Lesarten, Änderungsgrund und Konflikthinweis bei kombinierter Auswahl. |
 | Mitglieder und Audit | Drei Rollen, eindeutiger Mitgliederschlüssel, Projekt und Benutzer referenziert, eindeutige Revision und optionale Operations-ID. | Aktiver Owner, erlaubte Mutationen, Zusammengehörigkeit von Projekt- und Logrevision, Wiederholbarkeit, Datenminimierung und Aufbewahrung. |
 | Löschung, Merge und Medien | Referenzschutz am Statementende, projektweite Kaskade, typisierte Aliasziele und Ausschluss von Alias-Ketten. | Verschieben und Deduplizieren sämtlicher Bezüge nach Klärung von Konflikten. Datenverzeichnis, Dateioperationen, Restore und Bereinigung. |
+
+### Projektionen in Etappe 4.6
+
+Die Go-Migration 5 nutzt die vorhandenen Datumsspalten und macht interpretierbare historische Altwerte für den Vergleich verfügbar. Ereignisanker, Aussage- und Namensidentitäten behalten ihre referenzielle Struktur. Die geografische Zuordnung lebt in `assertions.place_id`, der dokumentierte Wortlaut in `place_text` und `place_parts`. Die Anzeigenamenswahl bleibt durch `place_names_one_display` eindeutig. [Kalenderkonventionen](historical-dates.md) · [Etappenpersistenz](rest-api-persistence.md#ereignisse-historische-daten-und-orte-in-etappe-46)
+
+### Produktive Quellen- und Belegoperationen in Etappe 4.7
+
+Quellen, Aufbewahrungen, Fundstellen, Transkriptionsfassungen, Aussagen, Belegpaare, Befundgruppen und Kontextlinks verwenden die oben festgelegten Tabellen und Fremdschlüssel. Migration 00006 ergänzt die beiden UUID-Suchpfade `(project_id, source_id, id)` und `(project_id, citation_id, assertion_id)`. Die bestehenden Indizes mit Aufbewahrungs- beziehungsweise Transkriptions-ID bedienen weiterhin ihre spezifischen Referenzpfade. Die Belegzuordnung aktiviert den dauerhaften Inhaltsschutz der Aussage aus Migration 00004. Sie verändert weder die Auswahl der Frage noch die Mitgliedschaft einer Befundgruppe. [Persistenzregeln](rest-api-persistence.md#quellen-und-belege-in-etappe-47)

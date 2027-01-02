@@ -16,6 +16,7 @@ playwright-report/
 # User data
 data/
 media/
+!/apps/api/internal/media/
 backups/
 *.db
 *.db-wal
@@ -35,6 +36,5 @@ backups/
 .DS_Store
 Thumbs.db
 
-# sqlc output while verifying the relational model
-/apps/api/internal/database/schemagen/
+# Local tools
 /apps/api/.tools/

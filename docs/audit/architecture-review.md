@@ -17,6 +17,8 @@
 
 ---
 
+**Nachtrag Etappe 4.6:** R-07 ist für die Monatskonvention des MVP bearbeitet. Die feste hebräische Slotbelegung, die historisch begrenzte republikanische Konkordanz und der Umgang mit fehlender Deutung sind implementiert und geprüft. Die Aspekte zur GEDCOM-Inklusivität gehören zur Freigabe von Etappe 6. [Kalenderkonventionen](../historical-dates.md)
+
 ## 1. Gesamtbewertung nach den zwölf Prüfkriterien
 
 | Kriterium | Bewertung | Begründung auf Basis nachgewiesener Befunde |
@@ -203,7 +205,7 @@ Klassifikation der Art: **[F]** Nachgewiesener Fehler/Widerspruch · **[R]** Wah
 | **3.3 · REST-Vertrag 1.0.0** | `openapi/openapi.yaml` (64 Pfade, 120 Operationen), 42 Workflow-Beispiele, generierte Go-/TS-Schnittstellen, Migrationsplan, ADRs 0008–0009, 54/54 Browser-Nachprüfung. | Abgeschlossen & freigegeben; in 3.5 vollstandig auf Konsistenz, Rechte und MVP-Schnitt geprüft. |
 | **3.4 · GEDCOM-Konzept** | Kompatibilitätskonzept (5.5.1 + 7.0.18 + GEDZIP), Mapping- & Verlustmatrix, 30 synthetische Fixtures + Prüfskripte, ADRs 0010–0011. | Abgeschlossen & grundsätzlich freigegeben; 6 offene Architekturentscheidungen in 3.5 konkretisiert. |
 | **3.5 · Architekturprüfung** | Unabhängiger Cross-Layer-Audit, Traceability-Matrix, Risikoregister, Threat Model, GEDCOM-Konkretisierung, MVP-Schnitt, Etappe-4/5-Pläne, Teststrategie, vollständige technische Nachprüfung. | **Abgeschlossen & abgenommen (`CONDITIONAL GO`).** |
-| **4.0 · Architekturkorrekturen** | Additive Migration `00002_audit_refinements.sql`, OpenAPI-Bereinigung (F-01..F-07), `sqlc`-Pinning, CVE-Scans (`npm audit`/`govulncheck`), 120-Ops- & `dbstat`-Abgleich, Regressionstests. | **Umgesetzt; wartet auf Freigabe für Etappe 4.1 (`GO`).** |
+| **4.0 · Architekturkorrekturen** | Additive Migration `00002_audit_refinements.sql`, OpenAPI-Bereinigung (F-01..F-07), `sqlc`-Pinning, CVE-Scans (`npm audit`/`govulncheck`), 120-Ops- & `dbstat`-Abgleich, Regressionstests. | **Freigegeben und in `main` integriert.** |
 
 ---
 
@@ -225,8 +227,32 @@ Klassifikation der Art: **[F]** Nachgewiesener Fehler/Widerspruch · **[R]** Wah
 
 ---
 
-## 7. Abschließende Freigabeempfehlung nach Etappe 4.0
+## 7. Stand nach Etappe 4.1
+
+Der lokale Prozess startet mit einem privaten Datenverzeichnis und exklusivem OS-Lock. `internal/app` hält diese Ressourcen bis zum geordneten HTTP-Shutdown. `internal/auth` liefert die lokale Identität für den Request-Kontext und `internal/httpapi` setzt ADR 0012 um. Der bestehende REST-Vertrag, das SQLite-Schema und der unabhängig startbare Mock-Prototyp bleiben die Basis für die folgenden Etappen.
+
+R-14 wurde mit gepinntem Go 1.26.12 und `govulncheck` 1.11.0 nachgeprüft. Der Go-Quellscan und der Scan des erzeugten macOS-arm64-Binarys melden keine Befunde. Die Etappe 4.2 setzt am bestehenden Prozess-Lock und am Akteur im Request-Kontext an. [Prüfprotokoll](verification-report.md#etappe-41--laufzeit-und-sicherheit)
+
+## 8. Stand nach Etappe 4.2
+
+Der produktive Start initialisiert Schema 2 vor der HTTP-Bereitschaft. Die Migration 00002 führt den vorhandenen Tabellenumbau, die Integritätsprüfung und die Goose-Versionsbuchung in derselben SQLite-Transaktion aus. Der zentrale Writer koppelt Fachänderung, Revisions-CAS und Audit. Das installationsweite Operation-Id-Replay verwendet den in Etappe 4.0 ergänzten Index. Die Owner-Quittung bleibt an die aktuelle Berechtigung und den vorhandenen Projekt-Auditbestand gebunden.
+
+Der abgestürzte Testschreiber, konkurrierende Befehle und ein absichtlich fehlgeschlagener Audit-Insert wurden mit echten SQLite-Dateien geprüft. Der separate Reader prüft Mitgliedschaft und Stand im gleichen Snapshot. Etappe 4.3 kann auf diesem Kern die lokale Sitzung an den gespeicherten Installationsakteur anbinden und die Projektoperationen freischalten. [Prüfprotokoll Etappe 4.2](verification-report.md#etappe-42--sqlite-und-transaktionen)
+
+## 9. Stand nach Etappe 4.3
+
+Die Laufzeitsitzung übernimmt die UUIDv7 des in `users.local_actor` markierten aktiven Benutzers. Die fünf Projektoperationen arbeiten auf dem bestehenden Read-/Write- und Replay-Kern. Die Übersicht gibt redigierte Aktivitätsdaten aus. Nicht erreichbare Projekte liefern 404, sichtbare Projekte mit zu geringer Rolle 403. Projektlöschung erfasst auch Audit und Personenweiterleitungen. Registrierte Mediendateien blockieren vorläufig die Löschung über das bestehende `delete_blocked`-Problem.
+
+Die geprüfte Erstellungsquittung ließ sich nach einem vollständigen Programmneustart unverändert wiederholen. Die Windows- und Linux-Laufzeit und die spätere UI-Migration sind eigene Prüfpfade. [Prüfprotokoll Etappe 4.3](verification-report.md#etappe-43--projekt-api-und-lokaler-akteur)
+
+## 10. Historische Freigabeempfehlung nach Etappe 4.0
 
 **Empfehlung: `GO` für Etappe 4.1 (Go-Backend-Grundstruktur, Chi-Router und Loopback-Sicherheit gemäß ADR 0012).**
 
 Alle fünf Vorbedingungen aus dem Etappe-3.5-`CONDITIONAL GO` sind vollständig erfüllt und durch automatisierte Regressionstests nachgewiesen. Als begleitender Betriebshinweis aus dem nachgeholten `govulncheck` sollte die lokale Go-Toolchain vor der ersten produktiven Auslieferung (spätestens vor Etappe 7, empfohlen bereits vor Etappe 4.1) von `go1.26.1` auf `go1.26.12+` gepatcht werden.
+
+## 11. Stand nach Etappe 4.4
+
+Die 16 Personen- und Aussagenoperationen laufen über die generierten Chi-Routen. Die bestehenden Transaktionsgrenzen tragen den gesamten Personenbefehl, Präferenzbündel und Audit. Schema 4 ergänzt eine dauerhafte Markierung für ausgewertete Aussageinhalte. Die bereits geprüfte Nachfolgerrelation aus Schema 2 bleibt maßgeblich. Bekannte Weiterleitungen werden im Personenprofil und in der Fragenliste projektgebunden aufgelöst. Die Löschprüfung führt Referenzen als typisierte Blocker und löst den Projektfokus bei zulässiger Personenlöschung atomar.
+
+R-08 wurde mit den produktiven Abfragen bei bis zu 50.000 Personen erneut gemessen. Der UUID-Pfad begrenzt die Identitäten vor der Namensprojektion. Die vorhandenen Indizes unterstützen Präfix- und Beziehungszugriffe. Namenssortierung über den sichtbaren Namen erfordert eine temporäre SQLite-Sortierung der Kandidaten. Beschleunigung über eine dauerhaft materialisierte Sortierprojektion bleibt eine getrennte, messungsabhängige Entscheidung. [Messwerte](../sqlite-verification.md#produktive-personenabfragen-in-etappe-44) · [Abschlussbericht](stage-4.4-operations.md)

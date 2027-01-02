@@ -112,18 +112,18 @@ func parentage(t testing.TB, db runner, project string, n int, child string, par
 func TestMigrationAndConnectionSettings(t *testing.T) {
 	db, _ := openDatabase(t)
 	p := migrator(t, db)
-	up, err := p.Up(ctx)
-	if err != nil || len(up) != 2 || up[0].Source.Version != 1 || up[1].Source.Version != 2 {
+	up, err := p.UpTo(ctx, 3)
+	if err != nil || len(up) != 3 || up[0].Source.Version != 1 || up[1].Source.Version != 2 || up[2].Source.Version != 3 {
 		t.Fatalf("Goose initial Up: %v (%v)", up, err)
 	}
-	if again, err := p.Up(ctx); err != nil || len(again) != 0 {
+	if again, err := p.UpTo(ctx, 3); err != nil || len(again) != 0 {
 		t.Fatalf("Goose repeat Up: %v (%v)", again, err)
 	}
 	var version string
 	if err := db.QueryRow("SELECT sqlite_version()").Scan(&version); err != nil {
 		t.Fatal(err)
 	}
-	t.Logf("SQLite %s; STRICT, WAL, foreign keys, busy timeout, FULL sync; schema v2", version)
+	t.Logf("SQLite %s; STRICT, WAL, foreign keys, busy timeout, FULL sync; schema v3", version)
 	expect(t, db, 0, "SELECT count(*) FROM pragma_table_list WHERE schema = 'main' AND type = 'table' AND strict = 0 AND name NOT LIKE 'sqlite_%' AND name <> 'goose_db_version'")
 	first, err := db.Conn(ctx)
 	if err != nil {
@@ -143,6 +143,9 @@ func TestMigrationAndConnectionSettings(t *testing.T) {
 		reject(t, conn, "FOREIGN KEY", "INSERT INTO persons(project_id,id) VALUES (?,?)", id(1), id(2))
 	}
 	exec(t, first, "INSERT INTO projects(id,name) VALUES (?,'Synthetisches Testprojekt')", id(1))
+	if _, err := p.Down(ctx); err != nil {
+		t.Fatalf("Goose Down v3->v2 in test database: %v", err)
+	}
 	if _, err := p.Down(ctx); err == nil || !strings.Contains(err.Error(), "CHECK constraint") {
 		t.Fatalf("Down v2 should refuse data: %v", err)
 	}
@@ -158,7 +161,7 @@ func TestMigrationAndConnectionSettings(t *testing.T) {
 		t.Fatalf("Goose Down v1->v0 in empty test database: %v", err)
 	}
 	expect(t, first, 0, "SELECT count(*) FROM sqlite_schema WHERE name = 'persons'")
-	if _, err := p.Up(ctx); err != nil {
+	if _, err := p.UpTo(ctx, 3); err != nil {
 		t.Fatalf("Goose Up after Down: %v", err)
 	}
 	integrity(t, db)
@@ -269,7 +272,10 @@ func TestStage40AuditRefinements(t *testing.T) {
 	}
 	expect(t, upgradeDB, 0, "SELECT count(*) FROM persons WHERE id=?", pFocus)
 
-	// 5. F-06: Deterministic portrait projection (available image MIME only, project-scoped, lowest media UUID).
+	// 5. F-06 & S-04: Portrait projection (available image MIME only, project-scoped, primary portrait then lowest media UUID).
+	if _, err := upProv.Up(ctx); err != nil {
+		t.Fatalf("Up() to latest schema: %v", err)
+	}
 	mForeign, mPending, mPDF, mFirstImg, mSecondImg := id(440), id(441), id(442), id(443), id(444)
 	exec(t, upgradeDB, `INSERT INTO media(project_id,id,original_filename,mime_type,byte_size,storage_path,state) VALUES
 		(?,?,'foreign.jpg','image/jpeg',100,?,'available')`, projB, mForeign, "media/"+projB+"/"+mForeign)
@@ -567,7 +573,7 @@ func namedQueries(t testing.TB) map[string]string {
 		t.Fatal(err)
 	}
 	queries := make(map[string]string)
-	arg := regexp.MustCompile(`sqlc\.arg\(([a-z_]+)\)`)
+	arg := regexp.MustCompile(`sqlc\.n?arg\(([a-z_]+)\)`)
 	for _, path := range files {
 		raw, err := os.ReadFile(path)
 		if err != nil {
@@ -575,7 +581,11 @@ func namedQueries(t testing.TB) map[string]string {
 		}
 		for _, part := range strings.Split(string(raw), "-- name: ")[1:] {
 			line, statement, _ := strings.Cut(part, "\n")
-			name := strings.Fields(line)[0]
+			fields := strings.Fields(line)
+			if fields[1] != ":one" && fields[1] != ":many" {
+				continue
+			}
+			name := fields[0]
 			queries[name] = strings.TrimSuffix(strings.TrimSpace(arg.ReplaceAllString(statement, "@${1}")), ";")
 		}
 	}

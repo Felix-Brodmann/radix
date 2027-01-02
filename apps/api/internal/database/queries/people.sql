@@ -44,12 +44,12 @@ FROM person_redirects r
 WHERE r.project_id = sqlc.arg(project_id) AND r.old_person_id = sqlc.arg(person_id);
 
 -- name: ResolvePersonPortrait :one
--- Deterministic MVP portrait projection (F-06): first available authorized image media by media UUID.
+-- Primary person portrait selection (S-04) with deterministic lowest-UUID image fallback (F-06).
 SELECT m.id
 FROM media_links l
 JOIN media m ON m.project_id = l.project_id AND m.id = l.linked_media_id
 WHERE l.project_id = sqlc.arg(project_id) AND l.person_id = sqlc.arg(person_id)
     AND m.state = 'available'
     AND m.mime_type IN ('image/jpeg', 'image/png', 'image/webp', 'image/tiff')
-ORDER BY m.id
+ORDER BY l.is_primary DESC, m.id
 LIMIT 1;

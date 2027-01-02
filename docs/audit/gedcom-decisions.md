@@ -84,8 +84,8 @@ Dieses Dokument konkretisiert die **sechs offenen Architekturentscheidungen** un
 
 - **Fachliche Anforderung:**
   1. **Kalender-Monatsnummerierung (benötigt ab Etappe 4.6):** `historical_dates` speichert `start_month`/`end_month INTEGER BETWEEN 1 AND 13`. Für `gregorian` und `julian` sind `1..12` eindeutig; für `hebrew` und `french_republican` muss eine feste, dokumentierte Zuordnung gelten:
-     - `hebrew`: `1=Tishrei (TSH)`, `2=Cheshvan (CSH)`, `3=Kislev (KSL)`, `4=Tevet (TVT)`, `5=Shevat (SHV)`, `6=Adar / Adar I (ADR)`, `7=Adar II (ADS, nur Schaltjahr)`, `8=Nisan (NSN)`, `9=Iyar (IYR)`, `10=Sivan (SVN)`, `11=Tammuz (TMZ)`, `12=Av (AAV)`, `13=Elul (ELL)` — *konstante Nummern unabhängig vom Schaltjahr, sodass Monat 7 eindeutig Schaltmonat `ADS` ist!* (Alternativ `1..12` Standard + `13=ADS`; wichtig ist eine verbindliche Festlegung in Go + Doku vor Etappe 4.6).
-     - `french_republican`: `1..12 = VEND..FRUC`, `13 = COMP` (Sansculottides, Tage `1..6`).
+     - `hebrew`: Tishrei bis Elul in den festen Slots 1–13. Slot 6 bezeichnet Adar im Gemeinjahr oder Adar I im Schaltjahr. Slot 7 bezeichnet Adar II im Schaltjahr. GEDCOM 7 verwendet ADS auch für gemeinjähriges Adar, das bei der späteren Abbildung Slot 6 erhält.
+     - `french_republican`: 1–12 = VEND bis FRUC, 13 = COMP. Die historische Konkordanz ist für I bis XIV begrenzt. [Verbindliche Tabellen und nachgewiesene Interpretationsgrenzen](../historical-dates.md#kalender-und-ären)
   2. **Inklusivität von `BEF`/`AFT` (benötigt erst ab Etappe 6):** Radix definiert „vor März 1820“ aktuell exklusiv (`upper_day = 1820-03-01`), während GEDCOM 7.0 `BEF MAR 1820` inklusiv definiert (bis einschließlich `1820-03-31`, `upper_day = 1820-04-01`).
 - **Minimal notwendige Schemaänderung (Migration in Etappe 6):**
   - Auf `historical_dates` eine optionale Spalte: `bound_semantics TEXT NOT NULL DEFAULT 'exclusive' CHECK (bound_semantics IN ('exclusive', 'inclusive', 'ambiguous'))` (mit `CHECK (form IN ('before', 'after') OR bound_semantics = 'exclusive')` bzw. für `single`/`between`/`period` irrelevant).

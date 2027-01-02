@@ -5,8 +5,22 @@ sql:
     # The SQLite analyzer does not resolve recursive self-references in traversal.sql.
     queries:
       - internal/database/queries/people.sql
+      - internal/database/queries/person_commands.sql
+      - internal/database/queries/person_projections.sql
       - internal/database/queries/families.sql
+      - internal/database/queries/family_commands.sql
+      - internal/database/queries/graph.sql
+      - internal/database/queries/search.sql
+      - internal/database/queries/historical_dates.sql
+      - internal/database/queries/events.sql
+      - internal/database/queries/places.sql
+      - internal/database/queries/sources.sql
+      - internal/database/queries/citations.sql
+      - internal/database/queries/notes.sql
+      - internal/database/queries/media.sql
       - internal/database/queries/research.sql
+      - internal/database/queries/transactions.sql
+      - internal/database/queries/projects.sql
     gen:
       go:
         package: schemagen

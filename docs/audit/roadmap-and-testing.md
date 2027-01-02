@@ -30,25 +30,29 @@ Ziel der ersten produktiven Version (Abschluss nach Etappe 7) ist eine **zuverl�
 
 **Leitprinzip:** Vertikale, unabhängig testbare Schnitte (`HTTP → Fachlogik → SQLite → Integrationstest`). Erst wenn das erste vollständige Grundgerüst läuft, werden Domänen vertikal ergänzt.
 
-**Erstmalige gemeinsame Ausführbarkeit (eingebettetes Frontend + lokaler Loopback-Server):** Bereits am Ende von **Etappe 4.3** sind `cmd/radix`, der lokale Loopback-HTTP-Server (`127.0.0.1`), die lokale Sitzung (ADR 0012), das per `go:embed` eingebettete React-Frontend (`apps/api/internal/webassets`) und die Projekt-CRUD-API erstmals gemeinsam als einzelnes `CGO_ENABLED=0`-Binary ausführbar (die UI-Migration auf v1 folgt in Etappe 5; ab 4.3 lässt sich der Produktions-Build über die echte Go-Origin ausliefern und per HTTP-Client/Smoke-Test prüfen).
+**Gemeinsamer Start:** Ab Etappe **4.1** liefert das einzelne CGO-freie Go-Binary den eingebetteten React-Produktions-Build und die lokale Sitzung auf `127.0.0.1` aus. Etappe **4.3** ergänzt die erste echte Projekt-CRUD-API. Die Migration der Oberfläche auf REST 1.1.0 folgt in Etappe **5**.
 
-### Übersicht der abgeglichenen Implementierungsabschnitte (exakt 120 REST-Operationen)
+### Übersicht der abgeglichenen Implementierungsabschnitte (ursprünglicher Vertrag mit 120 Operationen)
 
 | Schritt | Titel | MVP | Opt. | MVP+ | Et. 8 | Summe | Status / Meilenstein |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | --- |
 | **4.0** | Architekturkorrekturen (`00002`, OpenAPI, `sqlc`-Pin, Regressionstests) | 0 | 0 | 0 | 0 | **0** | **Abgeschlossen (Etappe 4.0)** |
-| **4.1** | Go-Backend-Grundstruktur, Sicherheit (ADR 0012) & Lebenszyklus | 0 | 0 | 0 | 0 | **0** | Startfähiges Loopback-Binary + Security-Middleware (+ `/auth/local`, `/healthz`) |
-| **4.2** | SQLite-Pools, Goose-Embed, Transaktions-, Revisions- & Replay-Kern | 0 | 0 | 0 | 0 | **0** | Verifizierter Writer/Reader-Kern + Audit-Helper |
-| **4.3** | Projektverwaltung, lokaler Akteur & `go:embed`-Webassets | 5 | 0 | 0 | 0 | **5** | **Erster gemeinsamer Start: Binary + UI + `/api/v1/trees`** |
-| **4.4** | Personen, Namen, Fachfragen, Aussagen & Präferenzen (Basis) | 16 | 0 | 0 | 0 | **16** | Erster genealogischer Kern-Vertikalschnitt |
-| **4.5** | Familienverbände, Partnerschaftsepisoden, Elternschaft & Geschwister | 13 | 2 | 0 | 0 | **15** | Vollständige Verwandtschaft + DAG-Zykluspfade |
-| **4.6** | Ereignisse, historische Kalenderlogik, Zeitleiste & Orte | 16 | 1 | 0 | 0 | **17** | Biografie, Kalenderarithmetik, historische Orte |
+| **4.1** | Go-Backend-Grundstruktur, Sicherheit (ADR 0012) & Lebenszyklus | 0 | 0 | 0 | 0 | **0** | Abgenommen. Startfähiges Loopback-Binary mit React, `/auth/local` und `/healthz`. |
+| **4.2** | SQLite-Pools, Goose-Embed, Transaktions-, Revisions- & Replay-Kern | 0 | 0 | 0 | 0 | **0** | Abgenommen. Verifizierter Writer/Reader-Kern, Audit, Replay und Cursor. |
+| **4.3** | Projektverwaltung und persistierter lokaler Akteur | 5 | 0 | 0 | 0 | **5** | Abgenommen. Produktive Projekt-API unter `/api/v1/trees` und lokaler Akteur. |
+| **4.4** | Personen, Namen, Fachfragen, Aussagen & Präferenzen (Basis) | 16 | 0 | 0 | 0 | **16** | Abgenommen. Erster genealogischer Kern-Vertikalschnitt (Schema 4). |
+| **4.5** | Familienverbände, Partnerschaftsepisoden, Elternschaft & Geschwister | 13 | 2 | 0 | 0 | **15** | Abgenommen. Vollständige Verwandtschaft + DAG-Zykluspfade. |
+| **4.6** | Ereignisse, historische Kalenderlogik, Zeitleiste & Orte | 16 | 1 | 0 | 0 | **17** | Abgenommen. Biografie, Kalenderarithmetik, historische Orte (Schema 5). |
 | **4.6b** | *Optional / MVP+:* Historische Orts-Hierarchien | 0 | 0 | 5 | 0 | **5** | Zeitabhängige `place_hierarchies` + `place_cycle` |
-| **4.7** | Quellen, Fundstellen, Transkriptionen, Belege & Kontext | 22 | 1 | 0 | 0 | **23** | Quellenorientierte Forschung (MVP-Kern) |
+| **4.7** | Quellen, Fundstellen, Transkriptionen, Belege & Kontext | 22 | 1 | 0 | 0 | **23** | Freigegeben. Quellenorientierte Forschung (76 Ops gesamt, Schema 6). |
 | **4.7b** | *Optional / MVP+:* Archive, Aufbewahrungen & Befundgruppen | 0 | 0 | 15 | 0 | **15** | `repositories` (5), `holdings` (5), `report-groups` (5) |
-| **4.8** | Forschungsnotizen, Dateijournal (`file_journal`) & sichere Medien | 14 | 0 | 0 | 0 | **14** | Vollständige Medien- & Notizpersistenz inkl. Crash-Recovery |
+| **4.8.1** | Storage-Architektur, Medienkonzept, ADRs & Machbarkeitsproben | 0 | 0 | 0 | 0 | **0** | Freigegeben (ADR 0013/0014, S-01–S-04, A-01–A-04; A-05 zurückgestellt). |
+| **4.8.2** | Produktive Forschungsnotizen | 5 | 0 | 0 | 0 | **5** | Freigegeben. 5 Notiz-Operationen auf Schema 6 (81 Ops gesamt, 8 Zieltypen, Cursor-Pagination). |
+| **4.8.3** | Lokaler Dateispeicher, Medienverwaltung & Dateijournal | 9 | 0 | 0 | 0 | **9** | Freigegeben. `LocalFSAdapter`, `file_journal`, Migration `00007`, OpenAPI `1.1.0` (91 Ops gesamt). |
+| **4.8.4** | S3-Adapter (AWS SDK v2) & produktive S3-Integration (SeaweedFS) | 0 | 0 | 0 | 0 | **0** | Zur Abnahme. `S3Adapter`, Storage-Switch-Guard, SeaweedFS-4.60-Compose, Live-Vertrags-/Crash-/Release-Nachweis. |
+| **4.8.5** | Gesamtabnahme Etappe 4.8 | 0 | 0 | 0 | 0 | **0** | Freigegeben. End-to-End-Abnahme lokal und mit SeaweedFS. |
 | **4.9** | *Nachgelagert / MVP+:* Personenmerges, Alt-IDs & Owner-Auditansicht | 0 | 0 | 4 | 0 | **4** | Merge-Preview/Commit, `resolvePerson`, `listProjectActivity` |
-| **4.10** | Stammbaum-Graph, Globale Suche, Benchmarks & Backend-Abnahme | 2 | 0 | 0 | 0 | **2** | **Backend-Abnahme für Etappe 5 (88 MVP + 4 Opt. = 92 Ops)** |
+| **4.10** | Stammbaum-Graph, Globale Suche, Benchmarks & Backend-Abnahme | 2 | 0 | 0 | 0 | **2** | **Backend-MVP vollständig (88 MVP + 4 Opt. + 1 additives Medien-HEAD = 93 produktive Ops)** |
 | **8** | *Etappe 8:* Mehrbenutzer-Mitgliederverwaltung & Owner-Transfer | 0 | 0 | 0 | 4 | **4** | Serverbetrieb (`members`, `owner-transfer`) |
 | **Gesamt** | **Vollständiger REST-Vertrag 1.0.0** | **88** | **4** | **24** | **4** | **120** | **Eindeutige 1:1-Zuordnung aller 120 Operationen** |
 
@@ -63,13 +67,13 @@ Ziel der ersten produktiven Version (Abschluss nach Etappe 7) ist eine **zuverl�
 
 #### 4.1 · Go-Backend-Grundstruktur, Sicherheit & Anwendungslebenszyklus
 - **Ziel:** Schlankes Go-Binary (`apps/api/cmd/radix`), Konfiguration, Datenverzeichnis-Initialisierung, Einzelinstanz-Lockfile (`radix.lock`), geordneter Shutdown (`SIGINT`/`SIGTERM`), Chi-Router und Sicherheits-Middleware gemäß ADR 0012.
-- **Funktionsumfang:** CLI-Flags/Env (`--data-dir`, `--listen` default `127.0.0.1:0` oder `127.0.0.1:8080`, `--no-browser`), `Host`-Allowlist-Middleware, `Origin`/`Sec-Fetch-Site`-Middleware, lokaler Einmal-Launch-Token → `radix_session`-Cookie (`HttpOnly; SameSite=Strict`), `http.MaxBytesReader`, `Cache-Control: no-store`, `X-Content-Type-Options: nosniff`, CSP, zentraler RFC-9457-Fehleradapter (400/401/403/404/405 mit `Allow`/413/415/500/503), strikte Trennung `/api/v1/*` vs. SPA-Fallback.
+- **Funktionsumfang:** CLI-Flags/Env (`--data-dir`, `--listen` default `127.0.0.1:0`, `--no-browser`), `Host`-Allowlist-Middleware, `Origin`/`Sec-Fetch-Site`-Middleware, lokaler Einmal-Launch-Token → `radix_session`-Cookie (`HttpOnly; SameSite=Strict`), `http.MaxBytesReader`, `Cache-Control: no-store`, `X-Content-Type-Options: nosniff`, CSP, zentraler RFC-9457-Fehleradapter (400/401/403/404/405 mit `Allow`/413/415/500/503), strikte Trennung `/api/v1/*` vs. SPA-Fallback.
 - **Abhängigkeiten:** 4.0.
 - **Domänenkonzepte / Tabellen / Queries / API-Ops:** Noch keine Fach-API-Ops; interne Bootstrap-Route `/auth/local` und `/healthz`.
 - **Fachlogik & Sicherheit:** Alle 6 minimalen Sicherheitsanforderungen aus [security-and-operations.md](security-and-operations.md#2-minimale-verbindliche-sicherheitsanforderungen-ab-etappe-4-13) (DNS Rebinding, CSRF, fehlender Origin, fehlende Sitzung, Payload-Limit).
 - **Tests:** Go-HTTP-Tests für fremden `Host` (403), fremden/fehlenden `Origin` bei POST/PUT/DELETE (403 `origin_denied`), fehlendes Cookie (401 `session_required` + `WWW-Authenticate`), einmalige Token-Einlösung (zweiter Versuch 401), unbekannte `/api/v1/nope` (404 JSON, kein HTML), falsche Methode (405 + `Allow`), zu großer JSON-Body (413), Lockfile gegen Zweitinstanz.
-- **Abnahmekriterien:** `CGO_ENABLED=0 go build ./cmd/radix` kompiliert, startet gegen temporäres `--data-dir`, fährt sauber herunter.
-- **Risiken:** Vite-Dev-Proxy-Handling für lokale Sitzung im Entwicklungsmodus sauber abgrenzen (nur expliziter `-dev`-Flag auf Loopback).
+- **Abnahmekriterien:** `npm --prefix apps/web run build:radix` erzeugt das CGO-freie Binary mit React-Assets. Der Prozess startet gegen ein temporäres `--data-dir`, liefert die UI ohne Vite aus und fährt sauber herunter.
+- **Entwicklungsmodus:** Der Mock-Start bleibt ein eigener Vite-/MSW-Ablauf. Geschützte, noch ausstehende Operationen antworten im Go-Server über den Vertrag mit `503 temporarily_unavailable`.
 - **Ausgeschlossen:** Produktive Datenbank-Fachhandler, Server-Login, Browser-Autostart-Plattform-Feinschliff (Etappe 7).
 - **Commit-Meilenstein:** `feat(api): establish Go server lifecycle, Chi router and loopback security middleware`.
 
@@ -89,13 +93,13 @@ Ziel der ersten produktiven Version (Abschluss nach Etappe 7) ist eine **zuverl�
 - **Commit-Meilenstein:** `feat(api): implement SQLite pools, embedded Goose migrations and revision/replay core`.
 
 #### 4.3 · Projektverwaltung, Identitäten & eingebettetes Frontend
-- **Ziel:** Erster vollständiger vertikaler Durchstich inkl. `go:embed` der Vite-Produktionsartefakte.
+- **Ziel:** Erster vollständiger API-Durchstich für Projekte auf dem Loopback-Server aus Etappe 4.1.
 - **Funktionsumfang:** Lokaler Default-User (Owner) bei Erststart, Projektliste, Neuanlage (Revision 1 + Owner + Audit), Übersicht (`TreeOverview` inkl. Counts), Umbenennen/Beschreibung/Fokus, bestätigte Projektlöschung (`Confirm-Project-Deletion: delete`).
 - **Abhängigkeiten:** 4.2.
 - **Domänenkonzepte:** Projekt, Projektisolation, lokale Eigentümerschaft, Revisionsstart.
 - **Tabellen:** `users`, `projects`, `project_members`, `audit_log` (+ Zählungen über Kerntabellen).
 - **SQL-Abfragen:** `ListUserProjects`, `GetProjectOverview`, `GetProjectCounts`, `CreateProject`, `UpdateProject`, `DeleteProject`.
-- **API-Operationen (5 MVP):** `listTrees`, `createTree`, `getTree`, `updateTree`, `deleteTree`. *(Server-Mitglieder-Ops 6–9 bewusst zurückgestellt bis Etappe 8; nicht implementierte Routen liefern klar `501` oder sind explizit dokumentiert).*
+- **API-Operationen (5 MVP):** `listTrees`, `createTree`, `getTree`, `updateTree`, `deleteTree`. *(Server-Mitglieder-Ops 6–9 bewusst zurückgestellt bis Etappe 8; ausstehende Routen liefern `503 temporarily_unavailable`).*
 - **Fachlogik & Sicherheit:** Projektisolation (fremde `treeId` → 404, zu geringe Rolle → 403), Fokus-FK-Prüfung, Bestätigungsheader-Pflicht bei Delete, globale `Operation-Id`-Prüfung bei `createTree`.
 - **Tests:** HTTP-Integrationstests inkl. Replay von `createTree`, `412 revision_conflict`, `428 revision_required`, Projektlöschung ohne Bestätigungsheader (400), Kaskade lässt zweites Projekt intakt; Smoke-Test des kompilierten Binarys mit eingebettetem Frontend.
 - **Abnahmekriterien:** Go-Binary startet lokal, liefert statische UI + funktionierende `/api/v1/trees`-API, Daten überleben Neustart.
@@ -114,7 +118,7 @@ Ziel der ersten produktiven Version (Abschluss nach Etappe 7) ist eine **zuverl�
 - **Tests:** Alle relevanten OpenAPI-Workflow-Beispiele aus `workflows.json` gegen echte Handler laufen lassen! Tests für `suggested`-Anzeigename, widersprüchliche Varianten, Präferenzwechsel + Rollback, Löschblocker mit `blockers`-Liste, Projektgrenzen.
 - **Abnahmekriterien:** Personen mit mehreren Namen, widersprüchlichen Geburtsdaten und Präferenzwechsel funktionieren End-to-End über HTTP gegen echtes SQLite.
 - **Risiken:** Komplexität von `applyPersonChanges` und Batch-Projektion für `PersonSummary` → `PersonSummary`-Projektionsdienst früh zentralisieren!
-- **Ausgeschlossen:** Elternschafts-DAG-Prüfung (wird in 4.5 in `changePreferences` eingehängt), Initial-Evidence in `createAssertion` (wird in 4.7 ergänzt), Alias-Auflösung (4.9).
+- **Ausgeschlossen:** Elternschafts-DAG-Prüfung (wird in 4.5 in `changePreferences` eingehängt), Initial-Evidence in `createAssertion` (4.7), Alias-Endpunkt und Merge (4.9). Die Personenprofil- und Fragenprojektion berücksichtigt vorhandene Weiterleitungen bereits in 4.4. [Operationsmatrix und Abschluss](stage-4.4-operations.md)
 - **Commit-Meilenstein:** `feat(api): implement persons, names, questions, assertions and preferences`.
 
 #### 4.5 · Familienverbände, Partnerschaftsepisoden, Elternschaft & Geschwister
@@ -126,12 +130,12 @@ Ziel der ersten produktiven Version (Abschluss nach Etappe 7) ist eine **zuverl�
 - **API-Operationen (15):** `listFamilies`, `createFamily`, `getFamily`, `updateFamily`, `deleteFamily`, `applyFamilyChanges`, `listFamilyMemberships`, `listFamilyParentages`, `listPartnershipEpisodes`, `createPartnershipEpisode`, `getPartnershipEpisode`, `updatePartnershipEpisode`, `deletePartnershipEpisode`, `listPersonFamilies`, `listPersonSiblings`.
 - **Fachlogik:** Mindestkontext bei `createFamily`; atomare Inline-Personen (`newPersons` + `LocalRef`); Endzustands-DAG-Prüfung in Go inkl. Rückgabe von `cycle` (max. 200 Kanten, `409 preference_cycle`); Verbot von Selbstkanten (`422 self_relationship`); automatische Revalidierung/Öffnung von `bio_coverage` bei Änderung bevorzugter biologischer Eltern; `marriageStatus`-Ableitung; Einbindung der DAG-Prüfung in `changePreferences` (4.4).
 - **Tests:** Adoption, Halb-/Vollgeschwister mit/ohne `bio_coverage`, Wiederheirat (2 Episoden desselben Paars), unbekannter Elternteil ohne Dummy-Person, zyklische Hypothese als Alternative erlaubt / bei Auswahl 409 mit `cycle`-Pfad, atomarer Rollback bei Inline-Person + ungültiger Kante, Verbandsauflösung mit Blockern.
-- **Abnahmekriterien:** Alle Familien- und Graph-Beispiele aus `workflows.json` gegen echte Handler bestanden.
+- **Abnahmekriterien:** Die Familienbündel und Elternpräferenzbeispiele aus `workflows.json` laufen gegen echte Handler. Der Ahnenimplexfall wird in der bevorzugten Datenbankprojektion und den produktiven Familienoperationen geprüft. Die Beispiele des Endpunkts `getGraph` bleiben Vertragsfixtures bis Etappe 4.10. [Operationsmatrix und Abnahmebericht](stage-4.5-operations.md)
 - **Ausgeschlossen:** Visuelles Layout (Client), Graph-Traversal-Endpunkt (4.10).
 - **Commit-Meilenstein:** `feat(api): implement families, partnership episodes, parentage DAG and siblings`.
 
 #### 4.6 · Ereignisse, historische Datumsangaben, Zeitleiste & Orte
-- **Ziel:** Komplette historische Ereignis-, Kalender-, Zeitleisten- und Ortsverwaltung.
+- **Stand:** Alle 16 Pflichtoperationen und `getPlaceName` sind produktiv umgesetzt. [Operationsmatrix und Abnahmebericht](stage-4.6-operations.md) · [Kalendergrenzen](../historical-dates.md)
 - **Abhängigkeiten:** 4.5.
 - **Domänenkonzepte:** Ereignisanker, Vorkommen (`affirmed`/`open`/`denied`), Beteiligte, historische Datumsangaben & Kalenderprojektion, historische Orte & Namensvarianten.
 - **Tabellen:** `events`, View `event_facts`, `historical_dates`, `places`, `place_names` (+ optional `place_hierarchies` in 4.6b).
@@ -155,17 +159,15 @@ Ziel der ersten produktiven Version (Abschluss nach Etappe 7) ist eine **zuverl�
 - **Abnahmekriterien:** Kompletter quellenorientierter Workflow inkl. Befundgruppen-Beispiele aus `workflows.json` grün.
 - **Commit-Meilenstein:** `feat(api): implement sources, citations, transcriptions, evidence and report groups`.
 
-#### 4.8 · Forschungsnotizen, Dateijournal & sichere Medienverarbeitung
-- **Ziel:** Forschungsnotizen und gehärtete lokale Medienverwaltung mit absturzsicherem Dateijournal.
-- **Abhängigkeiten:** 4.7, Freigabe von F-06 (`portraitMediaId`) und F-08 (`file_journal`).
-- **Domänenkonzepte:** Forschungsnotiz (8 Zieltypen), Medium, Medienlink (inkl. Segment an Fundstelle), Dateijournal.
-- **Tabellen:** `notes`, `note_links`, `media`, `media_links`, `file_journal` (Migration `00003` bzw. in `00002`).
-- **API-Operationen (14 MVP):** `notes` (5), `listMedia`, `uploadMedia`, `getMedia`, `updateMedia`, `deleteMedia`, `downloadMedia`, `listMediaLinks`, `setMediaLink`, `removeMediaLink`.
-- **Fachlogik & Sicherheit:** Streaming-Upload mit `51 MiB`-Limit, Magic-Byte- & Strukturprüfung (JPEG/PNG/WebP/TIFF/PDF/`text/plain`), Bildabmessungslimit gegen Pixel-Flooding, SHA-256, sichere Dateinamenbereinigung, `os.OpenRoot`, Staging → `file_journal` → `os.Rename` → DB-Commit, Crash-Recovery-Lauf beim Serverstart, Projektlöschung (`deleteTree` aus 4.3) um `delete_project_dir`-Journaleintrag erweitern, `downloadMedia` mit `Content-Disposition: attachment`, `X-Content-Type-Options: nosniff`, `Cache-Control: no-store`, `media_unavailable` (409) bei fehlender Datei, `portraitMediaId`-Projektion in `PersonSummary`.
-- **Tests:** Upload aller 6 erlaubten Typen + Ablehnung von SVG/HTML/EXE/gefälschtem MIME (415) + korrupter Datei (`422 invalid_media`) + Übergröße (413), Pfad-Traversal im Originaldateinamen (`../../etc/passwd` wird sicher bereinigt), fehlende Datei auf Disk → `409 media_unavailable`, simulierter Absturz vor/nach Commit + Recovery-Lauf, Projektlöschung räumt Dateien weg.
-- **Abnahmekriterien:** Medien-Upload, Download, Verknüpfung, Löschschutz und Absturz-Wiederanlauf automatisiert nachgewiesen.
-- **Ausgeschlossen:** GEDZIP (Etappe 6), Bildbearbeitung/Zuschneiden.
-- **Commit-Meilenstein:** `feat(api): implement research notes, file journal and hardened media storage`.
+#### 4.8 · Forschungsnotizen, Storage-Architektur, Dateijournal & sichere Medien (unterteilt in 4.8.1–4.8.5)
+- **Aufteilung:** Aufgrund erweiterter Anforderungen an lokale, selbst gehostete (SeaweedFS) und Cloud-S3-Medienspeicherung sowie mehrseitige PDF-Workflows ist Etappe 4.8 in fünf einzeln freizugebende Unteretappen gegliedert ([Detailplan und Abnahmekriterien 4.8.2–4.8.5](stage-4.8-plan.md)):
+  - **4.8.1 – Storage-Architektur und Medienkonzept:** Providerneutrale Go-`BlobStore`-Schnittstelle ([Storage-Architektur](../storage-architecture.md)), Medien-, Sicherheits- und Backup-/Migrationskonzept, [ADR 0013](../decisions/0013-storage-abstraktion-und-objektspeicher.md), [ADR 0014](../decisions/0014-medienkonsistenz-und-dateijournal.md), [Schema-/OpenAPI-Abgleich](stage-4.8.1-schema-api-alignment.md) und isolierte Machbarkeitsproben. Keine produktiven Code- oder Schemaänderungen.
+  - **4.8.2 – Produktive Forschungsnotizen:** 5 MVP-Operationen (`notes`) auf bestehendem Schema 6 (8 Zieltypen, Cursor-Pagination, Replay, Audit).
+  - **4.8.3 – Lokaler Dateispeicher, Medienverwaltung und Dateijournal:** `LocalFSAdapter` (`os.OpenRoot`), `file_journal` + freigegebene additive Migration `00007`, Magic-Byte-/Formatvalidierung, 9 Medien-Operationen inkl. HTTP-Range-Requests (`206`/`416`) für PDFs, Zwei-Stufen-Freigabe ohne lange SQLite-Locks, Crash-Recovery und Projektlöschung mit Dateibereinigung.
+  - **4.8.4 – S3-Adapter und Integrationstests:** `S3Adapter` mit AWS SDK for Go v2 (`BaseEndpoint`, `UsePathStyle`, `RequestChecksumCalculationWhenRequired`), reproduzierbare Integrationstests (SeaweedFS `weed mini`) sowie `storage verify` und verlustfreie Migration Lokal ↔ S3 ↔ S3.
+  - **4.8.5 – Gesamtabnahme:** Vollständige End-to-End-, Sicherheits-, Skalierungs-, Browser- und Release-Abnahme für Etappe 4.8.
+- **API-Operationen (14 MVP + optional `HEAD /content`):** `notes` (5 in 4.8.2), `listMedia`, `uploadMedia`, `getMedia`, `updateMedia`, `deleteMedia`, `downloadMedia`, `listMediaLinks`, `setMediaLink`, `removeMediaLink` (9 in 4.8.3).
+- **Ausgeschlossen in 4.8:** OCR, KI-Transkription, GEDZIP (Etappe 6), Cloud-Bereitstellung, Desktop-Verpackung, produktive Frontend-Medienansichten (Etappe 5).
 
 #### 4.9 · Personenmerges, Alt-ID-Weiterleitung & Audit-Ansicht *(nachgelagerter Baustein)*
 - **Ziel:** Geführter Personenmerge, explizite Alt-ID-Auflösung und Aktivitätsabruf.
@@ -180,14 +182,14 @@ Ziel der ersten produktiven Version (Abschluss nach Etappe 7) ist eine **zuverl�
 
 #### 4.10 · Stammbaum-Graph, Globale Suche & Backend-Gesamtintegration
 - **Ziel:** Leistungsfähige Graph- und Such-Endpunkte sowie vollständige Backend-Abnahme inkl. Benchmarks.
-- **Abhängigkeiten:** 4.8 (bzw. 4.9).
+- **Abhängigkeiten:** Freigegebene Etappe 4.8.5. Etappe 4.9 bleibt zurückgestellt.
 - **Domänenkonzepte:** Begrenzter Stammbaum-Ausschnitt, Ahnenimplex, Frontier, globale Suche.
 - **Tabellen & Queries:** `preferred_parent_edges`, `partnership_episodes`, `parentage_family_context`, `traversal.sql` (oder budgetierte Go-BFS), `assertions_name_search`, `place_names_search`, Facetten-Queries.
 - **API-Operationen (2 MVP):** `getGraph`, `searchProject`.
 - **Fachlogik:** `getGraph` mit `direction`, `depth` (0..8), `maxNodes` (1..500), `includePartners`, 4.000-Zustands-Budget, 2.000-Kanten-Limit, 50.000-Kanten-/500-ms-Schutz (`422 graph_too_large`), `frontier`, `truncated`, `ancestorCountsComplete` + biologische Ahnenimplex-Zählung (sättigt bei 2); `searchProject` über 6 Facetten mit NFKD-Normalisierung und 50.000-Kandidaten-Grenze (`422 search_too_broad`).
-- **Tests:** Alle 47 `workflows.json`-Beispiele gegen den **echten** Go-Server + echtes SQLite ausführen! Star-Graph (`graph_too_large`), Ahnenimplex-Fixture, 5.000-/50.000-Personen-Messung für `GET /persons?sort=name`, `birthPlaceId`, `missingBirthDate`, `getGraph` und `searchProject`.
+- **Tests:** Alle 47 Anfragen aus `workflows.json` wurden am Release-Binary mit SQLite ausgeführt. Zurückgestellte Operationen wurden anhand ihrer derzeitigen HTTP-Transportantwort geprüft. Star-Graph (`graph_too_large`), Ahnenimplex-Fixture, 5.000-/50.000-Personen-Messung für `GET /persons?sort=name`, `birthPlaceId`, `missingBirthDate`, `getGraph` und `searchProject`.
 - **Abnahmekriterien:** Vollständige Etappe-4-Abnahme gemäß `projekt-kontext.md` §9 (neues Datenverzeichnis, Neustart-Persistenz, alle MVP-Endpunkte vertragskonform, Sicherheits- & Performance-Suite grün).
-- **Commit-Meilenstein:** `feat(api): implement bounded graph traversal, global search and full backend integration suite`.
+- **Abschluss und Übergabe:** [Backend-Abschluss 4.10](stage-4.10-acceptance.md) · [Unteretappen und Abnahmekriterien für Etappe 5](../rest-api-migration.md#umsetzungsreihenfolge-und-abnahme-für-etappe-5). Etappe 5 braucht eine separate Freigabe.
 
 ---
 
@@ -208,19 +210,9 @@ Die Code-Prüfung von `apps/web/src` bestätigt eine saubere, modulare Basis (Re
 2. **Entkopplung vom monolithischen `WorkspaceProvider`:** `WorkspaceProvider` behält nur aktives `treeId`, Projektliste (`GET /trees`), Projektübersicht (`GET /trees/{treeId}`), Theme und projektbezogene UI-Filter/Favoriten — **nicht** mehr alle Personen/Familien/Quellen im Context.
 3. **Cache-Invalidierungs-Architektur (TanStack Query):** Hierarchische Query-Keys `['trees', treeId, 'overview' | 'persons' | 'person' | 'families' | 'graph' | 'events' | 'places' | 'sources' | 'notes' | 'media' | 'search', ...]`; nach erfolgreicher Mutation laufende Queries des Projekts abbrechen (`cancelQueries`), anhand `WriteReceipt.affected` (bzw. bei `moreAffected`/Präferenz/Merge projektweit) invalidieren und die gelesene `Project-Revision` monoton aktualisieren. Projektwechsel/401 leert den Cache des verlassenen Projekts vollständig.
 
-### 3.3 Schrittweise Migrationsstrategie (Prototyp bleibt maximal lange lauffähig)
+### 3.3 Unteretappen der Frontend-Anbindung
 
-Um den abgenommenen Prototyp während Etappe 5 nicht wochenlang zu brechen, erfolgt die Umstellung in **sechs geordneten Schritten**:
-
-1. **5.1 · Transport, Dev-Proxy & Projektkontext:** Vite-Dev-Proxy `/api` + `/auth` → lokales Go-Backend konfigurieren; neuen v1-API-Client, `ProblemError`, Revision-Store und `useInfiniteQuery`-Helfer aufbauen; neuen v1-MSW-Demo-Handler (`radix-demo-v4` mit UUIDv7-Fixtures) parallel anlegen.
-2. **5.2 · Übersicht, Personenliste & Personenprofil:** `home.tsx`, `people.tsx`, `person-editor.tsx` auf `getTree`, `listPersons` (paginiert + Server-Filter), `getPerson`, `createPerson`, `applyPersonChanges` und typisierte `DisplayName`/`LifeFact`-Komponenten umstellen; gemeinsame `EmptyState`/`ErrorState` und `412 revision_conflict`-Dialog (Bewahrung der Formulareingaben!) einbauen.
-3. **5.3 · Stammbaum (React Flow):** `tree.tsx` auf `getGraph` (`nodes`, `parentEdges`, `partnerEdges`, `families`, `frontier`, `truncated`, `sharedAncestor`) umstellen; Tiefe 0–8 und Frontier-Nachladen aktivieren; `diagramLines` aus Graph-Kanten statt Voll-Workspace speisen.
-4. **5.4 · Familien & Beziehungen:** `families.tsx` und `family-editor.tsx` auf `listFamilies`, `getFamily`, `createFamily`, `applyFamilyChanges` (getrennte Mitgliedschaft, Episoden, Elternfragen inkl. unbekannter Eltern und Alternativen) umstellen; Zyklusfehler (`preference_cycle` mit Pfad) lesbar anzeigen.
-5. **5.5 · Ereignisse, historische Daten, Orte, Quellen, Notizen & Medien:** `GenealogicalDateField` (Originaltext + Form + Qualifikator + Kalender), `HistoricalPlacePicker`, getrennte Quellen-/Fundstellen-/Transkriptions-/Beleg-Dialoge, Präferenzwechsel-Dialog (`changePreferences`), echter Medien-Upload/Download im `SourceViewer` und Notizen mit 8 Link-Typen anbinden.
-6. **5.6 · Abschaltung Legacy & Produktions-Einbettung:** Erst wenn **alle 6 Arbeitsansichten** gegen das echte Go-Backend laufen und die E2E-Suite auf v1 (sowohl real als auch v1-MSW) grün ist, erfolgt der saubere Schnitt:
-   - **Entfernen:** `openapi/legacy/prototype-0.4.1.yaml`, `apps/web/src/api/schema.d.ts`, `api:legacy`-Script, `/workspace`-Queries, alte 0.4.1-MSW-Handler & `radix-demo-v1..v3`-Migrationen.
-   - **Beibehalten:** `apps/web/src/api/contract/schema.d.ts` (wird kanonisches `src/api/schema.d.ts`), v1-MSW ausschließlich für Demo-/Unit-Tests (im Produktions-Build weiterhin komplett tree-shaken!).
-   - **Einbetten:** Build-Skript kopiert `apps/web/dist/` → `apps/api/internal/webassets/dist/` und baut das produktive `CGO_ENABLED=0`-Go-Binary.
+Die Reihe beginnt mit lokaler Sitzung und Projekten, danach folgen Personen, Familien/Graph/Suche, Ereignisse/Orte, Forschung und Medien. Abnahmekriterien, UI-Einstiegspunkte und Entscheidungen zu Cache, Konflikten, Alt-IDs und Range-Requests stehen im konsolidierten Plan. [Unteretappen 5.1–5.6](../rest-api-migration.md#umsetzungsreihenfolge-und-abnahme-für-etappe-5)
 
 ---
 

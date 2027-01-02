@@ -1055,13 +1055,14 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Projektmedium als Anhang herunterladen */
+        /** Projektmedium vollständig oder als Bytebereich herunterladen */
         get: operations["downloadMedia"];
         put?: never;
         post?: never;
         delete?: never;
         options?: never;
-        head?: never;
+        /** Metadaten und Byte-Range-Fähigkeit eines Projektmediums abfragen */
+        head: operations["headMedia"];
         patch?: never;
         trace?: never;
     };
@@ -1090,7 +1091,7 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** Medium mit Person, Quelle oder Fundstelle verknüpfen */
+        /** Medium mit Person, Familie, Ereignis, Quelle oder Fundstelle verknüpfen */
         put: operations["setMediaLink"];
         post?: never;
         /** Medienverknüpfung lösen */
@@ -1213,11 +1214,11 @@ export interface components {
         };
         MediaTarget: {
             /** @enum {string} */
-            kind: "person" | "source" | "citation";
+            kind: "person" | "family" | "event" | "source" | "citation";
             id: components["schemas"]["UuidV7"];
         };
         /** @enum {string} */
-        ProblemCode: "method_not_allowed" | "invalid_request" | "invalid_cursor" | "session_required" | "permission_denied" | "origin_denied" | "not_found" | "reference_conflict" | "delete_blocked" | "duplicate_relationship" | "duplicate_question" | "duplicate_event" | "invalid_family_change" | "preference_cycle" | "place_cycle" | "assertion_locked" | "transcription_locked" | "merge_conflict" | "person_merged" | "last_owner" | "operation_id_reused" | "cursor_stale" | "media_unavailable" | "citation_locked" | "revision_conflict" | "merge_preview_stale" | "payload_too_large" | "unsupported_media_type" | "validation_failed" | "self_relationship" | "invalid_role" | "invalid_historical_date" | "invalid_selection" | "graph_too_large" | "invalid_media" | "search_too_broad" | "revision_required" | "internal_error" | "temporarily_unavailable";
+        ProblemCode: "method_not_allowed" | "invalid_request" | "invalid_cursor" | "session_required" | "permission_denied" | "origin_denied" | "not_found" | "reference_conflict" | "delete_blocked" | "duplicate_relationship" | "duplicate_question" | "duplicate_event" | "invalid_family_change" | "preference_cycle" | "place_cycle" | "assertion_locked" | "transcription_locked" | "merge_conflict" | "person_merged" | "last_owner" | "operation_id_reused" | "cursor_stale" | "media_unavailable" | "citation_locked" | "revision_conflict" | "merge_preview_stale" | "payload_too_large" | "unsupported_media_type" | "range_not_satisfiable" | "validation_failed" | "self_relationship" | "invalid_role" | "invalid_historical_date" | "invalid_selection" | "graph_too_large" | "invalid_media" | "search_too_broad" | "revision_required" | "internal_error" | "temporarily_unavailable";
         /** @description JSON Pointer im Body, sonst Name des Parameters oder Headers. */
         FieldIssue: {
             /** @enum {string} */
@@ -1827,7 +1828,7 @@ export interface components {
             selection: "selected" | "suggested" | "unnamed";
             assertionId?: components["schemas"]["UuidV7"];
         };
-        /** @description Einheitliche Personenprojektion. portraitMediaId ist im MVP deterministisch das erste verfügbare, autorisierte Bildmedium der Person (JPEG/PNG/WebP/TIFF), sortiert nach Medien-UUID aufsteigend. */
+        /** @description Einheitliche Personenprojektion. portraitMediaId wählt das ausdrücklich als primär markierte verfügbare Bildmedium der Person (isPrimary) und fällt andernfalls deterministisch auf das erste verfügbare, autorisierte Bildmedium (JPEG/PNG/WebP/TIFF) nach Medien-UUID aufsteigend zurück. */
         PersonSummary: {
             id: components["schemas"]["UuidV7"];
             displayName: components["schemas"]["DisplayName"];
@@ -2393,6 +2394,8 @@ export interface components {
         };
         /** @enum {string} */
         MimeType: "image/jpeg" | "image/png" | "image/webp" | "image/tiff" | "application/pdf" | "text/plain";
+        /** @enum {string} */
+        MediaOrigin: "upload" | "gedcom_import" | "replacement" | "migration";
         MediaUpload: {
             /**
              * Format: binary
@@ -2417,11 +2420,19 @@ export interface components {
             checksumSha256?: string;
             title?: string;
             rightsNote?: string;
+            origin?: components["schemas"]["MediaOrigin"];
+            width?: number;
+            height?: number;
+            pageCount?: number;
+            supersedesMediaId?: components["schemas"]["UuidV7"];
         };
         MediaLink: {
             target: components["schemas"]["MediaTarget"];
             segment?: string;
             label?: string;
+            pageStart?: number;
+            pageEnd?: number;
+            isPrimary?: boolean;
         };
         MediaDetail: {
             media: components["schemas"]["MediaSummary"];
@@ -2670,6 +2681,9 @@ export interface components {
         };
         MediaLinkInput: {
             label?: string;
+            pageStart?: number;
+            pageEnd?: number;
+            isPrimary?: boolean;
         };
         SearchPage: {
             items: components["schemas"]["SearchHit"][];
@@ -2760,6 +2774,16 @@ export interface components {
                 "application/problem+json": components["schemas"]["Problem"];
             };
         };
+        /** @description range_not_satisfiable */
+        Problem416: {
+            headers: {
+                "Content-Range": components["headers"]["ContentRange"];
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["Problem"];
+            };
+        };
         /** @description validation_failed, self_relationship, invalid_role, invalid_historical_date, invalid_selection, graph_too_large, invalid_media, search_too_broad */
         Problem422: {
             headers: {
@@ -2820,7 +2844,9 @@ export interface components {
         UserId: components["schemas"]["UuidV7"];
         TargetId: components["schemas"]["UuidV7"];
         TargetKind: "person" | "family" | "episode" | "event" | "place" | "place_name" | "place_hierarchy" | "source" | "repository";
-        MediaTargetKind: "person" | "source" | "citation";
+        MediaTargetKind: "person" | "family" | "event" | "source" | "citation";
+        /** @description Optionaler HTTP-Bytebereich nach RFC 9110 (z. B. bytes=0-65535). */
+        RangeHeader: string;
         /** @description Gelesene Projekt-Revision als dezimale Ganzzahl. Fehlt sie, folgt 428. Sie gilt für den gesamten fachlichen Schreibvorgang. */
         ExpectedRevision: components["schemas"]["Revision"];
         /** @description Eine UUIDv7 pro Schreibabsicht. Bei unbekanntem Ergebnis exakt dieselbe Anfrage wiederholen. */
@@ -2848,6 +2874,12 @@ export interface components {
         RetryAfter: number;
         /** @description Sicherer Downloadname in attachment; filename und bei Bedarf filename*. */
         ContentDisposition: string;
+        /** @description Kennzeichnet Unterstützung für HTTP-Byte-Range-Requests. */
+        AcceptRanges: "bytes";
+        /** @description Exakte Länge der ausgelieferten Nutzdaten in Bytes. */
+        ContentLength: number;
+        /** @description Ausgelieferter Bytebereich (bytes Start-End/Gesamt) oder Gesamtgröße bei 416 (bytes *\/Gesamt). */
+        ContentRange: string;
         NoSniff: "nosniff";
         /** @description Private Projektdaten, Quittungen, Fehler und Downloads dürfen nicht zwischengespeichert werden. */
         CacheControlNoStore: "no-store";
@@ -7090,7 +7122,7 @@ export interface operations {
                 limit?: components["parameters"]["Limit"];
                 /** @description Opaker Fortsetzungsschlüssel desselben Abfragestands. */
                 cursor?: components["parameters"]["Cursor"];
-                targetKind?: "person" | "source" | "citation";
+                targetKind?: "person" | "family" | "event" | "source" | "citation";
                 targetId?: components["schemas"]["UuidV7"];
             };
             header?: never;
@@ -7281,7 +7313,10 @@ export interface operations {
     downloadMedia: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Optionaler HTTP-Bytebereich nach RFC 9110 (z. B. bytes=0-65535). */
+                Range?: components["parameters"]["RangeHeader"];
+            };
             path: {
                 treeId: components["parameters"]["TreeId"];
                 mediaId: components["parameters"]["MediaId"];
@@ -7290,10 +7325,12 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Erfolgreich */
+            /** @description Erfolgreich (vollständige Originaldatei) */
             200: {
                 headers: {
                     "Project-Revision": components["headers"]["ProjectRevision"];
+                    "Accept-Ranges": components["headers"]["AcceptRanges"];
+                    "Content-Length": components["headers"]["ContentLength"];
                     "Content-Disposition": components["headers"]["ContentDisposition"];
                     "X-Content-Type-Options": components["headers"]["NoSniff"];
                     [name: string]: unknown;
@@ -7306,6 +7343,60 @@ export interface operations {
                     "application/pdf": Blob;
                     "text/plain": Blob;
                 };
+            };
+            /** @description Erfolgreich (angeforderter Bytebereich) */
+            206: {
+                headers: {
+                    "Project-Revision": components["headers"]["ProjectRevision"];
+                    "Accept-Ranges": components["headers"]["AcceptRanges"];
+                    "Content-Range": components["headers"]["ContentRange"];
+                    "Content-Length": components["headers"]["ContentLength"];
+                    "Content-Disposition": components["headers"]["ContentDisposition"];
+                    "X-Content-Type-Options": components["headers"]["NoSniff"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/jpeg": Blob;
+                    "image/png": Blob;
+                    "image/webp": Blob;
+                    "image/tiff": Blob;
+                    "application/pdf": Blob;
+                    "text/plain": Blob;
+                };
+            };
+            400: components["responses"]["Problem400"];
+            401: components["responses"]["Problem401"];
+            403: components["responses"]["Problem403"];
+            404: components["responses"]["Problem404"];
+            409: components["responses"]["Problem409"];
+            416: components["responses"]["Problem416"];
+            500: components["responses"]["Problem500"];
+            503: components["responses"]["Problem503"];
+        };
+    };
+    headMedia: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                treeId: components["parameters"]["TreeId"];
+                mediaId: components["parameters"]["MediaId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Erfolgreich (Metadaten ohne Nutzdaten) */
+            200: {
+                headers: {
+                    "Project-Revision": components["headers"]["ProjectRevision"];
+                    "Accept-Ranges": components["headers"]["AcceptRanges"];
+                    "Content-Length": components["headers"]["ContentLength"];
+                    "Content-Disposition": components["headers"]["ContentDisposition"];
+                    "X-Content-Type-Options": components["headers"]["NoSniff"];
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             400: components["responses"]["Problem400"];
             401: components["responses"]["Problem401"];

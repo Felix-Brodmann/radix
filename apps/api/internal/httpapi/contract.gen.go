@@ -5,16 +5,22 @@ package httpapi
 
 import (
 	"bytes"
+	"compress/flate"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"mime/multipart"
 	"net/http"
+	"net/url"
+	"path"
 	"reflect"
+	"strings"
 	"time"
 
+	"github.com/getkin/kin-openapi/openapi3"
 	"github.com/go-chi/chi/v5"
 	"github.com/oapi-codegen/nullable"
 	"github.com/oapi-codegen/runtime"
@@ -861,6 +867,30 @@ func (e LifeFactOccurrence) Valid() bool {
 	}
 }
 
+// Defines values for MediaOrigin.
+const (
+	GedcomImport MediaOrigin = "gedcom_import"
+	Migration    MediaOrigin = "migration"
+	Replacement  MediaOrigin = "replacement"
+	Upload       MediaOrigin = "upload"
+)
+
+// Valid indicates whether the value is a known member of the MediaOrigin enum.
+func (e MediaOrigin) Valid() bool {
+	switch e {
+	case GedcomImport:
+		return true
+	case Migration:
+		return true
+	case Replacement:
+		return true
+	case Upload:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for MediaSummaryState.
 const (
 	Available MediaSummaryState = "available"
@@ -882,6 +912,8 @@ func (e MediaSummaryState) Valid() bool {
 // Defines values for MediaTargetKind.
 const (
 	MediaTargetKindCitation MediaTargetKind = "citation"
+	MediaTargetKindEvent    MediaTargetKind = "event"
+	MediaTargetKindFamily   MediaTargetKind = "family"
 	MediaTargetKindPerson   MediaTargetKind = "person"
 	MediaTargetKindSource   MediaTargetKind = "source"
 )
@@ -890,6 +922,10 @@ const (
 func (e MediaTargetKind) Valid() bool {
 	switch e {
 	case MediaTargetKindCitation:
+		return true
+	case MediaTargetKindEvent:
+		return true
+	case MediaTargetKindFamily:
 		return true
 	case MediaTargetKindPerson:
 		return true
@@ -1636,6 +1672,7 @@ const (
 	ProblemCodePersonMerged           ProblemCode = "person_merged"
 	ProblemCodePlaceCycle             ProblemCode = "place_cycle"
 	ProblemCodePreferenceCycle        ProblemCode = "preference_cycle"
+	ProblemCodeRangeNotSatisfiable    ProblemCode = "range_not_satisfiable"
 	ProblemCodeReferenceConflict      ProblemCode = "reference_conflict"
 	ProblemCodeRevisionConflict       ProblemCode = "revision_conflict"
 	ProblemCodeRevisionRequired       ProblemCode = "revision_required"
@@ -1708,6 +1745,8 @@ func (e ProblemCode) Valid() bool {
 	case ProblemCodePlaceCycle:
 		return true
 	case ProblemCodePreferenceCycle:
+		return true
+	case ProblemCodeRangeNotSatisfiable:
 		return true
 	case ProblemCodeReferenceConflict:
 		return true
@@ -2373,6 +2412,8 @@ func (e GetGraphParamsDirection) Valid() bool {
 // Defines values for ListMediaParamsTargetKind.
 const (
 	ListMediaParamsTargetKindCitation ListMediaParamsTargetKind = "citation"
+	ListMediaParamsTargetKindEvent    ListMediaParamsTargetKind = "event"
+	ListMediaParamsTargetKindFamily   ListMediaParamsTargetKind = "family"
 	ListMediaParamsTargetKindPerson   ListMediaParamsTargetKind = "person"
 	ListMediaParamsTargetKindSource   ListMediaParamsTargetKind = "source"
 )
@@ -2381,6 +2422,10 @@ const (
 func (e ListMediaParamsTargetKind) Valid() bool {
 	switch e {
 	case ListMediaParamsTargetKindCitation:
+		return true
+	case ListMediaParamsTargetKindEvent:
+		return true
+	case ListMediaParamsTargetKindFamily:
 		return true
 	case ListMediaParamsTargetKindPerson:
 		return true
@@ -2394,6 +2439,8 @@ func (e ListMediaParamsTargetKind) Valid() bool {
 // Defines values for RemoveMediaLinkParamsTargetKind.
 const (
 	RemoveMediaLinkParamsTargetKindCitation RemoveMediaLinkParamsTargetKind = "citation"
+	RemoveMediaLinkParamsTargetKindEvent    RemoveMediaLinkParamsTargetKind = "event"
+	RemoveMediaLinkParamsTargetKindFamily   RemoveMediaLinkParamsTargetKind = "family"
 	RemoveMediaLinkParamsTargetKindPerson   RemoveMediaLinkParamsTargetKind = "person"
 	RemoveMediaLinkParamsTargetKindSource   RemoveMediaLinkParamsTargetKind = "source"
 )
@@ -2402,6 +2449,10 @@ const (
 func (e RemoveMediaLinkParamsTargetKind) Valid() bool {
 	switch e {
 	case RemoveMediaLinkParamsTargetKindCitation:
+		return true
+	case RemoveMediaLinkParamsTargetKindEvent:
+		return true
+	case RemoveMediaLinkParamsTargetKindFamily:
 		return true
 	case RemoveMediaLinkParamsTargetKindPerson:
 		return true
@@ -2415,6 +2466,8 @@ func (e RemoveMediaLinkParamsTargetKind) Valid() bool {
 // Defines values for SetMediaLinkParamsTargetKind.
 const (
 	SetMediaLinkParamsTargetKindCitation SetMediaLinkParamsTargetKind = "citation"
+	SetMediaLinkParamsTargetKindEvent    SetMediaLinkParamsTargetKind = "event"
+	SetMediaLinkParamsTargetKindFamily   SetMediaLinkParamsTargetKind = "family"
 	SetMediaLinkParamsTargetKindPerson   SetMediaLinkParamsTargetKind = "person"
 	SetMediaLinkParamsTargetKindSource   SetMediaLinkParamsTargetKind = "source"
 )
@@ -2423,6 +2476,10 @@ const (
 func (e SetMediaLinkParamsTargetKind) Valid() bool {
 	switch e {
 	case SetMediaLinkParamsTargetKindCitation:
+		return true
+	case SetMediaLinkParamsTargetKindEvent:
+		return true
+	case SetMediaLinkParamsTargetKindFamily:
 		return true
 	case SetMediaLinkParamsTargetKindPerson:
 		return true
@@ -3105,7 +3162,7 @@ type FamilyMembership struct {
 	AssertionId UuidV7 `json:"assertionId"`
 	Belongs     bool   `json:"belongs"`
 
-	// Person Einheitliche Personenprojektion. portraitMediaId ist im MVP deterministisch das erste verfügbare, autorisierte Bildmedium der Person (JPEG/PNG/WebP/TIFF), sortiert nach Medien-UUID aufsteigend.
+	// Person Einheitliche Personenprojektion. portraitMediaId wählt das ausdrücklich als primär markierte verfügbare Bildmedium der Person (isPrimary) und fällt andernfalls deterministisch auf das erste verfügbare, autorisierte Bildmedium (JPEG/PNG/WebP/TIFF) nach Medien-UUID aufsteigend zurück.
 	Person     PersonSummary       `json:"person"`
 	Preferred  bool                `json:"preferred"`
 	QuestionId UuidV7              `json:"questionId"`
@@ -3191,7 +3248,7 @@ type GraphFrontierReason string
 type GraphNode struct {
 	Generation int `json:"generation"`
 
-	// Person Einheitliche Personenprojektion. portraitMediaId ist im MVP deterministisch das erste verfügbare, autorisierte Bildmedium der Person (JPEG/PNG/WebP/TIFF), sortiert nach Medien-UUID aufsteigend.
+	// Person Einheitliche Personenprojektion. portraitMediaId wählt das ausdrücklich als primär markierte verfügbare Bildmedium der Person (isPrimary) und fällt andernfalls deterministisch auf das erste verfügbare, autorisierte Bildmedium (JPEG/PNG/WebP/TIFF) nach Medien-UUID aufsteigend zurück.
 	Person         PersonSummary `json:"person"`
 	Role           GraphNodeRole `json:"role"`
 	SharedAncestor bool          `json:"sharedAncestor"`
@@ -3426,14 +3483,20 @@ type MediaEdit struct {
 
 // MediaLink defines model for MediaLink.
 type MediaLink struct {
-	Label   *string     `json:"label,omitempty"`
-	Segment *string     `json:"segment,omitempty"`
-	Target  MediaTarget `json:"target"`
+	IsPrimary *bool       `json:"isPrimary,omitempty"`
+	Label     *string     `json:"label,omitempty"`
+	PageEnd   *int        `json:"pageEnd,omitempty"`
+	PageStart *int        `json:"pageStart,omitempty"`
+	Segment   *string     `json:"segment,omitempty"`
+	Target    MediaTarget `json:"target"`
 }
 
 // MediaLinkInput defines model for MediaLinkInput.
 type MediaLinkInput struct {
-	Label *string `json:"label,omitempty"`
+	IsPrimary *bool   `json:"isPrimary,omitempty"`
+	Label     *string `json:"label,omitempty"`
+	PageEnd   *int    `json:"pageEnd,omitempty"`
+	PageStart *int    `json:"pageStart,omitempty"`
 }
 
 // MediaLinkPage defines model for MediaLinkPage.
@@ -3441,6 +3504,9 @@ type MediaLinkPage struct {
 	Items      []MediaLink `json:"items"`
 	NextCursor *Cursor     `json:"nextCursor,omitempty"`
 }
+
+// MediaOrigin defines model for MediaOrigin.
+type MediaOrigin string
 
 // MediaPage defines model for MediaPage.
 type MediaPage struct {
@@ -3450,15 +3516,20 @@ type MediaPage struct {
 
 // MediaSummary defines model for MediaSummary.
 type MediaSummary struct {
-	ByteSize         *int              `json:"byteSize,omitempty"`
-	ChecksumSha256   *string           `json:"checksumSha256,omitempty"`
-	CreatedAt        Timestamp         `json:"createdAt"`
-	Id               UuidV7            `json:"id"`
-	MimeType         MimeType          `json:"mimeType"`
-	OriginalFilename string            `json:"originalFilename"`
-	RightsNote       *string           `json:"rightsNote,omitempty"`
-	State            MediaSummaryState `json:"state"`
-	Title            *string           `json:"title,omitempty"`
+	ByteSize          *int              `json:"byteSize,omitempty"`
+	ChecksumSha256    *string           `json:"checksumSha256,omitempty"`
+	CreatedAt         Timestamp         `json:"createdAt"`
+	Height            *int              `json:"height,omitempty"`
+	Id                UuidV7            `json:"id"`
+	MimeType          MimeType          `json:"mimeType"`
+	Origin            *MediaOrigin      `json:"origin,omitempty"`
+	OriginalFilename  string            `json:"originalFilename"`
+	PageCount         *int              `json:"pageCount,omitempty"`
+	RightsNote        *string           `json:"rightsNote,omitempty"`
+	State             MediaSummaryState `json:"state"`
+	SupersedesMediaId *UuidV7           `json:"supersedesMediaId,omitempty"`
+	Title             *string           `json:"title,omitempty"`
+	Width             *int              `json:"width,omitempty"`
 }
 
 // MediaSummaryState defines model for MediaSummary.State.
@@ -3589,10 +3660,10 @@ type MergePreview struct {
 	MoreConflicts   bool            `json:"moreConflicts"`
 	Pair            MergePair       `json:"pair"`
 
-	// Source Einheitliche Personenprojektion. portraitMediaId ist im MVP deterministisch das erste verfügbare, autorisierte Bildmedium der Person (JPEG/PNG/WebP/TIFF), sortiert nach Medien-UUID aufsteigend.
+	// Source Einheitliche Personenprojektion. portraitMediaId wählt das ausdrücklich als primär markierte verfügbare Bildmedium der Person (isPrimary) und fällt andernfalls deterministisch auf das erste verfügbare, autorisierte Bildmedium (JPEG/PNG/WebP/TIFF) nach Medien-UUID aufsteigend zurück.
 	Source PersonSummary `json:"source"`
 
-	// Target Einheitliche Personenprojektion. portraitMediaId ist im MVP deterministisch das erste verfügbare, autorisierte Bildmedium der Person (JPEG/PNG/WebP/TIFF), sortiert nach Medien-UUID aufsteigend.
+	// Target Einheitliche Personenprojektion. portraitMediaId wählt das ausdrücklich als primär markierte verfügbare Bildmedium der Person (isPrimary) und fällt andernfalls deterministisch auf das erste verfügbare, autorisierte Bildmedium (JPEG/PNG/WebP/TIFF) nach Medien-UUID aufsteigend zurück.
 	Target PersonSummary `json:"target"`
 }
 
@@ -3906,7 +3977,7 @@ type PersonDetail struct {
 	NameQuestions     []Question      `json:"nameQuestions"`
 	NoteCount         int             `json:"noteCount"`
 
-	// Person Einheitliche Personenprojektion. portraitMediaId ist im MVP deterministisch das erste verfügbare, autorisierte Bildmedium der Person (JPEG/PNG/WebP/TIFF), sortiert nach Medien-UUID aufsteigend.
+	// Person Einheitliche Personenprojektion. portraitMediaId wählt das ausdrücklich als primär markierte verfügbare Bildmedium der Person (isPrimary) und fällt andernfalls deterministisch auf das erste verfügbare, autorisierte Bildmedium (JPEG/PNG/WebP/TIFF) nach Medien-UUID aufsteigend zurück.
 	Person        PersonSummary    `json:"person"`
 	RecentEvents  []TimelineEntry  `json:"recentEvents"`
 	Resolution    PersonResolution `json:"resolution"`
@@ -3958,7 +4029,7 @@ type PersonResolution struct {
 // PersonResolutionKind defines model for PersonResolution.Kind.
 type PersonResolutionKind string
 
-// PersonSummary Einheitliche Personenprojektion. portraitMediaId ist im MVP deterministisch das erste verfügbare, autorisierte Bildmedium der Person (JPEG/PNG/WebP/TIFF), sortiert nach Medien-UUID aufsteigend.
+// PersonSummary Einheitliche Personenprojektion. portraitMediaId wählt das ausdrücklich als primär markierte verfügbare Bildmedium der Person (isPrimary) und fällt andernfalls deterministisch auf das erste verfügbare, autorisierte Bildmedium (JPEG/PNG/WebP/TIFF) nach Medien-UUID aufsteigend zurück.
 type PersonSummary struct {
 	// Birth Bei denied fehlen Datum und Ort in dieser Projektion. Offene Vorkommen können bevorzugte Einzelwerte haben.
 	Birth *LifeFact `json:"birth,omitempty"`
@@ -4387,7 +4458,7 @@ type SearchPage struct {
 
 // SearchPersonHit defines model for SearchPersonHit.
 type SearchPersonHit struct {
-	// Item Einheitliche Personenprojektion. portraitMediaId ist im MVP deterministisch das erste verfügbare, autorisierte Bildmedium der Person (JPEG/PNG/WebP/TIFF), sortiert nach Medien-UUID aufsteigend.
+	// Item Einheitliche Personenprojektion. portraitMediaId wählt das ausdrücklich als primär markierte verfügbare Bildmedium der Person (isPrimary) und fällt andernfalls deterministisch auf das erste verfügbare, autorisierte Bildmedium (JPEG/PNG/WebP/TIFF) nach Medien-UUID aufsteigend zurück.
 	Item        PersonSummary       `json:"item"`
 	Kind        SearchPersonHitKind `json:"kind"`
 	MatchedText string              `json:"matchedText"`
@@ -4436,7 +4507,7 @@ type SelectPersonAssertionKind string
 
 // Sibling defines model for Sibling.
 type Sibling struct {
-	// Person Einheitliche Personenprojektion. portraitMediaId ist im MVP deterministisch das erste verfügbare, autorisierte Bildmedium der Person (JPEG/PNG/WebP/TIFF), sortiert nach Medien-UUID aufsteigend.
+	// Person Einheitliche Personenprojektion. portraitMediaId wählt das ausdrücklich als primär markierte verfügbare Bildmedium der Person (isPrimary) und fällt andernfalls deterministisch auf das erste verfügbare, autorisierte Bildmedium (JPEG/PNG/WebP/TIFF) nach Medien-UUID aufsteigend zurück.
 	Person        PersonSummary       `json:"person"`
 	Relationship  SiblingRelationship `json:"relationship"`
 	SharedParents int                 `json:"sharedParents"`
@@ -4689,6 +4760,9 @@ type PlaceNameId = UuidV7
 // QuestionId defines model for QuestionId.
 type QuestionId = UuidV7
 
+// RangeHeader defines model for RangeHeader.
+type RangeHeader = string
+
 // ReportId defines model for ReportId.
 type ReportId = UuidV7
 
@@ -4742,6 +4816,9 @@ type Problem413 = Problem
 
 // Problem415 RFC 9457. Codes sind stabil, Übersetzungen liegen in title und detail. Clients ignorieren unbekannte Erweiterungen.
 type Problem415 = Problem
+
+// Problem416 RFC 9457. Codes sind stabil, Übersetzungen liegen in title und detail. Clients ignorieren unbekannte Erweiterungen.
+type Problem416 = Problem
 
 // Problem422 RFC 9457. Codes sind stabil, Übersetzungen liegen in title und detail. Clients ignorieren unbekannte Erweiterungen.
 type Problem422 = Problem
@@ -5203,6 +5280,12 @@ type UpdateMediaParams struct {
 
 	// OperationId Eine UUIDv7 pro Schreibabsicht. Bei unbekanntem Ergebnis exakt dieselbe Anfrage wiederholen.
 	OperationId OperationId `json:"Operation-Id"`
+}
+
+// DownloadMediaParams defines parameters for DownloadMedia.
+type DownloadMediaParams struct {
+	// Range Optionaler HTTP-Bytebereich nach RFC 9110 (z. B. bytes=0-65535).
+	Range *RangeHeader `json:"Range,omitempty"`
 }
 
 // ListMediaLinksParams defines parameters for ListMediaLinks.
@@ -9385,16 +9468,19 @@ type ServerInterface interface {
 	// UpdateMedia Titel und Rechtehinweis ersetzen
 	// (PUT /trees/{treeId}/media/{mediaId})
 	UpdateMedia(w http.ResponseWriter, r *http.Request, treeId TreeId, mediaId MediaId, params UpdateMediaParams)
-	// DownloadMedia Projektmedium als Anhang herunterladen
+	// DownloadMedia Projektmedium vollständig oder als Bytebereich herunterladen
 	// (GET /trees/{treeId}/media/{mediaId}/content)
-	DownloadMedia(w http.ResponseWriter, r *http.Request, treeId TreeId, mediaId MediaId)
+	DownloadMedia(w http.ResponseWriter, r *http.Request, treeId TreeId, mediaId MediaId, params DownloadMediaParams)
+	// HeadMedia Metadaten und Byte-Range-Fähigkeit eines Projektmediums abfragen
+	// (HEAD /trees/{treeId}/media/{mediaId}/content)
+	HeadMedia(w http.ResponseWriter, r *http.Request, treeId TreeId, mediaId MediaId)
 	// ListMediaLinks Fachliche Verknüpfungen des Mediums auflisten
 	// (GET /trees/{treeId}/media/{mediaId}/links)
 	ListMediaLinks(w http.ResponseWriter, r *http.Request, treeId TreeId, mediaId MediaId, params ListMediaLinksParams)
 	// RemoveMediaLink Medienverknüpfung lösen
 	// (DELETE /trees/{treeId}/media/{mediaId}/links/{targetKind}/{targetId})
 	RemoveMediaLink(w http.ResponseWriter, r *http.Request, treeId TreeId, mediaId MediaId, targetKind RemoveMediaLinkParamsTargetKind, targetId TargetId, params RemoveMediaLinkParams)
-	// SetMediaLink Medium mit Person, Quelle oder Fundstelle verknüpfen
+	// SetMediaLink Medium mit Person, Familie, Ereignis, Quelle oder Fundstelle verknüpfen
 	// (PUT /trees/{treeId}/media/{mediaId}/links/{targetKind}/{targetId})
 	SetMediaLink(w http.ResponseWriter, r *http.Request, treeId TreeId, mediaId MediaId, targetKind SetMediaLinkParamsTargetKind, targetId TargetId, params SetMediaLinkParams)
 	// ListProjectMembers Projektmitgliedschaften lesen
@@ -9915,9 +10001,15 @@ func (_ Unimplemented) UpdateMedia(w http.ResponseWriter, r *http.Request, treeI
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
-// DownloadMedia Projektmedium als Anhang herunterladen
+// DownloadMedia Projektmedium vollständig oder als Bytebereich herunterladen
 // (GET /trees/{treeId}/media/{mediaId}/content)
-func (_ Unimplemented) DownloadMedia(w http.ResponseWriter, r *http.Request, treeId TreeId, mediaId MediaId) {
+func (_ Unimplemented) DownloadMedia(w http.ResponseWriter, r *http.Request, treeId TreeId, mediaId MediaId, params DownloadMediaParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// HeadMedia Metadaten und Byte-Range-Fähigkeit eines Projektmediums abfragen
+// (HEAD /trees/{treeId}/media/{mediaId}/content)
+func (_ Unimplemented) HeadMedia(w http.ResponseWriter, r *http.Request, treeId TreeId, mediaId MediaId) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -9933,7 +10025,7 @@ func (_ Unimplemented) RemoveMediaLink(w http.ResponseWriter, r *http.Request, t
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
-// SetMediaLink Medium mit Person, Quelle oder Fundstelle verknüpfen
+// SetMediaLink Medium mit Person, Familie, Ereignis, Quelle oder Fundstelle verknüpfen
 // (PUT /trees/{treeId}/media/{mediaId}/links/{targetKind}/{targetId})
 func (_ Unimplemented) SetMediaLink(w http.ResponseWriter, r *http.Request, treeId TreeId, mediaId MediaId, targetKind SetMediaLinkParamsTargetKind, targetId TargetId, params SetMediaLinkParams) {
 	w.WriteHeader(http.StatusNotImplemented)
@@ -14446,8 +14538,67 @@ func (siw *ServerInterfaceWrapper) DownloadMedia(w http.ResponseWriter, r *http.
 		return
 	}
 
+	// Parameter object where we will unmarshal all parameters from the context
+	var params DownloadMediaParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "Range" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Range")]; found {
+		var Range RangeHeader
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Range", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Range", valueList[0], &Range, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Range", Err: err})
+			return
+		}
+
+		params.Range = &Range
+
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.DownloadMedia(w, r, treeId, mediaId)
+		siw.Handler.DownloadMedia(w, r, treeId, mediaId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// HeadMedia operation middleware
+func (siw *ServerInterfaceWrapper) HeadMedia(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "treeId" -------------
+	var treeId TreeId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "treeId", chi.URLParam(r, "treeId"), &treeId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "treeId", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "mediaId" -------------
+	var mediaId MediaId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "mediaId", chi.URLParam(r, "mediaId"), &mediaId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "mediaId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.HeadMedia(w, r, treeId, mediaId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -19698,6 +19849,9 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 		r.Get(options.BaseURL+"/trees/{treeId}/media/{mediaId}/content", wrapper.DownloadMedia)
 	})
 	r.Group(func(r chi.Router) {
+		r.Head(options.BaseURL+"/trees/{treeId}/media/{mediaId}/content", wrapper.HeadMedia)
+	})
+	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/trees/{treeId}/media/{mediaId}/links", wrapper.ListMediaLinks)
 	})
 	r.Group(func(r chi.Router) {
@@ -19741,6 +19895,15 @@ type Problem412ApplicationProblemPlusJSONResponse Problem
 type Problem413ApplicationProblemPlusJSONResponse Problem
 
 type Problem415ApplicationProblemPlusJSONResponse Problem
+
+type Problem416ResponseHeaders struct {
+	ContentRange string
+}
+type Problem416ApplicationProblemPlusJSONResponse struct {
+	Body Problem
+
+	Headers Problem416ResponseHeaders
+}
 
 type Problem422ApplicationProblemPlusJSONResponse Problem
 
@@ -30673,6 +30836,7 @@ func (response UpdateMedia503ApplicationProblemPlusJSONResponse) VisitUpdateMedi
 type DownloadMediaRequestObject struct {
 	TreeId  TreeId  `json:"treeId"`
 	MediaId MediaId `json:"mediaId"`
+	Params  DownloadMediaParams
 }
 
 type DownloadMediaResponseObject interface {
@@ -30680,7 +30844,9 @@ type DownloadMediaResponseObject interface {
 }
 
 type DownloadMedia200ResponseHeaders struct {
+	AcceptRanges        string
 	ContentDisposition  string
+	ContentLength       int64
 	ProjectRevision     Revision
 	XContentTypeOptions string
 }
@@ -30698,11 +30864,25 @@ func (response DownloadMedia200ApplicationpdfResponse) VisitDownloadMediaRespons
 		w.Header().Set("Content-Length", fmt.Sprint(response.ContentLength))
 	}
 	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "Accept-Ranges", response.Headers.AcceptRanges, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header Accept-Ranges: %w", err)
+		}
+		w.Header().Set("Accept-Ranges", v)
+	}
+	{
 		v, err := runtime.StyleParamWithOptions("simple", false, "Content-Disposition", response.Headers.ContentDisposition, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
 		if err != nil {
 			return fmt.Errorf("error styling response header Content-Disposition: %w", err)
 		}
 		w.Header().Set("Content-Disposition", v)
+	}
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "Content-Length", response.Headers.ContentLength, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int64"})
+		if err != nil {
+			return fmt.Errorf("error styling response header Content-Length: %w", err)
+		}
+		w.Header().Set("Content-Length", v)
 	}
 	{
 		v, err := runtime.StyleParamWithOptions("simple", false, "Project-Revision", response.Headers.ProjectRevision, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int64"})
@@ -30740,11 +30920,25 @@ func (response DownloadMedia200ImagejpegResponse) VisitDownloadMediaResponse(w h
 		w.Header().Set("Content-Length", fmt.Sprint(response.ContentLength))
 	}
 	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "Accept-Ranges", response.Headers.AcceptRanges, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header Accept-Ranges: %w", err)
+		}
+		w.Header().Set("Accept-Ranges", v)
+	}
+	{
 		v, err := runtime.StyleParamWithOptions("simple", false, "Content-Disposition", response.Headers.ContentDisposition, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
 		if err != nil {
 			return fmt.Errorf("error styling response header Content-Disposition: %w", err)
 		}
 		w.Header().Set("Content-Disposition", v)
+	}
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "Content-Length", response.Headers.ContentLength, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int64"})
+		if err != nil {
+			return fmt.Errorf("error styling response header Content-Length: %w", err)
+		}
+		w.Header().Set("Content-Length", v)
 	}
 	{
 		v, err := runtime.StyleParamWithOptions("simple", false, "Project-Revision", response.Headers.ProjectRevision, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int64"})
@@ -30782,11 +30976,25 @@ func (response DownloadMedia200ImagepngResponse) VisitDownloadMediaResponse(w ht
 		w.Header().Set("Content-Length", fmt.Sprint(response.ContentLength))
 	}
 	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "Accept-Ranges", response.Headers.AcceptRanges, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header Accept-Ranges: %w", err)
+		}
+		w.Header().Set("Accept-Ranges", v)
+	}
+	{
 		v, err := runtime.StyleParamWithOptions("simple", false, "Content-Disposition", response.Headers.ContentDisposition, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
 		if err != nil {
 			return fmt.Errorf("error styling response header Content-Disposition: %w", err)
 		}
 		w.Header().Set("Content-Disposition", v)
+	}
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "Content-Length", response.Headers.ContentLength, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int64"})
+		if err != nil {
+			return fmt.Errorf("error styling response header Content-Length: %w", err)
+		}
+		w.Header().Set("Content-Length", v)
 	}
 	{
 		v, err := runtime.StyleParamWithOptions("simple", false, "Project-Revision", response.Headers.ProjectRevision, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int64"})
@@ -30824,11 +31032,25 @@ func (response DownloadMedia200ImagetiffResponse) VisitDownloadMediaResponse(w h
 		w.Header().Set("Content-Length", fmt.Sprint(response.ContentLength))
 	}
 	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "Accept-Ranges", response.Headers.AcceptRanges, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header Accept-Ranges: %w", err)
+		}
+		w.Header().Set("Accept-Ranges", v)
+	}
+	{
 		v, err := runtime.StyleParamWithOptions("simple", false, "Content-Disposition", response.Headers.ContentDisposition, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
 		if err != nil {
 			return fmt.Errorf("error styling response header Content-Disposition: %w", err)
 		}
 		w.Header().Set("Content-Disposition", v)
+	}
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "Content-Length", response.Headers.ContentLength, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int64"})
+		if err != nil {
+			return fmt.Errorf("error styling response header Content-Length: %w", err)
+		}
+		w.Header().Set("Content-Length", v)
 	}
 	{
 		v, err := runtime.StyleParamWithOptions("simple", false, "Project-Revision", response.Headers.ProjectRevision, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int64"})
@@ -30866,11 +31088,25 @@ func (response DownloadMedia200ImagewebpResponse) VisitDownloadMediaResponse(w h
 		w.Header().Set("Content-Length", fmt.Sprint(response.ContentLength))
 	}
 	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "Accept-Ranges", response.Headers.AcceptRanges, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header Accept-Ranges: %w", err)
+		}
+		w.Header().Set("Accept-Ranges", v)
+	}
+	{
 		v, err := runtime.StyleParamWithOptions("simple", false, "Content-Disposition", response.Headers.ContentDisposition, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
 		if err != nil {
 			return fmt.Errorf("error styling response header Content-Disposition: %w", err)
 		}
 		w.Header().Set("Content-Disposition", v)
+	}
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "Content-Length", response.Headers.ContentLength, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int64"})
+		if err != nil {
+			return fmt.Errorf("error styling response header Content-Length: %w", err)
+		}
+		w.Header().Set("Content-Length", v)
 	}
 	{
 		v, err := runtime.StyleParamWithOptions("simple", false, "Project-Revision", response.Headers.ProjectRevision, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int64"})
@@ -30904,11 +31140,25 @@ func (response DownloadMedia200TextResponse) VisitDownloadMediaResponse(w http.R
 
 	w.Header().Set("Content-Type", "text/plain")
 	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "Accept-Ranges", response.Headers.AcceptRanges, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header Accept-Ranges: %w", err)
+		}
+		w.Header().Set("Accept-Ranges", v)
+	}
+	{
 		v, err := runtime.StyleParamWithOptions("simple", false, "Content-Disposition", response.Headers.ContentDisposition, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
 		if err != nil {
 			return fmt.Errorf("error styling response header Content-Disposition: %w", err)
 		}
 		w.Header().Set("Content-Disposition", v)
+	}
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "Content-Length", response.Headers.ContentLength, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int64"})
+		if err != nil {
+			return fmt.Errorf("error styling response header Content-Length: %w", err)
+		}
+		w.Header().Set("Content-Length", v)
 	}
 	{
 		v, err := runtime.StyleParamWithOptions("simple", false, "Project-Revision", response.Headers.ProjectRevision, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int64"})
@@ -30925,6 +31175,386 @@ func (response DownloadMedia200TextResponse) VisitDownloadMediaResponse(w http.R
 		w.Header().Set("X-Content-Type-Options", v)
 	}
 	w.WriteHeader(200)
+
+	_, err := w.Write([]byte(fmt.Sprint(response.Body)))
+	return err
+}
+
+type DownloadMedia206ResponseHeaders struct {
+	AcceptRanges        string
+	ContentDisposition  string
+	ContentLength       int64
+	ContentRange        string
+	ProjectRevision     Revision
+	XContentTypeOptions string
+}
+
+type DownloadMedia206ApplicationpdfResponse struct {
+	Body          io.Reader
+	Headers       DownloadMedia206ResponseHeaders
+	ContentLength int64
+}
+
+func (response DownloadMedia206ApplicationpdfResponse) VisitDownloadMediaResponse(w http.ResponseWriter) error {
+
+	w.Header().Set("Content-Type", "application/pdf")
+	if response.ContentLength != 0 {
+		w.Header().Set("Content-Length", fmt.Sprint(response.ContentLength))
+	}
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "Accept-Ranges", response.Headers.AcceptRanges, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header Accept-Ranges: %w", err)
+		}
+		w.Header().Set("Accept-Ranges", v)
+	}
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "Content-Disposition", response.Headers.ContentDisposition, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header Content-Disposition: %w", err)
+		}
+		w.Header().Set("Content-Disposition", v)
+	}
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "Content-Length", response.Headers.ContentLength, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int64"})
+		if err != nil {
+			return fmt.Errorf("error styling response header Content-Length: %w", err)
+		}
+		w.Header().Set("Content-Length", v)
+	}
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "Content-Range", response.Headers.ContentRange, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header Content-Range: %w", err)
+		}
+		w.Header().Set("Content-Range", v)
+	}
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "Project-Revision", response.Headers.ProjectRevision, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int64"})
+		if err != nil {
+			return fmt.Errorf("error styling response header Project-Revision: %w", err)
+		}
+		w.Header().Set("Project-Revision", v)
+	}
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Content-Type-Options", response.Headers.XContentTypeOptions, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Content-Type-Options: %w", err)
+		}
+		w.Header().Set("X-Content-Type-Options", v)
+	}
+	w.WriteHeader(206)
+
+	if closer, ok := response.Body.(io.ReadCloser); ok {
+		defer closer.Close()
+	}
+	_, err := io.Copy(w, response.Body)
+	return err
+}
+
+type DownloadMedia206ImagejpegResponse struct {
+	Body          io.Reader
+	Headers       DownloadMedia206ResponseHeaders
+	ContentLength int64
+}
+
+func (response DownloadMedia206ImagejpegResponse) VisitDownloadMediaResponse(w http.ResponseWriter) error {
+
+	w.Header().Set("Content-Type", "image/jpeg")
+	if response.ContentLength != 0 {
+		w.Header().Set("Content-Length", fmt.Sprint(response.ContentLength))
+	}
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "Accept-Ranges", response.Headers.AcceptRanges, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header Accept-Ranges: %w", err)
+		}
+		w.Header().Set("Accept-Ranges", v)
+	}
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "Content-Disposition", response.Headers.ContentDisposition, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header Content-Disposition: %w", err)
+		}
+		w.Header().Set("Content-Disposition", v)
+	}
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "Content-Length", response.Headers.ContentLength, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int64"})
+		if err != nil {
+			return fmt.Errorf("error styling response header Content-Length: %w", err)
+		}
+		w.Header().Set("Content-Length", v)
+	}
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "Content-Range", response.Headers.ContentRange, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header Content-Range: %w", err)
+		}
+		w.Header().Set("Content-Range", v)
+	}
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "Project-Revision", response.Headers.ProjectRevision, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int64"})
+		if err != nil {
+			return fmt.Errorf("error styling response header Project-Revision: %w", err)
+		}
+		w.Header().Set("Project-Revision", v)
+	}
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Content-Type-Options", response.Headers.XContentTypeOptions, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Content-Type-Options: %w", err)
+		}
+		w.Header().Set("X-Content-Type-Options", v)
+	}
+	w.WriteHeader(206)
+
+	if closer, ok := response.Body.(io.ReadCloser); ok {
+		defer closer.Close()
+	}
+	_, err := io.Copy(w, response.Body)
+	return err
+}
+
+type DownloadMedia206ImagepngResponse struct {
+	Body          io.Reader
+	Headers       DownloadMedia206ResponseHeaders
+	ContentLength int64
+}
+
+func (response DownloadMedia206ImagepngResponse) VisitDownloadMediaResponse(w http.ResponseWriter) error {
+
+	w.Header().Set("Content-Type", "image/png")
+	if response.ContentLength != 0 {
+		w.Header().Set("Content-Length", fmt.Sprint(response.ContentLength))
+	}
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "Accept-Ranges", response.Headers.AcceptRanges, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header Accept-Ranges: %w", err)
+		}
+		w.Header().Set("Accept-Ranges", v)
+	}
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "Content-Disposition", response.Headers.ContentDisposition, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header Content-Disposition: %w", err)
+		}
+		w.Header().Set("Content-Disposition", v)
+	}
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "Content-Length", response.Headers.ContentLength, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int64"})
+		if err != nil {
+			return fmt.Errorf("error styling response header Content-Length: %w", err)
+		}
+		w.Header().Set("Content-Length", v)
+	}
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "Content-Range", response.Headers.ContentRange, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header Content-Range: %w", err)
+		}
+		w.Header().Set("Content-Range", v)
+	}
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "Project-Revision", response.Headers.ProjectRevision, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int64"})
+		if err != nil {
+			return fmt.Errorf("error styling response header Project-Revision: %w", err)
+		}
+		w.Header().Set("Project-Revision", v)
+	}
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Content-Type-Options", response.Headers.XContentTypeOptions, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Content-Type-Options: %w", err)
+		}
+		w.Header().Set("X-Content-Type-Options", v)
+	}
+	w.WriteHeader(206)
+
+	if closer, ok := response.Body.(io.ReadCloser); ok {
+		defer closer.Close()
+	}
+	_, err := io.Copy(w, response.Body)
+	return err
+}
+
+type DownloadMedia206ImagetiffResponse struct {
+	Body          io.Reader
+	Headers       DownloadMedia206ResponseHeaders
+	ContentLength int64
+}
+
+func (response DownloadMedia206ImagetiffResponse) VisitDownloadMediaResponse(w http.ResponseWriter) error {
+
+	w.Header().Set("Content-Type", "image/tiff")
+	if response.ContentLength != 0 {
+		w.Header().Set("Content-Length", fmt.Sprint(response.ContentLength))
+	}
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "Accept-Ranges", response.Headers.AcceptRanges, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header Accept-Ranges: %w", err)
+		}
+		w.Header().Set("Accept-Ranges", v)
+	}
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "Content-Disposition", response.Headers.ContentDisposition, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header Content-Disposition: %w", err)
+		}
+		w.Header().Set("Content-Disposition", v)
+	}
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "Content-Length", response.Headers.ContentLength, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int64"})
+		if err != nil {
+			return fmt.Errorf("error styling response header Content-Length: %w", err)
+		}
+		w.Header().Set("Content-Length", v)
+	}
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "Content-Range", response.Headers.ContentRange, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header Content-Range: %w", err)
+		}
+		w.Header().Set("Content-Range", v)
+	}
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "Project-Revision", response.Headers.ProjectRevision, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int64"})
+		if err != nil {
+			return fmt.Errorf("error styling response header Project-Revision: %w", err)
+		}
+		w.Header().Set("Project-Revision", v)
+	}
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Content-Type-Options", response.Headers.XContentTypeOptions, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Content-Type-Options: %w", err)
+		}
+		w.Header().Set("X-Content-Type-Options", v)
+	}
+	w.WriteHeader(206)
+
+	if closer, ok := response.Body.(io.ReadCloser); ok {
+		defer closer.Close()
+	}
+	_, err := io.Copy(w, response.Body)
+	return err
+}
+
+type DownloadMedia206ImagewebpResponse struct {
+	Body          io.Reader
+	Headers       DownloadMedia206ResponseHeaders
+	ContentLength int64
+}
+
+func (response DownloadMedia206ImagewebpResponse) VisitDownloadMediaResponse(w http.ResponseWriter) error {
+
+	w.Header().Set("Content-Type", "image/webp")
+	if response.ContentLength != 0 {
+		w.Header().Set("Content-Length", fmt.Sprint(response.ContentLength))
+	}
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "Accept-Ranges", response.Headers.AcceptRanges, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header Accept-Ranges: %w", err)
+		}
+		w.Header().Set("Accept-Ranges", v)
+	}
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "Content-Disposition", response.Headers.ContentDisposition, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header Content-Disposition: %w", err)
+		}
+		w.Header().Set("Content-Disposition", v)
+	}
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "Content-Length", response.Headers.ContentLength, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int64"})
+		if err != nil {
+			return fmt.Errorf("error styling response header Content-Length: %w", err)
+		}
+		w.Header().Set("Content-Length", v)
+	}
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "Content-Range", response.Headers.ContentRange, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header Content-Range: %w", err)
+		}
+		w.Header().Set("Content-Range", v)
+	}
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "Project-Revision", response.Headers.ProjectRevision, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int64"})
+		if err != nil {
+			return fmt.Errorf("error styling response header Project-Revision: %w", err)
+		}
+		w.Header().Set("Project-Revision", v)
+	}
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Content-Type-Options", response.Headers.XContentTypeOptions, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Content-Type-Options: %w", err)
+		}
+		w.Header().Set("X-Content-Type-Options", v)
+	}
+	w.WriteHeader(206)
+
+	if closer, ok := response.Body.(io.ReadCloser); ok {
+		defer closer.Close()
+	}
+	_, err := io.Copy(w, response.Body)
+	return err
+}
+
+type DownloadMedia206TextResponse struct {
+	Body    openapi_types.File
+	Headers DownloadMedia206ResponseHeaders
+}
+
+func (response DownloadMedia206TextResponse) VisitDownloadMediaResponse(w http.ResponseWriter) error {
+
+	w.Header().Set("Content-Type", "text/plain")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "Accept-Ranges", response.Headers.AcceptRanges, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header Accept-Ranges: %w", err)
+		}
+		w.Header().Set("Accept-Ranges", v)
+	}
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "Content-Disposition", response.Headers.ContentDisposition, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header Content-Disposition: %w", err)
+		}
+		w.Header().Set("Content-Disposition", v)
+	}
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "Content-Length", response.Headers.ContentLength, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int64"})
+		if err != nil {
+			return fmt.Errorf("error styling response header Content-Length: %w", err)
+		}
+		w.Header().Set("Content-Length", v)
+	}
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "Content-Range", response.Headers.ContentRange, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header Content-Range: %w", err)
+		}
+		w.Header().Set("Content-Range", v)
+	}
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "Project-Revision", response.Headers.ProjectRevision, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int64"})
+		if err != nil {
+			return fmt.Errorf("error styling response header Project-Revision: %w", err)
+		}
+		w.Header().Set("Project-Revision", v)
+	}
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Content-Type-Options", response.Headers.XContentTypeOptions, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Content-Type-Options: %w", err)
+		}
+		w.Header().Set("X-Content-Type-Options", v)
+	}
+	w.WriteHeader(206)
 
 	_, err := w.Write([]byte(fmt.Sprint(response.Body)))
 	return err
@@ -31017,6 +31647,29 @@ func (response DownloadMedia409ApplicationProblemPlusJSONResponse) VisitDownload
 	return err
 }
 
+type DownloadMedia416ApplicationProblemPlusJSONResponse struct {
+	Problem416ApplicationProblemPlusJSONResponse
+}
+
+func (response DownloadMedia416ApplicationProblemPlusJSONResponse) VisitDownloadMediaResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "Content-Range", response.Headers.ContentRange, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header Content-Range: %w", err)
+		}
+		w.Header().Set("Content-Range", v)
+	}
+	w.WriteHeader(416)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type DownloadMedia500ApplicationProblemPlusJSONResponse struct {
 	Problem500ApplicationProblemPlusJSONResponse
 }
@@ -31038,6 +31691,195 @@ type DownloadMedia503ApplicationProblemPlusJSONResponse struct {
 }
 
 func (response DownloadMedia503ApplicationProblemPlusJSONResponse) VisitDownloadMediaResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Retry-After", *response.Headers.RetryAfter, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Retry-After: %w", err)
+			}
+			w.Header().Set("Retry-After", v)
+		}
+	}
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type HeadMediaRequestObject struct {
+	TreeId  TreeId  `json:"treeId"`
+	MediaId MediaId `json:"mediaId"`
+}
+
+type HeadMediaResponseObject interface {
+	VisitHeadMediaResponse(w http.ResponseWriter) error
+}
+
+type HeadMedia200ResponseHeaders struct {
+	AcceptRanges        string
+	ContentDisposition  string
+	ContentLength       int64
+	ProjectRevision     Revision
+	XContentTypeOptions string
+}
+
+type HeadMedia200Response struct {
+	Headers HeadMedia200ResponseHeaders
+}
+
+func (response HeadMedia200Response) VisitHeadMediaResponse(w http.ResponseWriter) error {
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "Accept-Ranges", response.Headers.AcceptRanges, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header Accept-Ranges: %w", err)
+		}
+		w.Header().Set("Accept-Ranges", v)
+	}
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "Content-Disposition", response.Headers.ContentDisposition, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header Content-Disposition: %w", err)
+		}
+		w.Header().Set("Content-Disposition", v)
+	}
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "Content-Length", response.Headers.ContentLength, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int64"})
+		if err != nil {
+			return fmt.Errorf("error styling response header Content-Length: %w", err)
+		}
+		w.Header().Set("Content-Length", v)
+	}
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "Project-Revision", response.Headers.ProjectRevision, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int64"})
+		if err != nil {
+			return fmt.Errorf("error styling response header Project-Revision: %w", err)
+		}
+		w.Header().Set("Project-Revision", v)
+	}
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Content-Type-Options", response.Headers.XContentTypeOptions, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Content-Type-Options: %w", err)
+		}
+		w.Header().Set("X-Content-Type-Options", v)
+	}
+	w.WriteHeader(200)
+	return nil
+}
+
+type HeadMedia400ApplicationProblemPlusJSONResponse struct {
+	Problem400ApplicationProblemPlusJSONResponse
+}
+
+func (response HeadMedia400ApplicationProblemPlusJSONResponse) VisitHeadMediaResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Problem400ApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type HeadMedia401ApplicationProblemPlusJSONResponse struct {
+	Problem401ApplicationProblemPlusJSONResponse
+}
+
+func (response HeadMedia401ApplicationProblemPlusJSONResponse) VisitHeadMediaResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "WWW-Authenticate", response.Headers.WWWAuthenticate, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header WWW-Authenticate: %w", err)
+		}
+		w.Header().Set("WWW-Authenticate", v)
+	}
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type HeadMedia403ApplicationProblemPlusJSONResponse struct {
+	Problem403ApplicationProblemPlusJSONResponse
+}
+
+func (response HeadMedia403ApplicationProblemPlusJSONResponse) VisitHeadMediaResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Problem403ApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type HeadMedia404ApplicationProblemPlusJSONResponse struct {
+	Problem404ApplicationProblemPlusJSONResponse
+}
+
+func (response HeadMedia404ApplicationProblemPlusJSONResponse) VisitHeadMediaResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Problem404ApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type HeadMedia409ApplicationProblemPlusJSONResponse struct {
+	Problem409ApplicationProblemPlusJSONResponse
+}
+
+func (response HeadMedia409ApplicationProblemPlusJSONResponse) VisitHeadMediaResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Problem409ApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type HeadMedia500ApplicationProblemPlusJSONResponse struct {
+	Problem500ApplicationProblemPlusJSONResponse
+}
+
+func (response HeadMedia500ApplicationProblemPlusJSONResponse) VisitHeadMediaResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Problem500ApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type HeadMedia503ApplicationProblemPlusJSONResponse struct {
+	Problem503ApplicationProblemPlusJSONResponse
+}
+
+func (response HeadMedia503ApplicationProblemPlusJSONResponse) VisitHeadMediaResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
@@ -44259,16 +45101,19 @@ type StrictServerInterface interface {
 	// UpdateMedia Titel und Rechtehinweis ersetzen
 	// (PUT /trees/{treeId}/media/{mediaId})
 	UpdateMedia(ctx context.Context, request UpdateMediaRequestObject) (UpdateMediaResponseObject, error)
-	// DownloadMedia Projektmedium als Anhang herunterladen
+	// DownloadMedia Projektmedium vollständig oder als Bytebereich herunterladen
 	// (GET /trees/{treeId}/media/{mediaId}/content)
 	DownloadMedia(ctx context.Context, request DownloadMediaRequestObject) (DownloadMediaResponseObject, error)
+	// HeadMedia Metadaten und Byte-Range-Fähigkeit eines Projektmediums abfragen
+	// (HEAD /trees/{treeId}/media/{mediaId}/content)
+	HeadMedia(ctx context.Context, request HeadMediaRequestObject) (HeadMediaResponseObject, error)
 	// ListMediaLinks Fachliche Verknüpfungen des Mediums auflisten
 	// (GET /trees/{treeId}/media/{mediaId}/links)
 	ListMediaLinks(ctx context.Context, request ListMediaLinksRequestObject) (ListMediaLinksResponseObject, error)
 	// RemoveMediaLink Medienverknüpfung lösen
 	// (DELETE /trees/{treeId}/media/{mediaId}/links/{targetKind}/{targetId})
 	RemoveMediaLink(ctx context.Context, request RemoveMediaLinkRequestObject) (RemoveMediaLinkResponseObject, error)
-	// SetMediaLink Medium mit Person, Quelle oder Fundstelle verknüpfen
+	// SetMediaLink Medium mit Person, Familie, Ereignis, Quelle oder Fundstelle verknüpfen
 	// (PUT /trees/{treeId}/media/{mediaId}/links/{targetKind}/{targetId})
 	SetMediaLink(ctx context.Context, request SetMediaLinkRequestObject) (SetMediaLinkResponseObject, error)
 	// ListProjectMembers Projektmitgliedschaften lesen
@@ -46168,11 +47013,12 @@ func (sh *strictHandler) UpdateMedia(w http.ResponseWriter, r *http.Request, tre
 }
 
 // DownloadMedia operation middleware
-func (sh *strictHandler) DownloadMedia(w http.ResponseWriter, r *http.Request, treeId TreeId, mediaId MediaId) {
+func (sh *strictHandler) DownloadMedia(w http.ResponseWriter, r *http.Request, treeId TreeId, mediaId MediaId, params DownloadMediaParams) {
 	var request DownloadMediaRequestObject
 
 	request.TreeId = treeId
 	request.MediaId = mediaId
+	request.Params = params
 
 	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
 		return sh.ssi.DownloadMedia(ctx, request.(DownloadMediaRequestObject))
@@ -46187,6 +47033,33 @@ func (sh *strictHandler) DownloadMedia(w http.ResponseWriter, r *http.Request, t
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(DownloadMediaResponseObject); ok {
 		if err := validResponse.VisitDownloadMediaResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// HeadMedia operation middleware
+func (sh *strictHandler) HeadMedia(w http.ResponseWriter, r *http.Request, treeId TreeId, mediaId MediaId) {
+	var request HeadMediaRequestObject
+
+	request.TreeId = treeId
+	request.MediaId = mediaId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.HeadMedia(ctx, request.(HeadMediaRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "HeadMedia")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(HeadMediaResponseObject); ok {
+		if err := validResponse.VisitHeadMediaResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -48150,4 +49023,435 @@ func (sh *strictHandler) UpdateHolding(w http.ResponseWriter, r *http.Request, t
 	} else if response != nil {
 		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
 	}
+}
+
+// Base64 encoded, compressed with deflate, json marshaled OpenAPI spec.
+// Stored as a slice of fixed-width chunks rather than one concatenated
+// const string: with thousands of chunks the chained `+` fold is several
+// times slower for the Go compiler than parsing a slice literal.
+var swaggerSpec = []string{
+	"7L1Zc9y2tzj4VVA9/4fk3m4tXvKzfevWlGzLjm+8KJLsTCXxqNDkaRIRCTIAKFnyuGoe7jeY16m6L/4M",
+	"efJbf5P5JFNYuDb3XtSymIdY3Q0SwME5B2c/n0dW4IcBBSr46MnnkQvYBqb+PLAsCMUxpg6ozzZwi5FQ",
+	"kICOnox+AUqvgVguBYHeUwGMi/k3cR1RB83m3xj6+fT0aPL0SsBEvWJyDH9HwAXfGY1HDP6OCAN79ESw",
+	"CMYjbrngYzkJ0MgfPfljNL0SwEcfxyNxFcLoyYgLRqgz+vJlPHoWUAFUPCc8DDjRyymu7oRYLjBg6Hlw",
+	"Sb0A2xT7gAhFWAhsuT5Q8R9oRjxQ30fURlMg6CnYmM2S7/+tfqk+/vQaqCPc0ZP9e3t745FPaPJFzcLj",
+	"McU1H37C5wLQ6/lX6gCygSEccQc8AjNgAih6G4lrG8u/CEUSsg2wnAXMx2L0ZESo+OnBSC2Q+BK+6fII",
+	"FeAAy65PHdfi8g6yi2Fq/ikwiQHoB3Va6ERgJiaH1N59CRz74kcUyF3oDw6b/zP/H1BwfrD/U/zMv8Vj",
+	"u8A6B+pH41GIhQAmF/l/6rf+8MOff9r/PpH/25X/+/H/+uHPP/9N//nj/xqVHc7rwMLluPTSk5uMGA/Z",
+	"/Bt1PIVa6ODo1eRohm10HTEkIeaBI4/mGDgPImZB6w39tIg7mQ3t4pDsXuzvli76bXBCyWwmX9hMUjTg",
+	"anApUR2x4C+wxDFcEF4KBTXgXHCBqa2Q8zVwwFRcBkzoc7aBozyUKAI2CzxHYQlQ9CzwfdLEAf4Xg9no",
+	"yeh/200Z067+le8my5NLPgbBrg5mAtjiap8CQRcBm3+bAnPABWqDjw4iPsOeN0YncB5RGyiaEo6uIx/R",
+	"+VfL5fL4PgDjkeXKJeYOS9PNT3uNRHQCXK7wmYs9D0oJ6YRoLqkWh+QyvOAce0A1AaHp9eUOsgkgHs6/",
+	"CmCADqgPni2fcSWbBfnmdmzUrAYxwJ7/n3+OjrFNPv05KsOBLxLtGPZBxPyfc2Byza9s+ZHItYdYuKPx",
+	"SHLH0ZMRzozoe6TvI2J/+JfmP0Tg2vmsdMAqpgvojDAf7DJWHHrkmghAT4GL+VdBHAl9ii0XHchrTzFo",
+	"jgxRRP4MU0fhtVq1vkTTdZuZJobIJs/BAzVTmyO05WCouAojxoMS9H8X4nNg6EXABAeFbZxbrjf/xjl4",
+	"cuUcvClQdDCdMeyAIup0+X9HwK4yUNeTtIWwWZNc3mFIeGBD5XlC8vsKjvPwAqionsr8uoqJPoVgCbCr",
+	"eeVL8IADhRg/JvFQhD2ObLgmPvYAvcT0+hq73g56Aa4nECcwRpJfCvTg3qMddEIAOcQTWp6SjMJRdyVQ",
+	"NMOWa1jsieUyINOLgDmYOpU4+GqWoF+y8JWw4RfYJ95VJeBn8c8rgPzPBBhmlls9m5sZsYoJA88m1Kme",
+	"Lvl9BZO9Jj4RJdcFEAHUiE876DkwdALsAhjyCHCB5OXDKAJCgaLriM+/imuDGqcMZjNgVYTtqQmzK7Vh",
+	"hiNPjJ7clxddfOvt7zVfe2/AJrgSTr75dQVQUhOdYuaA+IXQqglFOqANjw2BcUUPGltHY80vJGyULDca",
+	"J3dPOSN+G4hqNkf1jyvY/LsQWOaKLFxahAJ6//7V84t/oZAFMWPAU04sV+wgKRNFdArnmFIBPjpkDkwp",
+	"4Qik4iElDnUroAOqLgV0ScAG5gZG2CjlKsmCJqvZ4JE6iEpIhvHPq5jKw1b1mYXm11VN9Bb7DZOZESuY",
+	"8FepZ9fJUX+nA1YwndIXf9aIUSKJyD+wBxmDQKw2KnHq+MUz9Hh/fw/9cL2Dnu4gpcD9597kp4cP7z/8",
+	"sRLxtJLaUkUs1caPIQxYtcDA4p9XASFQloqAXdVOlwxZwZQnIK/BIwYz8mnxVN4GzMce4UTr8kds/nVG",
+	"Pu2gdy4F9Dei6mep4xGpFPmBHVVKh39XHkJBrb1Xdggn4PiS0S6uMGLKVCCvNR+9iKht9J5rAkZgAmW1",
+	"SWxQUj56Teg5CuQmzIurVs3NvMsg0Im6GipPlMc/r+A09X33qv62W+VUa71atdSfuWQV/4v/PVPzxB8S",
+	"gS57F6fEUn4bnzJME2Sqhlph1CqAxwBq5oMVocN7Dqxymkj/uPQ0X+QbeBhQrs2/RyyYeuA/2NuTnyxt",
+	"K5R/4jD0iDae7YZ60L//xbVe1G5O82o9aZ4PEHqBPWKfMW09HqP4i0Qr/TRh2CafJmbqiRXYcsF/FB9V",
+	"nCD37Edt99K72t/krrg2y5wlRzTOGt5/++23yUEkXKBCrgCqJjKP7C6YnOSElWBZmDsHhvubBEMIzCd6",
+	"NTZQAvYYBYw4JP5Yd7oLz47Go/zDuX092OS+aCDOZkFEazeQDsot9PEmF8pgBgyoBWdWQGcescQYaXvT",
+	"2dQLrHN5InakFwBnDDy1Du6SMPt9LE5mv1OsPaVWzfzPLFeKbWMUZia+sjz5jeL25kNiVzyLF5Hj1cm3",
+	"PjAnu3R915ypr+0x8jAXZ8ElBTZGQayonCmOEHE5QPOBMy6wnFUpqWcRxReYeHgqv4qVPjNj3XEugnI0",
+	"HuVhKb8oBWbuhxiauS/jm7IUnvKyLAA0uT/jT0WQjsajMpiOxqM8UOWLslAdjUcpWCXJLcJVKssZwKpX",
+	"FiCb0afjibNEsH9vs0SgrVkZRNIwCOUvcJlso+bsC29IwJh/RW6Pm+W0+MoLsH0mguDMkwJcLWtdGJxb",
+	"+MNNLjyiPAqlJgb2mUYjJe7VrL7iidwWftoofkkaPZPsnmNB+IwYCsjc+MbzOklcr3XXfc5NW3vVl8+c",
+	"hcS9jVKa4l2a6meYeJIFc/BmhYslkdsCyYLjTy7hImDEwt6ZjUXmBw4eWPr6cRgO3RRt0zEKD+RkUpVQ",
+	"A6YswLX8fGGtUgEpLjbDkeVqMx8Ly838kqx3NB4VFpwZpVaspiwsOXd6j26ET2ak1maWWCZmPty0DiGA",
+	"UeydAWNNKkNuZG7JG+XXAvwwYJjJSz5/b2a4hnKATxIPeB3PyPjKazlG1bwf5VNm3To2SJALIq6OsOZX",
+	"2LaJNvQdMSkSCCLfN8MeBymcpF99HhEBfv6POhgdRDYRh1Swq9EX5ZJ4pZ9S1iWj+WPGsPqZwieRukRb",
+	"OilTNfkPs6TUphBM/wJLyFcf2PYb8KfAFNl32/EUvIA66k/z3mkQeICpfPG5sbTE9hJsS+JPZlq0b8QC",
+	"WSN2qVHHMFOPKPmwfAV/58zFbWwD45Hidg2jU3gdy9FfxpqnEnHV9OTPCfN8Lnln8ZTOte0psSwZ1huD",
+	"OdltxTkeYQZUdEdcyyWe3QnqZWcbJrOXHq36tdvRxi+MbXa1T+YGrwExInpOg0v6Tmni2DuFT6JgW33Y",
+	"GCq3akTRB1eEVAs0EVTjr4lj6IgvZacf2z7Lzt7DU/A6G6LVttRCW/PUHPqkLPVegaHKwyR/R2B+FiwC",
+	"Bd9Z0/tfBxb21OvLz0M+mll2FfzVKt8qo2YD3AMK72ajJ398zs1Gsa9P+uOXcf6XDGJ//PKxzbkp22rZ",
+	"oVGzvmZ4q52YJ9qQ6tt43DrYd5dDHI94JHkt2MDbT1J39LGFv4b+YnNFVx7NAAuwDxpZ6CnxgQvsh3I2",
+	"uCA2UAueBZFmvkmww95isMN4RDpAut/paKn/RGAR8eZgnNxoeVyixmicCFYxhE/U6J6nrFh11H6yD3L0",
+	"MWB7UfSS6JFzTOs3x9tZAMs4c9jFI6xFqWfqsUbEKgmu+IAZwVQA8olAxGVAs55JFUb+FDxwrqOA2TSi",
+	"DlCEReBjhjD1wAG6gw4JRW+x5c4Cz4ELYJdAOLokzEbGhHdNwPNUqHq8YL6THs0ZUdG3Jn7vhXyRCtZw",
+	"gIcqypYJtY5MIBAiPlJiNLKD88gHKggw5RnN004Mwtb3yCtKBMHeYfxc/jYpkc8ZYCO4dpQHlqaITaH2",
+	"Alrrd9Ti46Gtw746YONBNFOecZ0hcAlMgAB0EHEucUGHEE6BIEJd7AkTsT7/b2oDi6ijH6UQpRi9gzSw",
+	"FO68CBi33Ig6HAjlIprJZ6YeEIly2GbAOQE2xWwRh27uhPvxvNUdcQ2fMkCpRYL1K9LJjXqzenT+CLJi",
+	"liXIhYTfJRGuzfAlLRW4Cofx5PPIJpI0fEKx0Av2cRjK0VL1JsGZFVwAU+At38NTEjwzQz6Yo1TuFm24",
+	"q3hIRRtLpSP/iI5kqHtGRYPFD2UU/UYlOn7GuPkrZcZ4XGBZEWOaoZePfpeMiJ9JldMm/THzhCAWCbEU",
+	"nCqfiYdkn9IqS/Uj8vdkvEb8qxpLmvrdEGj6gFYftPT5JasoNEne8ZsaLXi5eetHF+HdNL6AY62GZ9Cr",
+	"cfHFc2l6oIiLbSZIT7HF6CxqNQ1foNovHxe4gxI0t4NDqKVsikuYyVpxCjN2A9zCzLSFHEMrJKviGuZt",
+	"HThHqyeW4x6tptg0B2kHqSW4SKsJKjiJShTuayvG+dy5dvrGguFJLaHWYlxuZcnOXiqEpU6VbnrHL4Ef",
+	"4nMBTCuUk0NCBcOOVEO45XoE5v+jNE6VsDQFBpYriCMAvbukwNAPLw9P0a5gAHz3sw6H/LKLjSvpxySq",
+	"FzjClgiYDnNE59lMc53mcnLFBfiZlKcC9K3YdFQTj1ymhWSmbX9seDZT+WCtRfFj0JGsCxbYhyWyeD+L",
+	"Fulkbuqts6UJcK3TxRZsPjh2hmfNOSxNUUvAW4bJGdqNsx5OQrCWtNTnZIKVmuoz6S39jajJWxogkmhI",
+	"XQyogR+qfNNWzsoGQFW4Y+Ipypb/DEsOgNlRQGhXq8gv6llgT5DDwAkYwXSM/oo89a8LUwaXYzSTV6h7",
+	"xiCMph6x5E/GZ6Wz2Bk4RK4fmAB0yC6BCGU04ZINRdTZQf+FXabHvgkoFirHndnAJOfbQafYSb4ResQY",
+	"zf+b4cy38g07KuviWqeFaouNDRRdBMzF1AbJ5X6JEUMnYBUOygCqWEzgQU0tgT/w5Pqj/N/e5PHZ5OPn",
+	"vfFP97+UlEMYj2x8lUt8v79fnwE4HgErJlE8aKYHP6C6Ekaaa3i/aaIrSDatRz1W/zVmKGYxMQFeKQrG",
+	"mX4dr3zLAs7fBpp2cnBowUtVYMkn0dID0dFh4WbTWNtdCl0uEC+wUsWq0w2iopxaboJn0m3arSsX4Npq",
+	"lrL7KZPHE2+0eAClU+V2VzjgOrR7pgd25du52gnt4BNUO+nv7bVBWp0K1GgjNEvTmUWLtJgt6mDe2AI+",
+	"r2gYdQXSkhv+0ryqtZtxi1hyo8bceDE9PBi/RspnJqlIEDH/KhDhAs2AC+Uig6TCAZK3IYOMow0Bc+df",
+	"PZFxY7x6voOeAgMiOFI+NWqDAPRa0yuy59/YDCiikbzfbXwuFwGeh84DJlFC3smXwOyye3Y5tt6D8/bl",
+	"poVTi19Td259aOjWwKP7jVGAYAnjrwPmxkh/O2j+NOH9XTa8hDXkJhJJS7QXUq52PQsCZhOKhaGSTgQV",
+	"MWxdvUkKL5VIKDTyp1oM8rAgIrIhLwJnC3RMHpc+F1Bn8cH9R7kn1cfCo0W+Es+ffWUpRLQ6f6xDjTpc",
+	"DdredQwzdSXYBNAr6hEKEx1HBTQOlNBmJm0RIi4DlhTSeot9oJmSR4tsvQ8m1lpn1b6TeK14C12irFYQ",
+	"WVeFnAkryEk8Dx7V6YoHk98TTfHfS5XEZ1eWB4f2ZoyjKoizywP6DHpz/3xts+Rl6ULKAP0cCzBVltoo",
+	"kHm8PwYHKDAdWgHIMdWhiAPoFDvAseVyQHiK9h//a2+ytz/Z248rR01zpV0YwlMeeJH86zlEIiqzkXrB",
+	"JbDnWs1fKBRZpn0x0X50FIbq5YefLC/i5AJaPncBLDYodtDm46dKTwRu3Ixvw5rM+M8JDz0JZMIFoU6H",
+	"gNneu3wbeSohpGa3elFnYFa16t2ud38ZsbPExHvvYQuhM0nvygBFf6lzyCLHAa7/jqgUUexmEOnFZF/e",
+	"AKFekv0yaNDTiVDLdGvipuKtwmVvrK9CXAqXpTb/FQW+l+0mrpPY49D6eSLKLBnK+dsrNvaAngNDHPsC",
+	"ER0SCtREJs6/up4AGocm0tTHhz4E7DzwpZyGqYOnoCMMBQpmMznuOSjRboYtF9ChLYV0xJVer267aVyX",
+	"U4CfvgqZMAb7PwWLYPHSs1sECRZzSsaKgROvl4WsjeioAB9LjvEGyv0vJnCkwQWedeCPeKRPuM0iYgvd",
+	"eCSI8KAPWpVgfbyCj1VIJ+G8hPcOLjrJeYtXViaWZ3XOvnJYxGuthUUfv10/zO4EifIdFQZXbScOxVrr",
+	"luI4nvVvK+EIPUz0Lf0dS3AdiEM7muIFpFqdJNfGyRct1xcPb2/Aimm8aMAqSxQIAyZesiAK+/ht9P6L",
+	"Oyp57bhwKNldVR5+D2v3IeMgrkXO+AzoDQis6vnvoNOrUIXe/4yjUEzhOnLQFFys7k7iMkCvEkN5ya3W",
+	"H1N68/ly0MR5bYUKtgJTGzMbqy4GU8KEO0Y2YPnPFIeCcH+MphEj2BsjHzNGsANjZJOLgFkwRgy49raN",
+	"kR9cwFjd8iHWNR/AjnQSvnbJWxEXgb+DflN+e8i780/SGthxOoMH3CQy9HKi1/nQdTTduq3CapaTyPfx",
+	"TafIp9GDN3+Za0Hpxm/zjCi2nHLStKvOgmFFZFFhgsJ2YjTrqFd6qqiGIBdt4xX63/zyyYM+6r58UCet",
+	"twjfk7dIPLhjrERnhcAnn8DOT1mqGmQDuDMhpDPT4kBV6lI1xUxxvBIkSl/RC4Tp430B2QqLj4EH3gXY",
+	"eTVHPdpr2erJviu+Qe1KBacUVKwcGowXKa8UnSrJfYtcfEt65w4zqa1rd1T0iMSxCUuNhvWIpDfyPHlA",
+	"ivufLGCheN3bUd7fxf53hL0WdTriZf9qhi8Tddw9Dkw/cVpCdG0MumKxmPDS7qRczFMmziC70my4WYof",
+	"ddj9PItFielZF8PjJgSNYZtY6pPiBMoILdfGecWlEL+8nXGy2AfFJ9xyVRudS2BC5R4nUbDacfuSRdQ2",
+	"MT+qbvO5eR75Eeequ1Ym9McBd/4PK4vTuWESugFCWA1itkOtDagxZUUENq/C5I8nQ0decGlCOiN/NB65",
+	"xHHL6cX4vYrFEbrfPJz7LWpB5emz5/2zoG50dd7lGFpm8aVAzvkr28SHNOhG1YvdSMaFboD0zE3aJtZk",
+	"m2ZrQFUl6peWnhoXC8NVP52pUzculByrndKMGS/mnVU9VkiRGy+6uiueLHrlY89m1fgT9asGdFrIIC0V",
+	"UPXcb+b34pPL5nrmodyUYFh+ou2eMgBqHFw4iqbxxQNoGl9+AE1PVYL/Y4FsTqCraPEUZuB6gKZwTcAF",
+	"irjqKBMxhKOZyqT5AGyKqa3NgjjiNpt/s85VSLEu3+OjC2DndP4tnAlAL5j2T74lliuQA1SF0mRqoejO",
+	"q7HdEJi2zu6gD6pWnQohJky3xjyk9nWkmuqV5O24SUPdVhdjjrssXo4+ofHHspvSuMd5h5o+HqGgn8pP",
+	"d391BX2KGQAGJLUefwOHPv7pN4TawAVQLmXOtHceQweqPg4PI3outLxJfGRqK2kMQxI6QmJY7VG2PcET",
+	"bQBYiREynr4aWv3cVHEmg+ENbVOSNFvrUIWwjCU2+IWUGbTlgowNodXhZO3nCV/vSqO5G6HRwWUBFcrK",
+	"0n6aBY9dJnO4OEUBV/J97Qo5SYWjzsMgc7KFZVfjXSsP2briWBYOYwM2n9oKv13K9WYQUVdHrAwF2faq",
+	"vaVF/vJWkFy1v6ZqvgzqpO901WvXVJuIfbMaq17Nhja9FW7GeMeGZ6196xnuuAUpd/mD6Mja7Mhre3uq",
+	"KPduV/8aqqeuRE4iummNjqDNwCC3ycIuSkFPwLNfcR51lT//6+TdW6QKGgCTAubTwL4aIymWC5WpoluJ",
+	"J73XtcaiG2ryEqkzsItm7EfNxsLSGJHWvoGCTXka2FcqKUL1nYtbK5oWnaVWGL35sulbZDFqXT9+x1hD",
+	"INlS2VG9ZDh0u1IHtUBeYAoB+LPaOhg2hIW6BY/GTT7ttvZptfaccVoJb6SDaK1eoTlFsShrGbuaBVbU",
+	"umi4SiyJF8YCVUy248Lip/KM9GEpJ+2kUqjXv13QJB42KsraYHVoO9DjXlAZUC3AbEqYdZ4lfqjNHIJF",
+	"1MKiXGgs6gTq2LOYGSN2DPc8YAo7yOBlBhOySxhX0VQlyZZ6sBLdJX6bWjRwC6iN84pIynGyJLA+B/aq",
+	"76dKwLzIUFqXENoyeFaBsbQkf39LetY6lKZCpeh1lrSfF1ikn8B24g+NzodMO/AsEtdYkVIO0aP8d2I4",
+	"QpoZor8AHVBxGTCxg14CNZ3wVNoqEIp0p6gLYOgYU0dZBs/n39i1skWh4yASMEbnqorBa3wVROI8SSJe",
+	"vPad5P2V987kUdnF01P9jHXFhAoNt4g3laJLKbZwFzOwDwyqteBGif6X2ejCa8yyyk421T6Thkgdzvdn",
+	"LZzZ4CMHOPblAaX1mbj69QJ7njrEE4GZ0Ekr1XWZSiokPOyQMJIGcIkKCNcUM2lVikF5rGeGp8TTRTT+",
+	"WrHvMGTBJ+LrutYW9qzIM5xdau4+FhVBA1xCqFH3yZX6qvC8pauM31p/+E9hFrCu1P0hYOgpOIRSLYqX",
+	"HDyPDftrOndoDgsswKukGpve++1CluZjl6BpOnRxCdA13/o9deCScA4M/Q5EaCfA9SWR8KbKhYSpAw5M",
+	"QcepAL2uK8R2owev9z+wiZRNtMGb58aXVOux17dJk8lTXzrjmAYbxxs+NU7OrsUTeqC60UlgNz9xpMeN",
+	"R5xQx2uxqBM9bjzSBciahiuUSlp+NY9/bwYu631fWHCTH7p4TO3Hm2Pq8oA+pfZPmFNq/8CpNkK2HZ5A",
+	"/eMC7vdIygtz1S1qQwzytTDaNttoaOlW3U9lAaJNG8P0qqRrmBEyii3DFDP58rF4hzzHETAVT+DnnMzA",
+	"zIWxlfeFYSDDdcEaMMnwl8664jV4Wk4cIxyZgJNTIF6YSJZrVxwMzx/OuK3mcNqm6GZRglT6QchAtdQC",
+	"huK+l5cBEx6OxNqPWd3U35vEn1t7/anFt1vX/lnZcLCkctLaTysWlb6vAys9IV3osXPskZepntMR2N1q",
+	"3seF/zolkhCHYhEx2EjaSsS8RmFJiPA98xoLF+e2W3NcfSrQLHVmmz+HJaDaFoprD0mIietGIxFiKGUr",
+	"u0WM5DPpG4oMukKE/H9/srtblj9fkkFRp6gnaQBViRIViRkqTLay0BVclnS5XEp7rVpHk0ZXtpSPKZiW",
+	"qIDVtgtx917HrGsFzGWaQC5Q6yxNkC30b06xOBfv3FEV7uBYMXHLS5YRM42z9bxlu/lFShdHSQ/5JZJq",
+	"quWUDWTUvCYzeIGt7jkBBOn0dqSSAyh6jkXkq8Iq75hAhCKbAAeGlF1CFWLZQe9mM6CZcmTofP4PpUDR",
+	"FC4Cdh05ApBW6VSfVeTiaWn+4eZrFnSulbGCGgE3kKJfLO5zEVdizWynFItiMmpqS1LbIeX+4/LqLm/A",
+	"JrhXgL1H6HnLWDnVQaI5YtcmOPHcFqCl3zDOTFoGKvWKHlHbjDiu6F0MfnXFh9T6XxN63lXs4keMxJGU",
+	"i2Fevds8YQcONT9NK23v7SUVmWq628hHT2IbSNeHOThxymjHFbfr5KHAXNHGo6ZzR3I6fdSL7+qIanF3",
+	"7WpDSiU3qjioZWhDWc5UEXqBahDqgG0F/hnxw4CZqm3y5vDBFDBxTHTIxyquvBlAbkUwfG4l3bY8vRJw",
+	"Qq7z/QAe3ntw79GjZhqwXLDOeeSfuPjew5/qe5DJj/krdrY3efzx808Pym/Wfh0PXZB3UVPl8G5WIp/4",
+	"cKre0IAP8bjEjNcKgwwNZGx/L4gHsZaVK1PysBVDW5QqSkGw3K3NFxq3X2CiqkEr6uS8KhWfR1LoBxu4",
+	"2n2nTl69JIXx6JLYJk67fTV5ZTtbOJAMMqSd/lNMraTNbaihZJqjJF1P4mINy1ZVUht8r9l2tw3OiD7O",
+	"vP62j6aEo4f30IN7j9CjvT309EoA16WgT4BdAEMXSbK1DRQJLPj8qwnKVNoeEHEVSuUsMUlNCcUqPWHR",
+	"9ngzwmsuBJtURDOm6WVL1FK0sAAnaK4Eu5jyV0SqTN2JLW6HOk53XA/T40Jsq0oKivOBJPULtyLostgC",
+	"v+OVW5cmqul1maotDafUL4+zCurJctNUzXqg9y0DfRuBVpr82hVwzIFnbkAs+KVomwMIz4y+NR5FHM4S",
+	"1q5+4hBiZm6owJ8SCmdxqq1C8iDgcIYzZVQsDzA7C01fJfWiuLLKmR2FHrH02yJKZldnce/LCgKRyw58",
+	"v7MtwQZLx9x2EMOZA8/NYy3k8BAT1uqdR3KgTsG+IHB53LnP9aoqYxQXYPYwzgCrNt3BnAadeaSzNfU1",
+	"AAN0oMtVUzT1AuucSPxQV696s7qvryOWZkZQ9Is3/8oi6iAczf9HVUmZqtDpD6qQCo5KOiyutX869rzg",
+	"EuwDS3THrQz55bHrXmEeRRp/R2B+FywCyWrgqnuiZhunTO5Yk+WBarGxLMrJRSduk/idmS7sCxBtxLtf",
+	"qhqtaLk6Zk1nPhaWm+T7Gz6UsJ8znXgSUFPYioM3K36XPnlmXVleJkfFDIBPqiCqd6b7jsbhJmEYcLBT",
+	"xhZXij9zWBCF1Xwu4T1dO/61iZ8swcCN1SO14qPrg8ExGA/617DrXtyiWBsns4FxDPBKTH3lh228TcWy",
+	"1gRz4M1G/OTUWoy18u19eZtW4HENmXYtw18Tet5muKGUVwmh8JbuipYTaLnrgHPiUL/dFvzgArgJKX4R",
+	"5ywvyoSSr7R4Gw1Em2FJLbt2Y2Nmwzs20KgfmmlcwTv2wtDQyM6Ww8gEgcpOpLCjHDBKcLWIZIV1xyDP",
+	"4Uk5po0T6io79Uo6PjICXgcq1pLEUefcVi1+Hy2nwBYmX3hr9Ua1XNhVk8Ic7He0jzhrYZoK9YskF7Pb",
+	"rvJVLJk2y+4kYdGNbzXcXDEMlsxRVZypq05gVK2u6bTtHGyFx4ragJb9i8eYsewlSqEBV/ZkiuDIHmol",
+	"oh2DBSTsfDWuTKIvxQUc2aRT3IOx07bvtJ22Li7I/WXLkWA9yOx4EclYWjWjR5UN1pleF8KGEkyJQZfC",
+	"JCfa57aSW3cphmTcI7FwT3zswO5fITgKC+WHkKZ/X8I0TD4IMpvpqGQl4pOA7ob2zKSf7YYeJuVOviQm",
+	"LZsCSZiqLKDaB6nFO+RCBbOom6TWqCfftwEzazaUrmiFKsSn3TbTqtzaKtrcVIKha+hh+XYqowCT9few",
+	"T65pD3UmxNp92N0ram9byZOSUNeNl09vvCNitTp+cAEPSvvI1pdPby6ennS8Xb5u+g00uo2dbV2E1sC+",
+	"6tXarl8YQSdSAAdbV3ESede6arGa3EoikYBL+wfVyUflpkjeKqJazhJHU5d7OO+1ybAI7c6AL+MPwrRB",
+	"MdXmzBZiyFWhV58Ys9449r0eYjG2r9dJrD0MS+10G6KwMiDP8FcTTE3oWcgChwFXOpcXVHXayW6nowS6",
+	"3azuNjMfs/aqU9+iFmlpoI+O0S8L+MmY/pYN/nkbeSroyyw1f1L3f8odlPxIzXjNzfIRgXuTx3gy+/j5",
+	"0ZdJ8veDL5N/JR/uf5n88egxnn7MfRP/vX+vPJDwnVpsUVM0FSwSg2e29nQNUDMe9KzrPIa1+jd2aekP",
+	"LgGGmeVeZY8izSEcjUeuyePLnVCurVPRFaVtqLEJtdKjpTd0xkCXxYsV/1K28y7JorjJtq2luRyb79qa",
+	"AmMV6mzDpup6/ZcvPXmidO2XFJhqoTbrXChyFjAfmHpDMTjqgsClrsNlS7ytUBn69jBT/PM9B9bbVJF7",
+	"xXhhJ7XxETpVLjnquvTS2hpH2by7xoJIpmSBGb5sOukvuXc1QDA/88cEApnq5pvokOkSz3614qa5yUZi",
+	"E1uYpEE2P5bmqK266UIBWXMtDwo9IQ1UkuCLMMan+gYI+TrE23h8ccRbe8k+E4KfKXjcLuimD674AYMX",
+	"mSrbZX4i1vGGWxpX6pplxKtZQJtaDFk0mgde4BAL68r4QWgKu/LAIuq7iFoe5lzXDylj/MmrN2A/Xzi1",
+	"Bdk4aWd2ey3pySZXIX/UA6QXg1xtELFZQjMgVmCX3xpg1Fn26wEiiEVCTMWKiK0jISwt44fpDjYm5DeT",
+	"W7ykFRFc7Q43UDsh2zBgA8KAUZT7iAMdWvSbDS8pQGSbQLSJ4C0WHki2WhTdMiH96VJrDocvo2l3B3gZ",
+	"llaW+V8pESZrrQPGqgivsXPBCtFnvzv6FIi3HkEyTRE7KvKdiWv9zl8TlaHT5gtG8kzxEVN1xFQhqbik",
+	"JXRWcJItFAkz2a89+uwlCtvy1U5Ikb+kIFgAazuE2kTDtIbGnpv1zpgKTK37c+s4jeqmzGmYyTjJZWgq",
+	"PvZcj8u3Pi+8o6YMmXk8cf6bJxlYAbPPPDKD6qAwOSQpqNSu0baepE+j7eKTK2i0naso1lByuhLKLZ/M",
+	"A7jpoQJs2/XQXoRQux7aC899LKB29x7aByLwMQNm2tkABZsINJt/Y6otHeXKlkpV/ayXMI2Y4JPd08AG",
+	"rosbL3bLPtDfl3TJzqAq8sARpkKXLZ85B4awngbYNUSOQFMgyIH5V2oDE+CjV6pRM8IRd+By/tX1BKAP",
+	"mBFMdQ/ugLmY2kABPQUPHEAXwOJFYIqIK7d5EKlspuV7cuc4ykIGWm2nsQ12zM5VnuuGGer4k9NDf4Gq",
+	"aY6AOBLEmcJoBk+YBCsyjExHr82QPidkE3nG1+pZNRrrY5Bn7KMDKo+rrJ5a7mVdqggm+R8tG56n5RMb",
+	"+p2XZlZUQ75f9+0kqaJdm85env/ODQVr2r8+LOknqBuet9sBzQTf9nik/R7iJ5qbc9NAtG1m2re51rrb",
+	"fy8bcy7MXK3AUNXJK7OELKaWnXkeabJHMC6QRHFtRXTItSVs7Feeue076lmR5y1U6WlWhHRQencFysPU",
+	"iRazewuVlkrN1wxm5FOPKfV9UNxj84Q8mvWcMGIltY/aPLkio7Q603os6WGHHjDl1mNKqcW+AVvWr2YX",
+	"L5Wb1rCNmLaKGt3pC5uqc6cjV1WXO/vGxorcmcEfM4DIXr2dnDM0oKaDUcd81IW+kZbx5frAnArnrTxc",
+	"4ALsJdNYF98zLtlKnYM6h8qdu+24QES2LyvQMFPfOQyYYJgIU3QuUUswl+pkpg0I9jgKGfHnXxnyMTtX",
+	"LV2kIjmbf3OmmAF6SjzbB5tEvippYrrA/pCUKP1R6bCz+VdP6qpSd6Uz0ztSAJMiFBeEy6mimVoAMJ6f",
+	"YoxwJBkP15NnJvzhv44OX+4evX25+xtMj3ZPX7148SOi2HKR3BjQyfv3r57LF3OhVC0bXUdqb4uqlc6V",
+	"a9KoUrPGyAbc8YFUeWtsE5YZ2tEaXTjZZSys2QWXYqiHLWipShfbY8Q9fZvTTjND80B8RW34lCvUee9x",
+	"U8P5mCN0vCG7ac8KLnqFJg0qr0DX2ELaa9Nyjl7KdBKB20GxbKv4tamDrlZemc1tIofTScfFBVdDI4sa",
+	"3fNdwuTUmvs/5MO8Szdh3lS52p+TQOj1x8l3LgPNgAq1yk4NaIo1UK2AJn4sAVToFtlrLihH0oiReAdJ",
+	"8KBeYfOR9EGf7xzWJXUXlgLx+jWBPJHdrCqgoNSrjVTfe7IXOn6pWnsPW1AXPkW44d3lYaZFMV7nD+ir",
+	"IcbRkURs5fqoCODoawDoqVP3Vf9XzQlT0Jqt1GkcebllueCT4ZAaWWjr89gMs1z09twIn9zMZrfDRJRd",
+	"yQ1oUD1IZu3iZ29FtF3EXHl/69CIMQsdrvNNV4u/hpgJXtYB+02+77UJAdhBv5kOuDoWQCDBAnGNfo8C",
+	"ZtOIOmlowIJ5oqYR6r02Sfl6qVkS6Ryt1lKFHSfQbG96WDzRpGhpGqLUwf71X4BeMOwAcuf/WG7mIH7D",
+	"rreDaOR5yIWp9sPL7xCOZjvoJYRs/m0m0CVhtvrNAR8I5dgHdEhtHPFL7Hpj9VMSabEY2FESSxEQq4sF",
+	"IbN9+eQNxVPoRdfHUxRXurbw6qLSvc7Es/KdBlMP/MUODccvnqHHDx7+awc9C2zgiBNqIy7wlHhjNP9/",
+	"p8A4iOuIOkCRR0D+QyhSufTKNGorK84OeuYRuWhEHBowXVQ6acIM6JBdAhHA1HtKzJdeYJ2beqSrrxe9",
+	"hA3eMuG69eiuQPvMREUa0bFXSUZV4bh1STs5WiUFFJLqSkBgJ7a2rqwXGAs6HMwLAp79ivOojTBGKBfY",
+	"lILqWBTCz5WjhqvK2+FRl8thv6oY4NMMgpYVA+zpdckW0kgbNj3OGoIf7JUaK8uKabTKzjbF/bLgvlfX",
+	"PnEXh2Q31CjOd//Ak+uzj/9eUpuhmMKt2+oUam4YgqphUM8MwaW9HIQb2Gc0EGemSLmqv6J0mDMD98w3",
+	"lhZixyMOXFLVWbImFdijehkF9CyNS1eCSfpZzjMLorjiVVx5PC5qKgnJAwFnmmHZddXM0x8ydSbSL+Mi",
+	"FPHKdbDMmQ4DrCh8rmpQxJ8Sjn+WrCVXZyL9WtFKdhOmloTxI0rVlYuz4JKa0umgu7GdKQhHXA3RgD3j",
+	"AntJrYqziGYbRcVBPenEcZXK7Nx6MaYLQvK+EF95AbbPRBCceZg5ujUFj8IwYALsMz2fQSomQaRQgmNB",
+	"+IyYBShA6iXMMPHUEspqyifoo4sJxB9TTf/M1s0x4l90gLU+QYfh0M2tMx4V1+/QLYzVkCnT/e8SQGTQ",
+	"URKzKvOhOKwyfPphwDCTaJCFbGmSrq54cmAJcmFU+Q4C5jHYxNHuyINz9Yb5V8GvI459H+gMcy7FeRU1",
+	"LGVF01p3/k0KAyo6+AddQWLiABCHgvgPBFS486+eQFO4jDgX6BJsYPL1EDFEA8tF8/+mtpIAuMPm36gN",
+	"KJBDNBwg87OEPv2xpKtEWUv6/RZMb73tKNZfqmnpcrFKD8VWSdxetpBsDKUK9iz/1L1/NlLLajlNn5mS",
+	"Jw2Cm9xT3CFrsQteHHBhEy4psTzkIlqm0kkU1zjJ7tasvm1TutzR9DF+9i710hnIxSiT5mou2b2t37aW",
+	"Q/KbNa5lwFZTuWc80td2xR2hQqdWlFqerYAUxpWtwI6spA7ZbEY8gpMaV1bAbJCX5yclP3AR+KXrPF+s",
+	"5qXWfZtLPpgtrCQPtg4c7WMWkgoHYtEG14bWV1slQi2iEXKrKBFxm6FXV1aiEoJJUkRPW1bLaBmy5uTZ",
+	"RYMZN/yrTUaI4nWlUpB6S8WSxkUo1MG3VxbWu1APNGGCJn0NYZW2h3A0o+DG+Xk44iqwEegOek4AnYRw",
+	"TWbkXHFYY3tj6DdgAvnzb5wDVY3bOHhToPGrMRPIAXf+DyuzuxGdKZWmIDaANxlYqK5lMq6qrCM9xYul",
+	"D1y9oO4M1y5RVGUobVaYKEoAdfHcUxKcWcEFMAWa8gU8JcEzMyT3alOjRavPldXZgQrJ3EqfNBy55lHF",
+	"jgvPZhp+NvbDLTxalxm+0ERinC3/WPFQRe3NTKOlxmJYiw8mFWhq8vPLCgml3Z6aMvuLj8XXZrWkvChb",
+	"LhuuvwDvpmj9ilXUP1RxQE2PleNtq6cWUbZxYxXn2fRcBZq3mW4BCVo8VIKuTU9VsQ6Va1HIvu/nDU8L",
+	"qhYd3ootLbrBFctRbvBCurK53rtIu4aPVbWy0VH3bZSgbB2IroVmewi2NRW3fqkK8DlOO8H1zIjuVJWq",
+	"a6myTRTB8QIrvUI7yTbmyupgkZTALrNMNPrTc16B5XIqMiXY0iNMwZBuqwFf2lmpilERNnD0hgjHI2Cj",
+	"KdD5P4I4AgGh6CKpFsFjyff/+7//nxcRtbkAz4PJEcYssWhzQIcMiENJXOfgiAUm5sIBiiMdbvGSRWEI",
+	"1AT9lRWZ6IHHtwvVSnJA6vGtvPDSalBwOZxbu6yf5Yc3Ku7neMUGCgbqivQt1Me4M9Pz5IGbrc+cTp3d",
+	"RBNI+5jYe8F1sxFCeovvlEOcd9ye6mSwoWrQfsAgbZvbUGQ/WVjuuartmy4OXWNZqTDSakfG3EVC6Rkj",
+	"HjGvUYQVInzPvPILv7ItXQqufpkhfWG2eTi0AMFGrhaDnDd8s+jghsrOSCELtD9ZpUvoII8Kv6lKqb8A",
+	"u0P480KaODIxG9xypchmQySIAwwdegIYDZhA55iqYldxLhUBBMwnQoAn0CUwG+gOegoEvQGX6efPgYgk",
+	"KtYmgN7M/3E8YrnyB6CFFHMVEDHFrLbcVZ+I5YDBUcA5mXqgVe2qMva5QQqaHfptxd0l6zmx9mBEy6iU",
+	"+vkKpEqCLdafTVprGkq7C3XrnJQN9swjqYmd0dGvaIYtV5U1YEi3aZ6cCEztHdPkBAvtY/npgaoEauIB",
+	"H+/t/Wv/8eN7Dx/868He48f7TVniJ4pEleXpZyJ68KVmMQ6oyKSgFG0XOrTtY2mkpbBcsE/7ONEqDkSu",
+	"N//isgPSMNE1z9YDlIV6akWomEZUWwgWA5DaKi/qSCurYOYQLum5VTs8PQvTAKt29NtAgB4bl2erG63D",
+	"cM34Oo+CGa6TbUXa1Kt2+IkaI8cva/Aurra53Ggecu3GJ9trNzy7vTbj46NpNzrBEmXwzb9h9URZaCe5",
+	"0C43ELCNBLl2eTKl+xsVJ4v4v3oEWKioVdF8cRuRICbbNUClkEO6ABTtEtk+mKS8afVA0e+ugYq5G7YM",
+	"LB5YQt8IuSiOLsp4kvrWNalvAUK6EHnrFun6RdX7KhbI/g72RaZeWpe+dXGfviVpM2kPWUk08qR27mJv",
+	"JkUeFzOwzxbaFGXicNSIjBKa6B/77SvH5l9SWFwNqNZ/F5ojudmbUPGWXhWxcvpmj4bnpmNty7A/leTS",
+	"vpIyCew+IY+pIN6RZy9h50v6+eYAkttx9cn18glEwu3l0Fv2xNuYQvS2ksabPU6ysuX3w7Waa+OMw8q6",
+	"JJmdLVhrlDUGMxszARRZbsQsd4wseWYzlbY3Rha5IJ78jvKIjxGFSx7iENgYWS4LKLE8GKNpEJyP0SVM",
+	"OZHPBMIFZSCsrQuTbZ+NJ9cf5f/2Jo/PPn7eG/90v7wftt7M+nlkkc5umlP2KzvSm+I6lvBftV0yT4z9",
+	"iKrMu7NYhr2BduJ69QfKvq6rtG2iI53xG7cE/989+juxBc9GQ35gdnRb83g+fLo0ur+mQ6yeYmGpRfDU",
+	"nZvuM9DxxNKz7t7YIIsoObbx0yLTMDbGbrZnP2DZSdr4hOPM69zGSt5UB8i1c9yazhCb5rhpVqbpKq/c",
+	"FDYWMBHE19nbyc3155/25wdfJvKfe/E/p/qfJ7l//vxzR/5x/8vvpRfbaTZiqCOkp4F9tcjkO7D5ThVC",
+	"1p79W9RGc8FUcda/VqZWmjLXv6Bdv8p0dTeUjjnM5C0bVVsddSnS5iLOekjnvZHojh5XpwNZP/vMAf1m",
+	"2ScDfTN3DaqCiwV7S6m4k239VD8yCIG+DUSbodpuw1tWzW4xTqvXvFfjoUILIAOYZO705dktVp5Fn5Lv",
+	"y6rcZWFLXS3DlYFIcleHdmej+LJ7mgVWxLtXPFo7KN5dALsgcNk5Ji2m0XrGklBz78v/hgCvO2dlS8Z0",
+	"KYqQPNfYa00wgDZgrKqir57P3/bmbBb2UIUCG7hfYDvMIdmFrC94qhfNLl8fJA1BNe8qg8B7ek6DS6o9",
+	"C0tWC4j0u8ozrqprmPZz8pVuRoM8//r7P+XeLj9mbYV7k8d4Mvv4+dGXSfL3gy+TfyUf7n+Z/PHoMZ5+",
+	"zH0T/71/r9y0GHepXc652MveUzyWpFVxWw9cU6x7VQfe72JvjAg4BguMTN9lQyurk1XKBnFkE9FDt25f",
+	"EVOPX1zNvaq6jgeZHZdVLliy7la2upbZfLqrTMWtwmIWj1UK0GBFjIirEzmpPq8TXeTwWRCcE1j0Zrz0",
+	"gFhuxHjI5t+oCmGGMeLALoBxIII4yDE1gwGdEFXldQe98tHr4Bx7UxCMwBQRG6ggM3JNgAnECSAbKPLk",
+	"EKCmwNuOqmc3ejKy9FKSvHqGbfLpzBRjTLkMDskvIG9+VQR0Fiyu/QOwKaG2CZb9AEww7HAusC6MgQ4F",
+	"DkNA93fuj9EUGBBKHIEIjX94sLOHfngx2dtHU8LRi8nev3QnL00NFwhMQdr8M4927qMfDuKnDiZ7DxAP",
+	"LgkgH9MIPA/QUcAEm38VppgyOpnsPfhxB73AlsvAAY+O0XHgeUCvk7LYcloTBqx0f6y6mAHVpXYJRXZg",
+	"8V0GXExwSHZ8G02BW64EPtAddCCnPaDiMlBOKQkHoOgZtlyYPAuoYIGHaDDhImDwH9mau29U6UxdtncG",
+	"jKIHew+RT4R8Y3C5k9j7n4yO5Smh48OT08nB0avReCQRRJ/D/s7+zl6sO+KQjJ6M7u/s7TzQVj9XoeGu",
+	"lNh0HpBuWJ6UkJTEPnpNuDhVI1Q5AuyDUOmIFcGR6ZDd18SvCSzMDIzFpo/KOh4GlOv13Nvbi9NNYuEg",
+	"1AU4SUB3/zJBFZqM24h8Sq5UWFtIRWCzwHOYJDcJqwd62rK3JcuLywbLseqR/Q6P7OtH7nd45L585GGH",
+	"hT3UC3vYYRY5VrGqWCAd/R4586+G9cREAAhHM49woTJGBHYkLsSB8krG+zRRfGOi5ce4lqtJdijBMM33",
+	"T7Xe0A3F3mVepNFH+VyeGuvfyjDHWB2+5G8Ik9JWwNn9lc2ckwVK8PaAOuCBo/qcALZNlvDrwNR0q3i7",
+	"GbqbjEvr1U2ayl7Hz8Zif3pzbjPdPNh73OGRx+qR/Q6z7OtZ9h92eOSheuTevfaP3Lt3IzzAULa6elQf",
+	"S2Do3SUFNomT+bnl4plAmHrgdGYKX8bmAtr9LP95ZX/R0oQH2sqXZxXP1fe9WMWpenub6+jwU6gEuUxt",
+	"9+YrLGmBVnKLPSgR7sCb/8MtV4y2m3AedHjkQW9a60AF+/c04TzqQDiPbpRwVEvYp8DF/KsgjhQpLwLP",
+	"kx+pTRyk8aAt3eh6oV/G5bLaSxBL0ca6BbDEttsghOXus+/9bupMYjeFyZkK4h6222KsqXkrpb+oBGXf",
+	"hzbeSo6+KdFSuX5aCZZ7GxMsB1rcsutuW6XRW3QPA6GqmJTuhaT7InW8dRdl1V2c8ceZKzlPSq+V9Uag",
+	"g8gmYnJIqGDzrw4guRzL9QjM/0cVIjCtFiJqo6egOyxIUQFHPDdM1cCaAgPLFcQRoEVxXWG2pNHDy8NT",
+	"VFjyj8agJBAXWAgbVOlZlvaUKHgMM2sOXArZhb5kkc5+X7QYFd2O6+PtW2VlivfbxtI0MNYVM9aNc5YP",
+	"GTke0Hngh/hcZFuhSNH/EggHTbeKVpEHfAV8J3Yj8d3PGZdSC+U5dZetjyazVbk3Jp4NstIgK90SkeQ9",
+	"NWmr1/rKxVMHVLF4kbb2REDFDBjN8QpTHJOW8ArTUqTGNLBxyl/rTZtsZqDJ22RLiHsm+ESYPqXA0Kvn",
+	"C7diDaa3sih8t9fc6q0QyTYGU8RwvQ6miPUzP91OVfdPPA8YU5r3FLO4V3uZdaLFzd9BTdiNkw5rwz5S",
+	"xhCP3hpeulVafwyeQeu/C1r/Uyl9CBCA0gL1FF3rqvMsbQpVEiXzImDcciPq1Eg1fah493OaaVdrAjgG",
+	"P7iA7SPnZ2mi4GAvGJjBYC8oshwPnBBjKS6okFFPRfN68394a/6S2gdKtaYTEANbWI9+FcPVdOMY9KuB",
+	"HQ361Tr1q5LeQSY4UetcWoKLqFOmaLXhoSUyWiyA1QfSP0tGbZFDdPxZZ3/8HQG7SpM/dG6Qynlpx2rS",
+	"NiblLxSYOaDrs2dfWajlmtSfHo8gJDywIc4ZT8pBm3/PTG6h/uCaFgFXaR1oyVaTzgtlCVp16+yz8XXK",
+	"lTHqDErmXVAys6ql1it/1RlMioHJbzgSVyHhyoFEVQaTlA3hk+ALtvQ2amd9ckaMfHcwRi+RQdtLb0MG",
+	"yCDuDeLeJpmk6qVuOORiHsqyIl1r85qOsNkAsxzsZYNcM9jL2jAGnwh0bIJtVLK8VPtKcm7amc6qQms2",
+	"TPKb0DMGWrxVcTUFlP8FKL3GrlQfemoD1aE13+n9tj7VYYirGa7VQRFYI/M7BtuUZZH8L2M78UFgybLo",
+	"Oiy9ObVg19LWl1bm32dm7LYw0K2KpikAabB33gV754HnOeADoTnyNRZN6CXDdCbd3c+ph+JL/KFVQM22",
+	"0vVp6nFpPXowKQysYzAp1DAoWsKhVh2KMzCUbdPhzEkMMTwDPxt0uRtktGvW4lrlRSR2nfUHTN5iPW7I",
+	"irhjChygqQpGAKqqg1wSeTohCywXJDHHGUzKV5sxV68wUaKCqHM9fJoq3eaGDoTd1J1noO67QN2/Rw64",
+	"838YcQCl9YBWH2d2Wui2NfiXWhPiEJ82sI1BldkqVUZxSuysOyKtIN/I4Vm+0K6i8jby3Tx/G+zSA/Mb",
+	"7NJVPGYhMXSl8W23hD9sTOsZqPdWBcfFRLLyULjh3txSFWe4tAeNZdBYejPK1UXLpW2wK22uh0lD6C3P",
+	"iD4vpi7Xuz+AGk95ZYZ1pPoD9siIbp/MbOZYYRo3oZYX2fAcKIH8W22Y4cgTSXvKYkvGNbubgA7BgnfC",
+	"Gq0ZRqnj6JABcSjhHHrboA/jWgN3LNFZ7XtodDfQ+yCUbZlQJgmzxIhcy+saRbLdz+rfVubhtbNEvZLB",
+	"wDuwpcHAW0r9TebdVryg2r67MQJfuwbwHAQm3kB8t8s+q3C8aJ1tK8tXm2e/u3trTVL/kKA83JWDCL92",
+	"BjcFzKZAxFqk+F0GYcDExGFBFNYbXI/VyJd64FZwx62Kb82AZ7An3o2K/rOI2g6LwlCXW8y13LwwDbmo",
+	"AxRHwFDc976kl9/yEbAZ5BsEl5ZUOoS+DjxlEHi2SuD5PeLY94Ei1Y3YdByGNAeIxGVts7wXXQCbEmqv",
+	"zu9cJR7tftYfW1k/t44lH5u1D/bSgSUO9tIaYc50LI+Zjin+74FT3l11uRjZLWYTG9KWBhK+VVbXHKWs",
+	"PDR2uDW3RukZLuxBhxl0mOX44+oiYlUwJ4F6E+2LeNB2RcU2jDwBzCz3iMGMfKqMovUxYwQ7cKK64JYG",
+	"vuLZjDBfRZcGoYK5raNNS+Je1ynbqFO4GozAN8HsuvOUzdfc1kRKL4BN51+pXVHLxIzqbRJ+EUd/37WI",
+	"VL3xISR14BaDaLRlDTYynA9TW7UcmGHL9YgkH3RAXewJHkb0vCxwtYYjtpCbdj/rdJhWttu1884XZi2D",
+	"LXbgX4MttsAmPhj2QLHlIhxxm82/WeeGSbxWJXMRj/1A1/NvVXbZZn5RbZbdIAdYvyoyRLfextY8Bn1D",
+	"FsyIt2hpbaUfVBtav8Mrbl2qxBDnOtyrg16wqUY8HJn7n3t4Cl6pCXVVmsCu5WLqaOott6UchKF3ZSwK",
+	"ZuzAMltYXxSsTmDgmwPfHPjmuvhmHFLMLRfPBNAxOtSVPuRfngBGZ0yFsERSm4II0JGqDQIU6WL5HPtI",
+	"maDZetirKTxS77Q6wkxQYNwl4WE8fjt47FblFyyCafAw3YmyJcQByoUkU+IAitFAkTw3BEbX40JaRLlB",
+	"+KlPi9RQGjILBjYyiEpbJSr9BkQAq2Cf63Q2JTLQ7mfzVysP1Pay3ngTg+tq4H+D66rAZsrZS64My8pd",
+	"VbeBVWxWMRqo+VZ5usqJZtUOr+FG3S7NZ7jIB0VmUGS6m4OMxWcDzjEf/KlmmC2yDq7eZEbfUvNtfenq",
+	"A2VRx4JcAN+eAtZF4A9G4btgFM57fjhOm6Sm7vM+ElRLzhBiBlRgp0060tVROnjgCxvmCwnsB7ZwJ3xF",
+	"n0KPXBOBbPBjPoCuIwcCZlMQYLzCRa6xGkbhMBy6lfzgJYiXasASPKCMCGeBpdIB8+rGqrpW2ISBZbo0",
+	"lRB2psWGyUFMvsDUAi4Cxkea5IDamAreoQeHDaFwy+e9Nx75+BPx5ZyPxiOfUP33XvJyQgU4+qCq8ik/",
+	"vTWu9pIJ9h/uZaZ4uLeXmWS//SSGQ8aqd/lc+rw2yhw1Jg7scBl2eAsyLZ+Cw4BeC6DoRGDfn+LIl0zP",
+	"cikRi5WDkzHd+J4PNsG1ctAbNWL7OxUJzBzo1FjIVErmQcQsGI1HcX/ZDmxOT9qn09A6OYQ6skFougtC",
+	"kzqEcyHJuCKQ5o36qUcYzfvQC7C9bvJfr03YjzxBQszE7ixg/sTGAnckIw2FIR5moPrBjLw1juqU6UU+",
+	"IhRdYI/YBJgAH72JSX6iSbckPqaSJdbYmJWgtPtZ/dMqCGbdjPONXskQyTJwriGSpcAg3tMLYOd0/i2c",
+	"CeAozy9KWgk1MoTqAJaNkfnaFYYh0foWhp9ozPVBYBuLEmtoG+m/Ouzku7vDVh87orYwJFkP9+Yg8a+R",
+	"zZ0SAZ7KBDwGyxXgEnoJhJeFkKxAuN/NEGjpvf88uKSbMI504I/HmDrwsyLZrrJCaM/ybGcWMB+L0ZPR",
+	"lFCszJ0L5tAR8bEDu3+F4PR9NqS9HxVk1nvJlzANuz8r4JPYDT1MaNdn6xgz+uEi8Lw0P+4dIw6h2JN3",
+	"L/kxz7YPLAtCMTlOcv7reLYebMZ+GY+e6ZOfPCc8DDhpYyQyj2SfyLzoNVBHuC3fYQavwto0Hv0fk3gN",
+	"p1chTN4psDYC5G1wQiXSqPO4t/fTQA5bSQ4SYWcBs4EJYOjplYApqJ++R2KIH1cra/m0Hrs1lHTnxcCf",
+	"OghoP22BsTR73+jmINjjWUJDLrCICmAetrtqkhJFFoUlKZTctJWkhuW8SXRn1TnlbSSu1cfh+h2YxncS",
+	"b5tguFSgJK1rNJ68mH91iXMORKjOZAVDKUd4qkuwdOECLbQrj9Bz3hxz8loN2wrlaqtqqSTAGSI87gL1",
+	"vohrTKMPsU8jonG4/JuYUvsEfrQl1d3PaWzVl/hDgw/0GPzgAhJU3Q4yVkNP0zixFo+cxgFemzBRt+k2",
+	"4viSgQwe2cGyfKs8spoZXWQ4mPLDdvXClvqqTkAMjGatjGZNbjN5YEPS9cDhBt/Zullv5Kt+JbqC5hiZ",
+	"HKkxOmRAHEr4GP0ageeBNgm9iKjNhfqccOwV+NhUlm99NU1NLiYheJuSDtZaAya760Gpu0th+4UauAvh",
+	"O2YclJBacEmhltJ2P0ccWCs9LYeBayS792pBQ8jqQKuDgtSGI5TWW2vmCdV60vdK6KtXUHKQGpSUgcsM",
+	"SsomasIoR5QfO6LQdaSKP1CtlxwHUiVZiPjrJSTRQDQUgHmrRnx/zaj5YhPqOjYkwWD6Vn9ZXe51UsQw",
+	"zsIOPaySsBezsccjzDmw7yIzWwJz0PCG3tqlPFAxnFJX3ttAkOsleiHIN9/BZtpy20M7g4E3DLLeVsl6",
+	"kixLsrKrmVyNVVmJcbuf5T+tsrLXzAkVxxkMXAM7GgxcpVSfayZQkojdzAOqM7E3RNrrVg8GertVCdgK",
+	"rYtum1byenXa9Xd2Sd24YD9cjIOcPsjp/VjbFDCbAhHLi+rKFjsRDFM+A1bdtfrUjDAk8O7SND65gwYM",
+	"tfcYHgOvG3jdwOvW2ahWzL/5cSsnhEXgY4bm36bAHJgu73HSXpCJL19X07T/jfxdB+rxO8jy1PafBb6/",
+	"+Yo6auqB4Q0M704wPEYhEsiBkM2/qdhDhf4x28MRn82/uawQ9ssc6Cb05ZjebshAKsDVzO9ID9DsT0/X",
+	"lwWukz8dYcJuhDsZ+AzcaePcaUtZzQ1kEzAHJh8CJSZFumbCieUyINOLgDmYOmgKDCyXroZ1NCQMrF1O",
+	"uqkonSlhwj3ysAV9Yliq+qYQzgl1nsp3P8fKyJi+eKGJSVX8UMBERUcZYme6yagP6pmSqJ215lMopBjC",
+	"bIYwm/JIa4Ue2W4Jqi4Gjwq+qHhc76ibozjs7a7pcHrjGghD6M3ALwatb2uyTBRlKn73FvtAOaYOngJF",
+	"DvhAKMd+SWBODSNsFt92P+s/FqJzCreyTnTRhYhQRBnMgAG9Vk0dTN6q0U130CsukE3Sr89FBJ6nKpmF",
+	"msj4jmqtd6bnPiM2coCDuBZq61PgAlyg6FzNhqkt50JPvcA6BzZGl4TZyAYWh6HPgvNIBWait+9fv0bX",
+	"EZt/s87NG3fQwbkgF4B+J+ABugiYK19I5eMGcJdABDAPiNCVW6YeEAl0ZVtEGiRnUzW7jX44J9RGZuEM",
+	"dBO/H+X6LXf+TU44GpeGNq39ujkyBzmENw0sfwhvWmg5UcqymgKeWvDW6oinDVL8+vW1of3ELYx+itE3",
+	"ZMGMeKrGxDmmASXybBl6ZQMVRMy/LvarbKFdtRIqdi03KclZrowdhKF3ZVQSM/Z7uiPXpr4pWJ3AEGM1",
+	"3M6DQra2GCuphSml5DVMgXJdp5XQOA/WcEkpC6D5V6morEMz242TLdtY258lY7eDjW5VLZ8YOIP1+S6U",
+	"8flFoswnMUvqZZkSy+CBA+g6QgcR51gXa2WJuaIkwfOF8qdF1FlaHLIJDz18NdHOms/VlUC00K1HSy40",
+	"CEW1hJ2B1BB5PkhFg1S0Tr76FC4Cdh05UhY6oNdAHKBKUNK1P3Q1kIX6sSuThma6PGIbYehFPHSQhRZY",
+	"loLN1SAJ3QVJKKXYuLgoncL1/JsDWdFnbUYgBjzwotiDW0qzx3LIBXxXNtPjdNsDhd0mu+mBJ0ytXayd",
+	"hzElTF491z7Mc0GoAKbVhQ43XTe64WTqEeq0uelO4qHDTbdAjQY2w1V3F666g6kDHhABAtCUBF7gKG8H",
+	"egncci+lZs/Wd9EJ4oNHKFQSbOIWPI1H3lJ6rYg+JdTyIhueAyVgl4ehzrDHYbwYz7pODhBDe2ABd4EF",
+	"/A5EeCBJXbk8Y+E3os4YyaudUSzIxTV2PWMPnEXUdoGdR3S26AqNi/Bz6MgePGw1Kal6yC0Oj1+rEC2h",
+	"M1DsECdeHtugaKfUXP+OCegfFm4qnd65qHC57yEofGAOg7V9y4LCJWGWxH1XcLk6W7pimbufQ5231qIe",
+	"47qZYZxBN4QsDwxpCFkuo/umCOUGLlATnbwp0l67ijCEJt/G0GSF3UVdu1lyry7L+N3dVWuS8Yf4mOGC",
+	"HCT29fO20tKMywvt7UMI1d24mQjC74Q1DlGEA5ccuOSmHLXZyEEbOHrHBK8PIVwB93QJMMwsl7Rxzfyc",
+	"GbwV3HO7GiNnQTQEEt4N12rkgDv/hxEH0CGhgs2/On3UuCYHTIJWg9TSngSHZloDwxiEnC0rXE0Fw85a",
+	"3DdZWWb3s5twgdaOnS1jsikfGxxCA5MbHEJVvGS9LqFtZgqb02YGmr1V3qSYNFbuTxquyK1SW4YLetBC",
+	"Bi2kN3sEps2rq1VDKPbbGFPfqmGDGbWUGUrgDBbUwYK6Ogvq4PJtTXiD3XRgE4PEcnfspkpgMZ8V/be2",
+	"mG4PU02Z12AsHTjbYCy9GWPplvKDjagrA6UOJtLhTtwSvWS4jAc1Y1AzbtgwalqMWHXtDnTd/qPM0DtY",
+	"aiDZvYbGwOIGFjewuPWxuGvwqKlneB1x7PtAUxv0EZt/1Z2Rcn3mLsFyOXhZjhhXS+/GFRX7aOxd8Gsy",
+	"aruKIZV22I2mkqp/IdQeFdlWtuJZ3Gk3jGuawoVkXeMRhIQHdmnj3fopX9VPuEzv4XO9m8XVUyPeM3lo",
+	"Qj4RWFbEFPuO93Rm627F+kOYJuIKYpEQq0374E+BcZeE5icqD1j9CVRg1Up+SoIzK7gAhp2NtyWOMXDw",
+	"wt0FL9wLbLkzpno/AKHA0QE9B8YXtOMantfOFxej1R0U8+KtD0WlBgYwSIXbJRUm/A8FiiCw7g4ITNXH",
+	"NVyvxPu2pAy4+zn+s5XPbQPM89dkPYMbbWBggxutwCdeAzBAlFiuQPkOuikHAd0cvCufqHatbZjsN6FV",
+	"DPR4q5xlKXJH1EbEZRC3sQd5OV5i1+ujKrS+Gncx58CazSYH6bBtuSJXXEn+NyJcm+FLuj3F5BOgD6aC",
+	"O9Y7STIDnBSQh7R/ZFkV6qVNBwmefWfi7+otDQmkBlPDwEAGU8N2qRCnVyHhWmf4gBnBVBSMDqofr+Kt",
+	"L5JOvQjYTMpAy9seGIQBl782VXw6zg7cIi/UOkWZZM9D+aY7Ictkcbx3p+t6qSVFqTvo8kg3P+QUDdQ/",
+	"CCJbJYikxFni2KhjfC2li93PLCX/Nu6NjbDKDEsaXBwDvxpcHDVsoSlZqA2TqHZr3AC5b0Z3GCjxVjk3",
+	"Mghf9GG0FP+rM4K+4yttS7SF4TIdhP9B+F+G6ZU25ugp/3PVDbfSrhg3y1X4fwtC2/+ujS/38afXQB3h",
+	"jp7s7+2NRz6h8ed7rUPZKwPNkzD5GfaJp+4PE0jOg4ipP2iQhplvOj7cHOVgJh3aEZf2/JHndi4ugQhE",
+	"seWiX1W0CB2jd0zIf3Q3fvnXC4nfRP6Vthanyv/xNhDkGijiUUHxOJFfdAss0URT7/I4MWNucQPytlym",
+	"lrQVGFQ+z5p5iJpo4CEDDynlIYYc1+SYOYlv0bvmlNEbHxwyA48YdLKt0sk0Ya7OGWNEnt3P+o9WPpi1",
+	"c0XDfQbfy8CaBt9LBQdYr99lgyS+fuVhaHZ+Cz0uBs1X7m35Di+vLRD/hytzkOYHab4vk1upd2VBoN91",
+	"A88m1Km3a/4cD9oOzrhVId8GNoMRcmg2sTrbokGqQRJpQ3qDJXJgFIPsckvaTaxectn9bP5qZZ/cLs4a",
+	"c7DBmjmwt8Ga2bfnxHLmzK3lCBvQWgZK/S56Tixt+Lzzt+I2KCfDZTzoGoOuscqeE62UDfkysCJGxJVi",
+	"eSfAJS4/C4JzAqMnf3yUHIIDu4h5YsS80ZPRLg7J7sW+4h9mvs9xtKQJXgXFi+LvTLxq9rs0XjX7bbrq",
+	"7JcmyDX7XVLAI/PdicC+P8WRn/1S9d7IfDZxsdmv3oBNit8wJ/eUDpr98vHL/x8AAP//",
+}
+
+// decodeSpec returns the embedded OpenAPI spec as raw JSON bytes,
+// after base64-decoding and flate-decompressing the embedded blob.
+func decodeSpec() ([]byte, error) {
+	encoded := strings.Join(swaggerSpec, "")
+	compressed, err := base64.StdEncoding.DecodeString(encoded)
+	if err != nil {
+		return nil, fmt.Errorf("error base64 decoding spec: %w", err)
+	}
+	zr := flate.NewReader(bytes.NewReader(compressed))
+	var buf bytes.Buffer
+	if _, err := buf.ReadFrom(zr); err != nil {
+		return nil, fmt.Errorf("read flate: %w", err)
+	}
+	if err := zr.Close(); err != nil {
+		return nil, fmt.Errorf("close flate reader: %w", err)
+	}
+
+	return buf.Bytes(), nil
+}
+
+var rawSpec = decodeSpecCached()
+
+// a naive cache of the decoded OpenAPI spec
+func decodeSpecCached() func() ([]byte, error) {
+	data, err := decodeSpec()
+	return func() ([]byte, error) {
+		return data, err
+	}
+}
+
+// Constructs a synthetic filesystem for resolving external references when loading openapi specifications.
+func PathToRawSpec(pathToFile string) map[string]func() ([]byte, error) {
+	res := make(map[string]func() ([]byte, error))
+	if len(pathToFile) > 0 {
+		res[pathToFile] = rawSpec
+	}
+
+	return res
+}
+
+// GetSpec returns the OpenAPI specification corresponding to the generated
+// code in this file. External references in the spec are resolved through
+// PathToRawSpec; externally-referenced files must be embedded in their
+// corresponding Go packages (via the import-mapping feature). URL-based
+// external refs are not supported.
+func GetSpec() (swagger *openapi3.T, err error) {
+	resolvePath := PathToRawSpec("")
+
+	loader := openapi3.NewLoader()
+	loader.IsExternalRefsAllowed = true
+	loader.ReadFromURIFunc = func(loader *openapi3.Loader, url *url.URL) ([]byte, error) {
+		pathToFile := url.String()
+		pathToFile = path.Clean(pathToFile)
+		getSpec, ok := resolvePath[pathToFile]
+		if !ok {
+			err1 := fmt.Errorf("path not found: %s", pathToFile)
+			return nil, err1
+		}
+		return getSpec()
+	}
+	var specData []byte
+	specData, err = rawSpec()
+	if err != nil {
+		return
+	}
+	swagger, err = loader.LoadFromData(specData)
+	if err != nil {
+		return
+	}
+	return
+}
+
+// GetSpecJSON returns the raw JSON bytes of the embedded OpenAPI
+// specification: decompressed but not unmarshaled. External references
+// are not resolved here; the bytes are the spec exactly as embedded by
+// codegen. The result is cached at package init time, so repeated calls
+// are cheap.
+func GetSpecJSON() ([]byte, error) {
+	return rawSpec()
+}
+
+// GetSwagger returns the OpenAPI specification corresponding to the
+// generated code in this file.
+//
+// Deprecated: GetSwagger predates kin-openapi renaming openapi3.Swagger
+// to openapi3.T. Use [GetSpec] instead. This wrapper is retained for
+// backwards compatibility.
+func GetSwagger() (*openapi3.T, error) {
+	return GetSpec()
 }
