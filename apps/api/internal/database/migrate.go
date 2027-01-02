@@ -13,7 +13,9 @@ import (
 )
 
 const (
-	SchemaVersion           = sourcePaginationVersion
+	SchemaVersion           = mediaStorageVersion
+	mediaStorageVersion     = 7
+	mediaRebuildFile        = "00007_media_and_file_journal.sql"
 	sourcePaginationVersion = 6
 	dateProjectionVersion   = 5
 	assertionHistoryVersion = 4
@@ -38,8 +40,18 @@ func migrate(ctx context.Context, path string) error {
 			return fmt.Errorf("SQLite-Migration %05d: %w", rebuildVersion, classify(err))
 		}
 	}
+	if version < sourcePaginationVersion {
+		if err := migrateUpTo(ctx, path, sourcePaginationVersion); err != nil {
+			return fmt.Errorf("SQLite-Migration %05d: %w", sourcePaginationVersion, classify(err))
+		}
+	}
+	if version < mediaStorageVersion {
+		if err := runMediaRebuild(ctx, path); err != nil {
+			return fmt.Errorf("SQLite-Migration %05d: %w", mediaStorageVersion, classify(err))
+		}
+	}
 	if version < SchemaVersion {
-		if err := migrateStandard(ctx, path); err != nil {
+		if err := migrateUpTo(ctx, path, SchemaVersion); err != nil {
 			return fmt.Errorf("SQLite-Migration %05d: %w", SchemaVersion, classify(err))
 		}
 	}
@@ -136,10 +148,11 @@ func migrationProvider(pool *sql.DB) (*goose.Provider, error) {
 	}
 	return goose.NewProvider(goose.DialectSQLite3, pool, directory,
 		goose.WithDisableGlobalRegistry(true),
-		goose.WithExcludeNames([]string{rebuildFile}),
+		goose.WithExcludeNames([]string{rebuildFile, mediaRebuildFile}),
 		goose.WithGoMigrations(
 			goose.NewGoMigration(rebuildVersion, &goose.GoFunc{RunTx: rebuild}, nil),
 			goose.NewGoMigration(dateProjectionVersion, &goose.GoFunc{RunTx: projectHistoricalDates}, nil),
+			goose.NewGoMigration(mediaStorageVersion, &goose.GoFunc{RunTx: rebuildMedia}, nil),
 		),
 	)
 }
@@ -161,7 +174,30 @@ func runRebuild(ctx context.Context, path string) error {
 	return err
 }
 
-func migrateStandard(ctx context.Context, path string) error {
+func runMediaRebuild(ctx context.Context, path string) error {
+	pool, err := openPool(path, "rw", 1, false)
+	if err != nil {
+		return err
+	}
+	defer pool.Close()
+
+	provider, err := migrationProvider(pool)
+	if err != nil {
+		return err
+	}
+	if _, err := provider.UpTo(ctx, mediaStorageVersion); err != nil {
+		return err
+	}
+	// Re-open with foreign_keys enabled to verify full referential integrity after rebuild.
+	checkPool, err := openPool(path, "ro", 1, true)
+	if err != nil {
+		return err
+	}
+	defer checkPool.Close()
+	return integrityCheck(ctx, checkPool, "PRAGMA integrity_check")
+}
+
+func migrateUpTo(ctx context.Context, path string, target int64) error {
 	pool, err := openPool(path, "rw", 1, true)
 	if err != nil {
 		return err
@@ -171,10 +207,34 @@ func migrateStandard(ctx context.Context, path string) error {
 	if err != nil {
 		return err
 	}
-	if _, err := provider.UpTo(ctx, SchemaVersion); err != nil {
+	if _, err := provider.UpTo(ctx, target); err != nil {
 		return err
 	}
 	return integrityCheck(ctx, pool, "PRAGMA integrity_check")
+}
+
+func rebuildMedia(ctx context.Context, tx *sql.Tx) error {
+	data, err := migrations.ReadFile("migrations/" + mediaRebuildFile)
+	if err != nil {
+		return err
+	}
+	up, _, hasDown := strings.Cut(string(data), "\n-- +goose Down\n")
+	_, body, hasBegin := strings.Cut(up, "\nPRAGMA foreign_keys = OFF;\nBEGIN IMMEDIATE;")
+	body, hasEnd := strings.CutSuffix(strings.TrimSpace(body), "COMMIT;\nPRAGMA foreign_keys = ON;")
+	if !hasDown || !hasBegin || !hasEnd {
+		return errors.New("Transaktionsgrenzen der eingebetteten Medienmigration stimmen nicht")
+	}
+	var foreignKeys int
+	if err := tx.QueryRowContext(ctx, "PRAGMA foreign_keys").Scan(&foreignKeys); err != nil {
+		return err
+	}
+	if foreignKeys != 0 {
+		return errors.New("Medientabellenumbau benötigt einen isolierten Migrationszugriff")
+	}
+	if _, err := tx.ExecContext(ctx, body); err != nil {
+		return err
+	}
+	return integrityCheck(ctx, tx, "PRAGMA integrity_check")
 }
 
 func rebuild(ctx context.Context, tx *sql.Tx) error {
@@ -276,6 +336,29 @@ func checkSchemaObjects(ctx context.Context, db schemaReader, version int) error
 		}
 		if count != 2 {
 			return fmt.Errorf("%w: Quellenindizes fehlen", ErrIncompatible)
+		}
+	}
+	if version >= mediaStorageVersion {
+		query = "SELECT count(*) FROM sqlite_schema WHERE type = 'table' AND name = 'file_journal'"
+		if err := db.QueryRowContext(ctx, query).Scan(&count); err != nil {
+			return err
+		}
+		if count != 1 {
+			return fmt.Errorf("%w: Dateijournal fehlt", ErrIncompatible)
+		}
+		query = "SELECT count(*) FROM sqlite_schema WHERE type = 'index' AND name IN ('media_links_one_primary_portrait','media_by_checksum','file_journal_pending')"
+		if err := db.QueryRowContext(ctx, query).Scan(&count); err != nil {
+			return err
+		}
+		if count != 3 {
+			return fmt.Errorf("%w: Medienindizes fehlen", ErrIncompatible)
+		}
+		query = "SELECT count(*) FROM sqlite_schema WHERE type = 'trigger' AND name IN ('media_supersedes_no_cycle_insert','media_supersedes_no_cycle_update')"
+		if err := db.QueryRowContext(ctx, query).Scan(&count); err != nil {
+			return err
+		}
+		if count != 2 {
+			return fmt.Errorf("%w: Mediennachfolge-Trigger fehlen", ErrIncompatible)
 		}
 	}
 	return nil

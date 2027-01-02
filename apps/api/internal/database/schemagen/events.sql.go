@@ -16,6 +16,7 @@ WITH blockers AS (
     UNION SELECT 'report_group', g.id FROM report_groups g WHERE g.project_id = ?1 AND g.event_id = ?2
     UNION SELECT 'citation', c.context_citation_id FROM citation_context c WHERE c.project_id = ?1 AND c.event_id = ?2
     UNION SELECT 'note', n.linked_note_id FROM note_links n WHERE n.project_id = ?1 AND n.event_id = ?2
+    UNION SELECT 'media', m.linked_media_id FROM media_links m WHERE m.project_id = ?1 AND m.event_id = ?2
     UNION SELECT 'external_identifier', x.id FROM external_identifiers x WHERE x.project_id = ?1 AND x.event_id = ?2
 )
 SELECT kind, id FROM blockers ORDER BY kind, id LIMIT 51

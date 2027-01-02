@@ -51,6 +51,7 @@ UNION SELECT 'assertion', assertion_id FROM parentage_family_context AS parentag
 UNION SELECT 'event', id FROM events AS events_ref WHERE events_ref.project_id = sqlc.arg(project_id) AND events_ref.family_id = sqlc.arg(family_id)
 UNION SELECT 'citation', context_citation_id FROM citation_context AS citation_context_ref WHERE citation_context_ref.project_id = sqlc.arg(project_id) AND citation_context_ref.family_id = sqlc.arg(family_id)
 UNION SELECT 'note', linked_note_id FROM note_links AS note_links_ref WHERE note_links_ref.project_id = sqlc.arg(project_id) AND note_links_ref.family_id = sqlc.arg(family_id)
+UNION SELECT 'media', linked_media_id FROM media_links AS media_links_ref WHERE media_links_ref.project_id = sqlc.arg(project_id) AND media_links_ref.family_id = sqlc.arg(family_id)
 UNION SELECT 'external_identifier', id FROM external_identifiers AS external_identifiers_ref WHERE external_identifiers_ref.project_id = sqlc.arg(project_id) AND external_identifiers_ref.family_id = sqlc.arg(family_id)
 UNION SELECT 'episode', ep.id FROM partnership_episodes ep
 WHERE ep.project_id = sqlc.arg(project_id) AND ep.family_id = sqlc.arg(family_id) AND (

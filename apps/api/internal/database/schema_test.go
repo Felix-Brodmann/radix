@@ -272,7 +272,10 @@ func TestStage40AuditRefinements(t *testing.T) {
 	}
 	expect(t, upgradeDB, 0, "SELECT count(*) FROM persons WHERE id=?", pFocus)
 
-	// 5. F-06: Deterministic portrait projection (available image MIME only, project-scoped, lowest media UUID).
+	// 5. F-06 & S-04: Portrait projection (available image MIME only, project-scoped, primary portrait then lowest media UUID).
+	if _, err := upProv.Up(ctx); err != nil {
+		t.Fatalf("Up() to latest schema: %v", err)
+	}
 	mForeign, mPending, mPDF, mFirstImg, mSecondImg := id(440), id(441), id(442), id(443), id(444)
 	exec(t, upgradeDB, `INSERT INTO media(project_id,id,original_filename,mime_type,byte_size,storage_path,state) VALUES
 		(?,?,'foreign.jpg','image/jpeg',100,?,'available')`, projB, mForeign, "media/"+projB+"/"+mForeign)

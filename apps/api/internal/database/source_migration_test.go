@@ -51,7 +51,7 @@ func TestUpgradeSourcePaginationIndexes(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		scalar(t, store.reader, "SELECT max(version_id) FROM goose_db_version", sourcePaginationVersion)
+		scalar(t, store.reader, "SELECT max(version_id) FROM goose_db_version", SchemaVersion)
 		scalar(t, store.reader, "SELECT count(*) FROM goose_db_version WHERE version_id=6", 1)
 		scalar(t, store.reader, "SELECT name FROM pragma_index_list('citations') WHERE name='citations_by_source_id'", "citations_by_source_id")
 		scalar(t, store.reader, "SELECT name FROM pragma_index_list('evidence') WHERE name='evidence_by_citation_assertion'", "evidence_by_citation_assertion")

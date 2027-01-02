@@ -21,12 +21,17 @@ import (
 
 	"radix.local/api/internal/auth"
 	"radix.local/api/internal/database"
+	"radix.local/api/internal/media"
+	"radix.local/api/internal/storage"
 )
 
 const projectCollection = "/api/v1/trees"
 
 type projectFixture struct {
+	root  *os.Root
 	store *database.Store
+	blobs *storage.LocalFSAdapter
+	media *media.Service
 	sql   *sql.DB
 	actor string
 }
@@ -47,6 +52,17 @@ func openProjectFixture(t *testing.T) projectFixture {
 	if err != nil {
 		t.Fatal(err)
 	}
+	blobs, err := storage.OpenLocalFS(root, "blobs")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = blobs.Close() })
+	spool, err := media.OpenSpool(root, media.DefaultMaxConcurrentUploads, media.DefaultMaxSpoolBytes)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = spool.Close() })
+	mediaSvc := media.NewService(store, blobs, spool, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	dsn := url.URL{Scheme: "file", Path: filepath.Join(root.Name(), database.Filename),
 		RawQuery: "mode=rw&_pragma=foreign_keys(1)&_pragma=busy_timeout(500)"}
 	db, err := sql.Open("sqlite", dsn.String())
@@ -54,13 +70,13 @@ func openProjectFixture(t *testing.T) projectFixture {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = db.Close() })
-	return projectFixture{store: store, actor: actor, sql: db}
+	return projectFixture{root: root, store: store, blobs: blobs, media: mediaSvc, actor: actor, sql: db}
 }
 
 func (f projectFixture) authenticated(t *testing.T, actor string) (http.Handler, *http.Cookie) {
 	t.Helper()
 	session := auth.NewLocalSession(actor, time.Now)
-	handler := LocalHandler(testHost, session, testAssets(), slog.New(slog.NewTextHandler(io.Discard, nil)), f.store)
+	handler := LocalHandler(testHost, session, testAssets(), slog.New(slog.NewTextHandler(io.Discard, nil)), f.store, f.media)
 	out := testRequest(handler, http.MethodGet, "/auth/local?token="+session.IssueLaunch(), nil, nil, nil)
 	if out.Code != http.StatusSeeOther || len(out.Result().Cookies()) != 1 {
 		t.Fatal("local session bootstrap failed")
@@ -296,24 +312,34 @@ func TestProjectRouterRolesCountsAndDeletion(t *testing.T) {
 		t.Fatal("missing same-project focus")
 	}
 
-	media := projectID(25)
-	f.exec(t, "INSERT INTO media(project_id,id,original_filename,mime_type,storage_path) VALUES (?,?,'fiktiv.png','image/png',?)",
-		id, media, "media/"+id+"/"+media)
+	mediaID := projectID(25)
+	otherMediaID := projectID(26)
+	mediaKey := "media/" + id + "/" + mediaID
+	otherMediaKey := "media/" + other + "/" + otherMediaID
+	f.exec(t, "INSERT INTO media(project_id,id,original_filename,mime_type,byte_size,storage_path,state) VALUES (?,?,'fiktiv.png','image/png',4,?,'available')",
+		id, mediaID, mediaKey)
+	f.exec(t, "INSERT INTO media(project_id,id,original_filename,mime_type,byte_size,storage_path,state) VALUES (?,?,'fremd.png','image/png',4,?,'available')",
+		other, otherMediaID, otherMediaKey)
+	for _, key := range []string{mediaKey, otherMediaKey} {
+		if _, err := f.blobs.Put(t.Context(), key, strings.NewReader("test"), storage.PutOptions{
+			Size: 4, ContentType: "image/png", SHA256: "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08", IfNotExists: true,
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
 	deletion := headersForOperation(0, "3")
 	deletion.Set("Confirm-Project-Deletion", "delete")
-	out := testRequest(owner, "DELETE", path, nil, deletion, cookie)
-	checkProblem(t, out, 409, ProblemCodeDeleteBlocked)
-	if p := parseResponse[Problem](t, out, 409); p.Blockers == nil || !reflect.DeepEqual(*p.Blockers, []ResourceRef{{Id: media, Kind: "media"}}) {
-		t.Fatalf("missing media blocker: %+v", p)
-	}
-	f.count(t, 1, "SELECT count(*) FROM media WHERE project_id=?", id)
-	f.count(t, 3, "SELECT count(*) FROM audit_log WHERE project_id=?", id)
-	f.exec(t, "DELETE FROM media WHERE project_id=?", id)
-
 	if out := testRequest(owner, "DELETE", path, nil, deletion, cookie); out.Code != 204 {
-		t.Fatalf("project cascade failed: %d %s", out.Code, out.Body)
+		t.Fatalf("journal-backed project cascade with media failed: %d %s", out.Code, out.Body)
 	}
-	for _, table := range []string{"persons", "families", "events", "places", "sources", "notes", "person_redirects", "project_members", "audit_log"} {
+	if _, err := f.blobs.Stat(t.Context(), mediaKey); err == nil {
+		t.Fatal("deleted project's media blob survived project deletion")
+	}
+	if _, err := f.blobs.Stat(t.Context(), otherMediaKey); err != nil {
+		t.Fatalf("other project's media blob was affected by project deletion: %v", err)
+	}
+	f.count(t, 1, "SELECT count(*) FROM file_journal WHERE project_id=? AND op='delete_prefix' AND state='done'", id)
+	for _, table := range []string{"persons", "families", "events", "places", "sources", "notes", "media", "person_redirects", "project_members", "audit_log"} {
 		f.count(t, 0, "SELECT count(*) FROM "+table+" WHERE project_id=?", id)
 	}
 	f.count(t, 1, "SELECT count(*) FROM persons WHERE project_id=?", other)

@@ -13,6 +13,7 @@ import (
 
 	"radix.local/api/internal/auth"
 	"radix.local/api/internal/database"
+	"radix.local/api/internal/media"
 )
 
 const apiPrefix = "/api/v1"
@@ -24,7 +25,11 @@ type localHandler struct {
 	logger  *slog.Logger
 }
 
-func LocalHandler(host string, session *auth.LocalSession, assets fs.FS, logger *slog.Logger, store *database.Store) http.Handler {
+func LocalHandler(host string, session *auth.LocalSession, assets fs.FS, logger *slog.Logger, store *database.Store, mediaSvc ...*media.Service) http.Handler {
+	var svc *media.Service
+	if len(mediaSvc) > 0 {
+		svc = mediaSvc[0]
+	}
 	local := localHandler{host: host, origin: "http://" + host, session: session, logger: logger}
 	api := chi.NewRouter()
 	api.NotFound(func(w http.ResponseWriter, _ *http.Request) { notFound.write(w) })
@@ -36,10 +41,10 @@ func LocalHandler(host string, session *auth.LocalSession, assets fs.FS, logger 
 		}
 		writeMethodNotAllowed(w, allowed...)
 	})
-	HandlerWithOptions(projectServer{store: store}, ChiServerOptions{
+	HandlerWithOptions(projectServer{store: store, media: svc}, ChiServerOptions{
 		BaseURL:          apiPrefix,
 		BaseRouter:       api,
-		Middlewares:      []MiddlewareFunc{operationTransport(store != nil)},
+		Middlewares:      []MiddlewareFunc{operationTransport(store != nil, svc != nil)},
 		ErrorHandlerFunc: writeBindingError,
 	})
 

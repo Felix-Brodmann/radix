@@ -8,6 +8,8 @@ import (
 	"strings"
 
 	"radix.local/api/internal/database"
+	"radix.local/api/internal/media"
+	"radix.local/api/internal/storage"
 )
 
 type problem struct {
@@ -93,6 +95,21 @@ func writeOperationError(w http.ResponseWriter, err error) {
 		sessionRequired.write(w)
 	case errors.Is(err, database.ErrPermissionDenied):
 		problem{http.StatusForbidden, ProblemCodePermissionDenied, "Projektrolle reicht nicht aus"}.write(w)
+	case errors.Is(err, media.ErrPayloadTooLarge):
+		bodyTooLarge.write(w)
+	case errors.Is(err, media.ErrUnsupportedMediaType):
+		unsupportedMediaType.write(w)
+	case errors.Is(err, media.ErrInvalidMedia):
+		problem{http.StatusUnprocessableEntity, ProblemCodeInvalidMedia, "Mediendatei ist ungültig oder beschädigt"}.write(w)
+	case errors.Is(err, media.ErrInvalidFilename):
+		invalidRequest.write(w)
+	case errors.Is(err, media.ErrMediaUnavailable):
+		problem{http.StatusConflict, ProblemCodeMediaUnavailable, "Mediendatei ist im Speicher nicht verfügbar"}.write(w)
+	case errors.Is(err, media.ErrSpoolBusy), errors.Is(err, storage.ErrTransient):
+		w.Header().Set("Retry-After", "1")
+		problem{http.StatusServiceUnavailable, ProblemCodeTemporarilyUnavailable, "Medienspeicher ist vorübergehend nicht verfügbar"}.write(w)
+	case errors.Is(err, storage.ErrCanceled):
+		problem{http.StatusServiceUnavailable, ProblemCodeTemporarilyUnavailable, "Anfrage vorübergehend nicht verfügbar"}.write(w)
 	case errors.Is(err, database.ErrBusy):
 		w.Header().Set("Retry-After", "1")
 		problem{http.StatusServiceUnavailable, ProblemCodeTemporarilyUnavailable, "Datenbank ist vorübergehend belegt"}.write(w)

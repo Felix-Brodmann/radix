@@ -16,11 +16,13 @@ import (
 
 	"radix.local/api/internal/auth"
 	"radix.local/api/internal/database"
+	"radix.local/api/internal/media"
 )
 
 type projectServer struct {
 	Unimplemented
 	store *database.Store
+	media *media.Service
 }
 
 func (s projectServer) ListTrees(w http.ResponseWriter, r *http.Request, params ListTreesParams) {
@@ -141,6 +143,9 @@ func (s projectServer) DeleteTree(w http.ResponseWriter, r *http.Request, id Tre
 		string(params.ConfirmProjectDeletion)); err != nil {
 		writeOperationError(w, err)
 		return
+	}
+	if s.media != nil {
+		s.media.DrainProjectDeletes(r.Context(), id)
 	}
 	w.WriteHeader(http.StatusNoContent)
 }

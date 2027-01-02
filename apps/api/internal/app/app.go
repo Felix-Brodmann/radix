@@ -16,6 +16,8 @@ import (
 	"radix.local/api/internal/auth"
 	"radix.local/api/internal/database"
 	"radix.local/api/internal/httpapi"
+	"radix.local/api/internal/media"
+	"radix.local/api/internal/storage"
 )
 
 const shutdownTimeout = 5 * time.Second
@@ -55,6 +57,38 @@ func Run(ctx context.Context, config Config, version string, assets fs.FS, logge
 		return fmt.Errorf("Lokalen Akteur initialisieren: %w", err)
 	}
 
+	blobs, err := storage.OpenLocalFS(directory, "blobs")
+	if err != nil {
+		return fmt.Errorf("Lokalen Medienspeicher initialisieren: %w", err)
+	}
+	defer func() {
+		if err := blobs.Close(); err != nil {
+			logger.Error("Lokaler Medienspeicher konnte nicht geordnet geschlossen werden")
+		}
+	}()
+
+	spool, err := media.OpenSpool(directory, media.DefaultMaxConcurrentUploads, media.DefaultMaxSpoolBytes)
+	if err != nil {
+		return fmt.Errorf("Upload-Zwischenspeicher initialisieren: %w", err)
+	}
+	defer func() {
+		if err := spool.Close(); err != nil {
+			logger.Error("Upload-Zwischenspeicher konnte nicht geordnet geschlossen werden")
+		}
+	}()
+
+	mediaSvc := media.NewService(store, blobs, spool, logger)
+	if err := mediaSvc.StartupRecover(ctx); err != nil {
+		logger.Warn("Startup-Wiederherstellung des Dateijournals abgeschlossen mit Hinweisen")
+	}
+	workerCtx, stopWorker := context.WithCancel(context.Background())
+	mediaSvc.StartWorker(workerCtx)
+	defer func() {
+		stopWorker()
+		mediaSvc.Stop()
+		mediaSvc.WaitWorker()
+	}()
+
 	listener, err := new(net.ListenConfig).Listen(ctx, "tcp4", config.Listen)
 	if err != nil {
 		if errors.Is(err, syscall.EADDRINUSE) {
@@ -67,7 +101,7 @@ func Run(ctx context.Context, config Config, version string, assets fs.FS, logge
 	address := listener.Addr().String()
 	session := auth.NewLocalSession(actorID, time.Now)
 	server := &http.Server{
-		Handler:           httpapi.LocalHandler(address, session, assets, logger, store),
+		Handler:           httpapi.LocalHandler(address, session, assets, logger, store, mediaSvc),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       30 * time.Second,
 		WriteTimeout:      45 * time.Second,

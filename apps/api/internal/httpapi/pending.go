@@ -15,7 +15,7 @@ const (
 )
 
 // operationTransport applies size and format checks to matched generated routes.
-func operationTransport(projectsEnabled bool) MiddlewareFunc {
+func operationTransport(projectsEnabled, mediaEnabled bool) MiddlewareFunc {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			upload := r.Method == http.MethodPost && r.Pattern == apiPrefix+"/trees/{treeId}/media"
@@ -31,9 +31,15 @@ func operationTransport(projectsEnabled bool) MiddlewareFunc {
 				r.Body = http.MaxBytesReader(w, r.Body, limit)
 				defer r.Body.Close()
 			}
-			active := projectsEnabled && productionRoute(r.Pattern)
+			active := projectsEnabled && productionRoute(r.Pattern, mediaEnabled)
 			if r.Method == http.MethodPost || r.Method == http.MethodPut {
 				if active {
+					if upload {
+						if validMultipartHeader(w, r) {
+							next.ServeHTTP(w, r)
+						}
+						return
+					}
 					if validOperationBody(w, r, "application/json") {
 						next.ServeHTTP(w, r)
 					}
@@ -59,8 +65,14 @@ func operationTransport(projectsEnabled bool) MiddlewareFunc {
 	}
 }
 
-func productionRoute(pattern string) bool {
+func productionRoute(pattern string, mediaEnabled bool) bool {
 	switch pattern {
+	case apiPrefix + "/trees/{treeId}/media",
+		apiPrefix + "/trees/{treeId}/media/{mediaId}",
+		apiPrefix + "/trees/{treeId}/media/{mediaId}/content",
+		apiPrefix + "/trees/{treeId}/media/{mediaId}/links",
+		apiPrefix + "/trees/{treeId}/media/{mediaId}/links/{targetKind}/{targetId}":
+		return mediaEnabled
 	case apiPrefix + "/trees",
 		apiPrefix + "/trees/{treeId}",
 		apiPrefix + "/trees/{treeId}/persons",

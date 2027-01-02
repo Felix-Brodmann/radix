@@ -150,6 +150,24 @@ type Family struct {
 	Label     sql.NullString
 }
 
+type FileJournal struct {
+	ID             string
+	ProjectID      string
+	Op             string
+	Scope          string
+	ObjectKey      string
+	MediaID        sql.NullString
+	OperationID    sql.NullString
+	ExpectedSha256 sql.NullString
+	ExpectedBytes  sql.NullInt64
+	State          string
+	Attempts       int64
+	LastError      sql.NullString
+	LeaseUntil     sql.NullInt64
+	CreatedAt      int64
+	UpdatedAt      int64
+}
+
 type HistoricalDate struct {
 	ProjectID         string
 	ID                string
@@ -200,23 +218,34 @@ type MediaLink struct {
 	LinkedMediaID string
 	Segment       string
 	Label         sql.NullString
+	PageStart     sql.NullInt64
+	PageEnd       sql.NullInt64
+	IsPrimary     int64
 	PersonID      sql.NullString
+	FamilyID      sql.NullString
+	EventID       sql.NullString
 	SourceID      sql.NullString
 	CitationID    sql.NullString
 }
 
 type Medium struct {
-	ProjectID        string
-	ID               string
-	OriginalFilename string
-	Title            sql.NullString
-	MimeType         string
-	ByteSize         sql.NullInt64
-	Checksum         sql.NullString
-	RightsNote       sql.NullString
-	StoragePath      string
-	State            string
-	CreatedAt        int64
+	ProjectID         string
+	ID                string
+	OriginalFilename  string
+	Title             sql.NullString
+	MimeType          string
+	ByteSize          sql.NullInt64
+	Checksum          sql.NullString
+	RightsNote        sql.NullString
+	StoragePath       string
+	State             string
+	Origin            string
+	Width             sql.NullInt64
+	Height            sql.NullInt64
+	PageCount         sql.NullInt64
+	VerifiedAt        sql.NullInt64
+	SupersedesMediaID sql.NullString
+	CreatedAt         int64
 }
 
 type Note struct {

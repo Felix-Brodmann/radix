@@ -406,6 +406,10 @@ func TestSourceCitationDeletionProtectsNotesMediaAndContext(t *testing.T) {
 	}
 	deletion := headersForOperation(0, fmt.Sprint(a.revision))
 	deletion.Set("Confirm-Project-Deletion", "delete")
-	checkProblem(t, testRequest(a.handler, "DELETE", a.tree, nil, deletion, a.cookie), 409, ProblemCodeDeleteBlocked)
-	a.fixture.count(t, 1, "SELECT count(*) FROM citations WHERE project_id=?", a.project)
+	if out := testRequest(a.handler, "DELETE", a.tree, nil, deletion, a.cookie); out.Code != 204 {
+		t.Fatalf("journal-backed project deletion expected 204, got %d: %s", out.Code, out.Body)
+	}
+	a.fixture.count(t, 0, "SELECT count(*) FROM citations WHERE project_id=?", a.project)
+	a.fixture.count(t, 0, "SELECT count(*) FROM media WHERE project_id=?", a.project)
+	a.fixture.count(t, 1, "SELECT count(*) FROM file_journal WHERE project_id=? AND op='delete_prefix' AND state='done'", a.project)
 }

@@ -65,6 +65,14 @@ func (s *Store) withTx(ctx context.Context, readOnly bool, fn func(context.Conte
 	return transactionError(ctx, tx.Commit())
 }
 
+func (s *Store) WithRead(ctx context.Context, read func(context.Context, *schemagen.Queries) error) error {
+	return s.withTx(ctx, true, read)
+}
+
+func (s *Store) WithWrite(ctx context.Context, write func(context.Context, *schemagen.Queries) error) error {
+	return s.withTx(ctx, false, write)
+}
+
 func (s *Store) WithProjectRead(ctx context.Context, project, actor string, minimum Role,
 	read func(context.Context, *schemagen.Queries, Snapshot) error,
 ) error {
@@ -75,6 +83,51 @@ func (s *Store) WithProjectRead(ctx context.Context, project, actor string, mini
 		}
 		return read(ctx, queries, snapshot)
 	})
+}
+
+// ReserveMediaPublish runs the short Phase-1 reservation transaction for two-stage media
+// publication (ADR 0014): it checks authorization, Operation-Id replay, and the expected
+// project revision before invoking reserve to record a file_journal entry.
+// If the Operation-Id already matches a committed write, it returns (previous, true, nil)
+// without calling reserve.
+func (s *Store) ReserveMediaPublish(ctx context.Context, cmd WriteCommand,
+	reserve func(context.Context, *schemagen.Queries, Snapshot) error,
+) (WriteResult, bool, error) {
+	if !validUUID(cmd.OperationID) || cmd.Action == "" || cmd.MinimumRole < Editor || cmd.MinimumRole > Owner {
+		return WriteResult{}, false, ErrInvalidCommand
+	}
+	digest, err := cmd.Request.digest(cmd.ExpectedRevision)
+	if err != nil {
+		return WriteResult{}, false, err
+	}
+	var previous WriteResult
+	var replayed bool
+	err = s.withTx(ctx, false, func(ctx context.Context, queries *schemagen.Queries) error {
+		snapshot, err := authorizeProject(ctx, queries, cmd.ProjectID, cmd.ActorID, cmd.MinimumRole)
+		if err != nil {
+			return err
+		}
+		prev, found, err := replay(ctx, queries, cmd.ProjectID, cmd.ActorID, cmd.OperationID, cmd.Action, digest)
+		if err != nil {
+			return err
+		}
+		if found {
+			previous = prev
+			replayed = true
+			return nil
+		}
+		if err := expectRevision(snapshot.Revision, cmd.ExpectedRevision); err != nil {
+			return err
+		}
+		if snapshot.Revision >= MaxRevision {
+			return errors.New("Projekt-Revisionsbereich ausgeschöpft")
+		}
+		return reserve(ctx, queries, snapshot)
+	})
+	if err != nil {
+		return WriteResult{}, false, err
+	}
+	return previous, replayed, nil
 }
 
 func (s *Store) WithProjectWrite(ctx context.Context, cmd WriteCommand,
@@ -186,6 +239,8 @@ func (s *Store) CreateProject(ctx context.Context, actor, operation string, seed
 
 // DeleteProject implements the distinct confirmed 204 command. The project
 // cascade removes all its audit records and therefore ends their replay window.
+// Any stored objects under the project's validated media prefix are scheduled
+// atomically in file_journal (op='delete_prefix') so cleanup survives crashes.
 func (s *Store) DeleteProject(ctx context.Context, project, actor string, expected *int64, confirmation string) error {
 	return s.withTx(ctx, false, func(ctx context.Context, queries *schemagen.Queries) error {
 		snapshot, err := authorizeProject(ctx, queries, project, actor, Owner)
@@ -198,12 +253,26 @@ func (s *Store) DeleteProject(ctx context.Context, project, actor string, expect
 		if err := expectRevision(snapshot.Revision, expected); err != nil {
 			return err
 		}
-		files, err := queries.ProjectFileReferences(ctx, project)
+		if !validUUID(project) {
+			return ErrInvalidCommand
+		}
+		journalID, err := uuid.NewV7()
 		if err != nil {
 			return err
 		}
-		if len(files) != 0 {
-			return &ProjectFilesBlockDeletion{MediaIDs: files}
+		now := time.Now().UnixMilli()
+		if err := queries.InsertFileJournal(ctx, schemagen.InsertFileJournalParams{
+			ID:        journalID.String(),
+			ProjectID: project,
+			Op:        "delete_prefix",
+			Scope:     "media",
+			ObjectKey: "media/" + project + "/",
+			State:     "delete_pending",
+			Attempts:  0,
+			CreatedAt: now,
+			UpdatedAt: now,
+		}); err != nil {
+			return err
 		}
 		removed, err := queries.DeleteProjectRecord(ctx, schemagen.DeleteProjectRecordParams{
 			ProjectID: project, ExpectedRevision: snapshot.Revision,

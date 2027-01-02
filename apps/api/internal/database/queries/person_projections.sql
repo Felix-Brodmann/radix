@@ -114,11 +114,17 @@ WHERE e.project_id = sqlc.arg(project_id) AND e.kind IN ('birth', 'death')
     AND e.person_id IN (SELECT value FROM json_each(sqlc.arg(ids)));
 
 -- name: PersonPortraitPage :many
-SELECT l.person_id, CAST(min(m.id) AS TEXT) AS media_id
-FROM media_links l JOIN media m ON m.project_id = l.project_id AND m.id = l.linked_media_id
-WHERE l.project_id = sqlc.arg(project_id) AND l.person_id IN (SELECT value FROM json_each(sqlc.arg(ids)))
-    AND m.state = 'available' AND m.mime_type IN ('image/jpeg', 'image/png', 'image/webp', 'image/tiff')
-GROUP BY l.person_id;
+WITH ranked AS (
+    SELECT l.person_id, m.id AS media_id,
+           row_number() OVER (PARTITION BY l.person_id ORDER BY l.is_primary DESC, m.id) AS pos
+    FROM media_links l
+    JOIN media m ON m.project_id = l.project_id AND m.id = l.linked_media_id
+    WHERE l.project_id = sqlc.arg(project_id)
+      AND l.person_id IN (SELECT value FROM json_each(sqlc.arg(ids)))
+      AND m.state = 'available'
+      AND m.mime_type IN ('image/jpeg', 'image/png', 'image/webp', 'image/tiff')
+)
+SELECT person_id, media_id FROM ranked WHERE pos = 1;
 
 -- name: ResearchAssertionsByID :many
 SELECT * FROM assertions
