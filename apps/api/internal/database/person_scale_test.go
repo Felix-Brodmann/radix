@@ -99,6 +99,16 @@ func TestProductionPersonQueryPlans(t *testing.T) {
 					showPlan(t, db, statements[name], args...)
 				}
 			}
+			args := []any{sql.Named("project_id", project), sql.Named("prefix", "gruppe 04"), sql.Named("prefix_end", "gruppe 05"),
+				sql.Named("after_id", ""), sql.Named("page_size", 31)}
+			count, median := medianQuery(t, db, statements["SearchPersonNames"], args...)
+			if count != min(31, size/20) {
+				t.Fatalf("global name candidates: %d rows", count)
+			}
+			t.Logf("global name candidates: %d rows, median %s", count, median.Round(time.Microsecond))
+			if size == sizes[len(sizes)-1] {
+				showPlan(t, db, statements["SearchPersonNames"], args...)
+			}
 			integrity(t, db)
 		})
 	}

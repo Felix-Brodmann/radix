@@ -30,9 +30,9 @@ Ziel der ersten produktiven Version (Abschluss nach Etappe 7) ist eine **zuverl�
 
 **Leitprinzip:** Vertikale, unabhängig testbare Schnitte (`HTTP → Fachlogik → SQLite → Integrationstest`). Erst wenn das erste vollständige Grundgerüst läuft, werden Domänen vertikal ergänzt.
 
-**Gemeinsamer Start:** Ab Etappe **4.1** liefert das einzelne CGO-freie Go-Binary den eingebetteten React-Produktions-Build und die lokale Sitzung auf `127.0.0.1` aus. Etappe **4.3** ergänzt die erste echte Projekt-CRUD-API. Die Migration der Oberfläche auf REST 1.0.0 folgt in Etappe **5**.
+**Gemeinsamer Start:** Ab Etappe **4.1** liefert das einzelne CGO-freie Go-Binary den eingebetteten React-Produktions-Build und die lokale Sitzung auf `127.0.0.1` aus. Etappe **4.3** ergänzt die erste echte Projekt-CRUD-API. Die Migration der Oberfläche auf REST 1.1.0 folgt in Etappe **5**.
 
-### Übersicht der abgeglichenen Implementierungsabschnitte (exakt 120 REST-Operationen)
+### Übersicht der abgeglichenen Implementierungsabschnitte (ursprünglicher Vertrag mit 120 Operationen)
 
 | Schritt | Titel | MVP | Opt. | MVP+ | Et. 8 | Summe | Status / Meilenstein |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | --- |
@@ -48,11 +48,11 @@ Ziel der ersten produktiven Version (Abschluss nach Etappe 7) ist eine **zuverl�
 | **4.7b** | *Optional / MVP+:* Archive, Aufbewahrungen & Befundgruppen | 0 | 0 | 15 | 0 | **15** | `repositories` (5), `holdings` (5), `report-groups` (5) |
 | **4.8.1** | Storage-Architektur, Medienkonzept, ADRs & Machbarkeitsproben | 0 | 0 | 0 | 0 | **0** | Freigegeben (ADR 0013/0014, S-01–S-04, A-01–A-04; A-05 zurückgestellt). |
 | **4.8.2** | Produktive Forschungsnotizen | 5 | 0 | 0 | 0 | **5** | Freigegeben. 5 Notiz-Operationen auf Schema 6 (81 Ops gesamt, 8 Zieltypen, Cursor-Pagination). |
-| **4.8.3** | Lokaler Dateispeicher, Medienverwaltung & Dateijournal | 9 | 1 | 0 | 0 | **10** | Freigegeben. `LocalFSAdapter`, `file_journal`, Migration `00007`, OpenAPI `1.1.0` (91 Ops gesamt). |
+| **4.8.3** | Lokaler Dateispeicher, Medienverwaltung & Dateijournal | 9 | 0 | 0 | 0 | **9** | Freigegeben. `LocalFSAdapter`, `file_journal`, Migration `00007`, OpenAPI `1.1.0` (91 Ops gesamt). |
 | **4.8.4** | S3-Adapter (AWS SDK v2) & produktive S3-Integration (SeaweedFS) | 0 | 0 | 0 | 0 | **0** | Zur Abnahme. `S3Adapter`, Storage-Switch-Guard, SeaweedFS-4.60-Compose, Live-Vertrags-/Crash-/Release-Nachweis. |
-| **4.8.5** | Gesamtabnahme Etappe 4.8 | 0 | 0 | 0 | 0 | **0** | End-to-End-Abnahme (Desktop lokal + S3), Skalierung, Sicherheit, `govulncheck`. |
+| **4.8.5** | Gesamtabnahme Etappe 4.8 | 0 | 0 | 0 | 0 | **0** | Freigegeben. End-to-End-Abnahme lokal und mit SeaweedFS. |
 | **4.9** | *Nachgelagert / MVP+:* Personenmerges, Alt-IDs & Owner-Auditansicht | 0 | 0 | 4 | 0 | **4** | Merge-Preview/Commit, `resolvePerson`, `listProjectActivity` |
-| **4.10** | Stammbaum-Graph, Globale Suche, Benchmarks & Backend-Abnahme | 2 | 0 | 0 | 0 | **2** | **Backend-Abnahme für Etappe 5 (88 MVP + 4 Opt. = 92 Ops)** |
+| **4.10** | Stammbaum-Graph, Globale Suche, Benchmarks & Backend-Abnahme | 2 | 0 | 0 | 0 | **2** | **Backend-MVP vollständig (88 MVP + 4 Opt. + 1 additives Medien-HEAD = 93 produktive Ops)** |
 | **8** | *Etappe 8:* Mehrbenutzer-Mitgliederverwaltung & Owner-Transfer | 0 | 0 | 0 | 4 | **4** | Serverbetrieb (`members`, `owner-transfer`) |
 | **Gesamt** | **Vollständiger REST-Vertrag 1.0.0** | **88** | **4** | **24** | **4** | **120** | **Eindeutige 1:1-Zuordnung aller 120 Operationen** |
 
@@ -182,14 +182,14 @@ Ziel der ersten produktiven Version (Abschluss nach Etappe 7) ist eine **zuverl�
 
 #### 4.10 · Stammbaum-Graph, Globale Suche & Backend-Gesamtintegration
 - **Ziel:** Leistungsfähige Graph- und Such-Endpunkte sowie vollständige Backend-Abnahme inkl. Benchmarks.
-- **Abhängigkeiten:** 4.8 (bzw. 4.9).
+- **Abhängigkeiten:** Freigegebene Etappe 4.8.5. Etappe 4.9 bleibt zurückgestellt.
 - **Domänenkonzepte:** Begrenzter Stammbaum-Ausschnitt, Ahnenimplex, Frontier, globale Suche.
 - **Tabellen & Queries:** `preferred_parent_edges`, `partnership_episodes`, `parentage_family_context`, `traversal.sql` (oder budgetierte Go-BFS), `assertions_name_search`, `place_names_search`, Facetten-Queries.
 - **API-Operationen (2 MVP):** `getGraph`, `searchProject`.
 - **Fachlogik:** `getGraph` mit `direction`, `depth` (0..8), `maxNodes` (1..500), `includePartners`, 4.000-Zustands-Budget, 2.000-Kanten-Limit, 50.000-Kanten-/500-ms-Schutz (`422 graph_too_large`), `frontier`, `truncated`, `ancestorCountsComplete` + biologische Ahnenimplex-Zählung (sättigt bei 2); `searchProject` über 6 Facetten mit NFKD-Normalisierung und 50.000-Kandidaten-Grenze (`422 search_too_broad`).
-- **Tests:** Alle 47 `workflows.json`-Beispiele gegen den **echten** Go-Server + echtes SQLite ausführen! Star-Graph (`graph_too_large`), Ahnenimplex-Fixture, 5.000-/50.000-Personen-Messung für `GET /persons?sort=name`, `birthPlaceId`, `missingBirthDate`, `getGraph` und `searchProject`.
+- **Tests:** Alle 47 Anfragen aus `workflows.json` wurden am Release-Binary mit SQLite ausgeführt. Zurückgestellte Operationen wurden anhand ihrer derzeitigen HTTP-Transportantwort geprüft. Star-Graph (`graph_too_large`), Ahnenimplex-Fixture, 5.000-/50.000-Personen-Messung für `GET /persons?sort=name`, `birthPlaceId`, `missingBirthDate`, `getGraph` und `searchProject`.
 - **Abnahmekriterien:** Vollständige Etappe-4-Abnahme gemäß `projekt-kontext.md` §9 (neues Datenverzeichnis, Neustart-Persistenz, alle MVP-Endpunkte vertragskonform, Sicherheits- & Performance-Suite grün).
-- **Commit-Meilenstein:** `feat(api): implement bounded graph traversal, global search and full backend integration suite`.
+- **Abschluss und Übergabe:** [Backend-Abschluss 4.10](stage-4.10-acceptance.md) · [Unteretappen und Abnahmekriterien für Etappe 5](../rest-api-migration.md#umsetzungsreihenfolge-und-abnahme-für-etappe-5). Etappe 5 braucht eine separate Freigabe.
 
 ---
 
@@ -210,19 +210,9 @@ Die Code-Prüfung von `apps/web/src` bestätigt eine saubere, modulare Basis (Re
 2. **Entkopplung vom monolithischen `WorkspaceProvider`:** `WorkspaceProvider` behält nur aktives `treeId`, Projektliste (`GET /trees`), Projektübersicht (`GET /trees/{treeId}`), Theme und projektbezogene UI-Filter/Favoriten — **nicht** mehr alle Personen/Familien/Quellen im Context.
 3. **Cache-Invalidierungs-Architektur (TanStack Query):** Hierarchische Query-Keys `['trees', treeId, 'overview' | 'persons' | 'person' | 'families' | 'graph' | 'events' | 'places' | 'sources' | 'notes' | 'media' | 'search', ...]`; nach erfolgreicher Mutation laufende Queries des Projekts abbrechen (`cancelQueries`), anhand `WriteReceipt.affected` (bzw. bei `moreAffected`/Präferenz/Merge projektweit) invalidieren und die gelesene `Project-Revision` monoton aktualisieren. Projektwechsel/401 leert den Cache des verlassenen Projekts vollständig.
 
-### 3.3 Schrittweise Migrationsstrategie (Prototyp bleibt maximal lange lauffähig)
+### 3.3 Unteretappen der Frontend-Anbindung
 
-Um den abgenommenen Prototyp während Etappe 5 nicht wochenlang zu brechen, erfolgt die Umstellung in **sechs geordneten Schritten**:
-
-1. **5.1 · Transport, Dev-Proxy & Projektkontext:** Vite-Dev-Proxy `/api` + `/auth` → lokales Go-Backend konfigurieren; neuen v1-API-Client, `ProblemError`, Revision-Store und `useInfiniteQuery`-Helfer aufbauen; neuen v1-MSW-Demo-Handler (`radix-demo-v4` mit UUIDv7-Fixtures) parallel anlegen.
-2. **5.2 · Übersicht, Personenliste & Personenprofil:** `home.tsx`, `people.tsx`, `person-editor.tsx` auf `getTree`, `listPersons` (paginiert + Server-Filter), `getPerson`, `createPerson`, `applyPersonChanges` und typisierte `DisplayName`/`LifeFact`-Komponenten umstellen; gemeinsame `EmptyState`/`ErrorState` und `412 revision_conflict`-Dialog (Bewahrung der Formulareingaben!) einbauen.
-3. **5.3 · Stammbaum (React Flow):** `tree.tsx` auf `getGraph` (`nodes`, `parentEdges`, `partnerEdges`, `families`, `frontier`, `truncated`, `sharedAncestor`) umstellen; Tiefe 0–8 und Frontier-Nachladen aktivieren; `diagramLines` aus Graph-Kanten statt Voll-Workspace speisen.
-4. **5.4 · Familien & Beziehungen:** `families.tsx` und `family-editor.tsx` auf `listFamilies`, `getFamily`, `createFamily`, `applyFamilyChanges` (getrennte Mitgliedschaft, Episoden, Elternfragen inkl. unbekannter Eltern und Alternativen) umstellen; Zyklusfehler (`preference_cycle` mit Pfad) lesbar anzeigen.
-5. **5.5 · Ereignisse, historische Daten, Orte, Quellen, Notizen & Medien:** `GenealogicalDateField` (Originaltext + Form + Qualifikator + Kalender), `HistoricalPlacePicker`, getrennte Quellen-/Fundstellen-/Transkriptions-/Beleg-Dialoge, Präferenzwechsel-Dialog (`changePreferences`), echter Medien-Upload/Download im `SourceViewer` und Notizen mit 8 Link-Typen anbinden.
-6. **5.6 · Abschaltung Legacy & Produktions-Einbettung:** Erst wenn **alle 6 Arbeitsansichten** gegen das echte Go-Backend laufen und die E2E-Suite auf v1 (sowohl real als auch v1-MSW) grün ist, erfolgt der saubere Schnitt:
-   - **Entfernen:** `openapi/legacy/prototype-0.4.1.yaml`, `apps/web/src/api/schema.d.ts`, `api:legacy`-Script, `/workspace`-Queries, alte 0.4.1-MSW-Handler & `radix-demo-v1..v3`-Migrationen.
-   - **Beibehalten:** `apps/web/src/api/contract/schema.d.ts` (wird kanonisches `src/api/schema.d.ts`), v1-MSW ausschließlich für Demo-/Unit-Tests (im Produktions-Build weiterhin komplett tree-shaken!).
-   - **Einbetten:** Build-Skript kopiert `apps/web/dist/` → `apps/api/internal/webassets/dist/` und baut das produktive `CGO_ENABLED=0`-Go-Binary.
+Die Reihe beginnt mit lokaler Sitzung und Projekten, danach folgen Personen, Familien/Graph/Suche, Ereignisse/Orte, Forschung und Medien. Abnahmekriterien, UI-Einstiegspunkte und Entscheidungen zu Cache, Konflikten, Alt-IDs und Range-Requests stehen im konsolidierten Plan. [Unteretappen 5.1–5.6](../rest-api-migration.md#umsetzungsreihenfolge-und-abnahme-für-etappe-5)
 
 ---
 

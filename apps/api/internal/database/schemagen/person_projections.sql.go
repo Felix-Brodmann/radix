@@ -52,36 +52,61 @@ func (q *Queries) AssertionEvidenceCounts(ctx context.Context, arg AssertionEvid
 }
 
 const pagePersonIdentities = `-- name: PagePersonIdentities :many
-WITH candidates AS (
-    SELECT p.id, p.project_id,
-        (SELECT a.id FROM questions q JOIN assertions a
-            ON a.project_id = q.project_id AND a.question_id = q.id
-         WHERE q.project_id = p.project_id AND q.person_id = p.id AND q.kind = 'name' AND a.state = 'active'
-         ORDER BY a.is_display_name DESC, a.is_preferred DESC, a.id LIMIT 1) AS name_id
-    FROM persons p
+WITH eligible AS NOT MATERIALIZED (
+    SELECT p.id FROM persons p
     WHERE p.project_id = ?1
       AND (?2 = '' OR p.id IN (
           SELECT a.subject_person_id FROM assertions a
           WHERE a.project_id = ?1 AND a.state = 'active' AND a.kind = 'name'
             AND a.search_key >= ?2 AND a.search_key < ?3))
-      AND (?4 = '' OR EXISTS (
-          SELECT 1 FROM event_facts f WHERE f.project_id = p.project_id AND f.person_id = p.id AND f.kind = 'birth'
-            AND f.occurred IS NOT 0 AND f.place_id = ?4))
+      AND (?4 = '' OR p.id IN (
+          SELECT e.person_id FROM assertions a INDEXED BY assertions_by_place
+          CROSS JOIN questions q ON q.project_id = a.project_id AND q.id = a.question_id
+          CROSS JOIN events e ON e.project_id = q.project_id AND e.id = q.event_id
+          WHERE a.project_id = ?1 AND a.place_id = ?4
+            AND a.kind = 'event_place' AND a.is_preferred = 1 AND e.kind = 'birth'
+            AND NOT EXISTS (
+                SELECT 1 FROM questions qo JOIN assertions o ON o.project_id = qo.project_id AND o.question_id = qo.id
+                WHERE qo.project_id = e.project_id AND qo.event_id = e.id AND qo.kind = 'occurrence'
+                  AND o.is_preferred = 1 AND o.flag_value = 0)))
       AND (?5 = -1 OR ?5 = NOT EXISTS (
-          SELECT 1 FROM event_facts f JOIN historical_dates d ON d.id = f.date_id AND d.project_id = f.project_id
-          WHERE f.project_id = p.project_id AND f.person_id = p.id AND f.kind = 'birth'
-            AND f.occurred IS NOT 0 AND d.form <> 'unknown'))
+          SELECT 1 FROM events e
+          CROSS JOIN questions qd ON qd.project_id = e.project_id AND qd.event_id = e.id AND qd.kind = 'event_date'
+          CROSS JOIN assertions a ON a.project_id = qd.project_id AND a.question_id = qd.id AND a.is_preferred = 1
+          CROSS JOIN historical_dates d ON d.project_id = a.project_id AND d.id = a.date_id
+          WHERE e.project_id = p.project_id AND e.person_id = p.id AND e.kind = 'birth' AND d.form <> 'unknown'
+            AND NOT EXISTS (
+                SELECT 1 FROM questions qo JOIN assertions o ON o.project_id = qo.project_id AND o.question_id = qo.id
+                WHERE qo.project_id = e.project_id AND qo.event_id = e.id AND qo.kind = 'occurrence'
+                  AND o.is_preferred = 1 AND o.flag_value = 0)))
+), named AS MATERIALIZED (
+    SELECT CAST(a.subject_person_id AS TEXT) AS id, CAST(a.search_key AS TEXT) AS sort_key, a.id AS name_id,
+           CAST(a.name_full AS TEXT) AS name_full, a.is_display_name AS selected
+    FROM assertions a INDEXED BY assertions_name_search
+    WHERE a.project_id = ?1 AND a.kind = 'name' AND a.state = 'active'
+      AND CAST(?6 AS INTEGER) < 1
+      AND (a.search_key, a.subject_person_id) > (?7, ?8)
+      AND (?2 = '' AND ?4 = '' AND ?5 = -1
+        OR a.subject_person_id IN (SELECT eligible.id FROM eligible))
+      AND (a.is_display_name = 1 OR a.id = (
+          SELECT picked.id FROM questions q CROSS JOIN assertions picked
+            ON picked.project_id = q.project_id AND picked.question_id = q.id
+          WHERE q.project_id = a.project_id AND q.person_id = a.subject_person_id
+            AND q.kind = 'name' AND picked.state = 'active'
+          ORDER BY picked.is_display_name DESC, picked.is_preferred DESC, picked.id LIMIT 1))
+    ORDER BY a.search_key, a.subject_person_id LIMIT ?9
+), unnamed AS MATERIALIZED (
+    SELECT p.id FROM eligible p
+    WHERE (CAST(?6 AS INTEGER) < 1 OR p.id > ?8)
+      AND NOT EXISTS (
+          SELECT 1 FROM questions q JOIN assertions a ON a.project_id = q.project_id AND a.question_id = q.id
+          WHERE q.project_id = ?1 AND q.person_id = p.id AND q.kind = 'name' AND a.state = 'active')
+    ORDER BY p.id LIMIT max(0, ?9 - (SELECT count(*) FROM named))
 )
-SELECT c.id, COALESCE(a.search_key, '') AS sort_key,
-    CAST(a.id IS NULL AS INTEGER) AS unnamed,
-    COALESCE(a.id, '') AS name_id, COALESCE(a.name_full, '') AS name_full,
-    CAST(COALESCE(a.is_display_name, 0) AS INTEGER) AS selected
-FROM candidates c
-LEFT JOIN assertions a ON a.id = c.name_id AND a.project_id = c.project_id
-WHERE (a.id IS NULL, COALESCE(a.search_key, ''), c.id) >
-  (CAST(?6 AS INTEGER), ?7, ?8)
-ORDER BY a.id IS NULL, a.search_key, c.id
-LIMIT ?9
+SELECT n.id, n.sort_key, CAST(0 AS INTEGER) AS unnamed, n.name_id, n.name_full, n.selected FROM named n
+UNION ALL
+SELECT u.id, '', CAST(1 AS INTEGER), '', '', CAST(0 AS INTEGER) FROM unnamed u
+ORDER BY unnamed, sort_key, id
 `
 
 type PagePersonIdentitiesParams struct {
@@ -91,8 +116,8 @@ type PagePersonIdentitiesParams struct {
 	BirthPlace   any
 	MissingDate  any
 	AfterUnnamed int64
-	AfterName    string
-	AfterID      string
+	AfterName    sql.NullString
+	AfterID      sql.NullString
 	PageSize     int64
 }
 
@@ -169,7 +194,7 @@ SELECT p.id, COALESCE(chosen.search_key, '') AS sort_key,
     COALESCE(chosen.id, '') AS name_id, COALESCE(chosen.name_full, '') AS name_full,
     CAST(COALESCE(chosen.is_display_name, 0) AS INTEGER) AS selected
 FROM page p LEFT JOIN assertions chosen ON chosen.project_id = p.project_id AND chosen.id =
-(SELECT a.id FROM questions q JOIN assertions a
+(SELECT a.id FROM questions q CROSS JOIN assertions a
             ON a.project_id = q.project_id AND a.question_id = q.id
          WHERE q.project_id = p.project_id AND q.person_id = p.id AND q.kind = 'name' AND a.state = 'active'
          ORDER BY a.is_display_name DESC, a.is_preferred DESC, a.id LIMIT 1)
@@ -442,7 +467,7 @@ func (q *Queries) PersonCitationSelection(ctx context.Context, arg PersonCitatio
 
 const personDisplayProjection = `-- name: PersonDisplayProjection :one
 SELECT a.id, a.name_full, a.is_display_name, a.search_key
-FROM questions q JOIN assertions a ON a.project_id = q.project_id AND a.question_id = q.id
+FROM questions q CROSS JOIN assertions a ON a.project_id = q.project_id AND a.question_id = q.id
 WHERE q.project_id = ? AND q.person_id = ? AND q.kind = 'name' AND a.state = 'active'
 ORDER BY a.is_display_name DESC, a.is_preferred DESC, a.id LIMIT 1
 `
@@ -686,22 +711,25 @@ func (q *Queries) PersonSearchCandidates(ctx context.Context, arg PersonSearchCa
 }
 
 const personSummariesByIDs = `-- name: PersonSummariesByIDs :many
+WITH picked AS MATERIALIZED (
+    SELECT p.id, p.project_id, (SELECT a.id FROM questions q
+        CROSS JOIN assertions a ON a.project_id = q.project_id AND a.question_id = q.id
+        WHERE q.project_id = p.project_id AND q.person_id = p.id AND q.kind = 'name' AND a.state = 'active'
+        ORDER BY a.is_display_name DESC, a.is_preferred DESC, a.id LIMIT 1) AS name_id
+    FROM (SELECT DISTINCT CAST(j.value AS TEXT) AS id FROM json_each(?1) j) requested
+    CROSS JOIN persons p ON p.project_id = ?2 AND p.id = requested.id
+)
 SELECT p.id, COALESCE(chosen.search_key, '') AS sort_key,
     CAST(chosen.id IS NULL AS INTEGER) AS unnamed,
     COALESCE(chosen.id, '') AS name_id, COALESCE(chosen.name_full, '') AS name_full,
     CAST(COALESCE(chosen.is_display_name, 0) AS INTEGER) AS selected
-FROM persons p LEFT JOIN assertions chosen ON chosen.project_id = p.project_id AND chosen.id =
-(SELECT a.id FROM questions q JOIN assertions a
-            ON a.project_id = q.project_id AND a.question_id = q.id
-         WHERE q.project_id = p.project_id AND q.person_id = p.id AND q.kind = 'name' AND a.state = 'active'
-         ORDER BY a.is_display_name DESC, a.is_preferred DESC, a.id LIMIT 1)
-WHERE p.project_id = ?1 AND p.id IN (SELECT value FROM json_each(?2))
+FROM picked p LEFT JOIN assertions chosen ON chosen.project_id = p.project_id AND chosen.id = p.name_id
 ORDER BY p.id
 `
 
 type PersonSummariesByIDsParams struct {
-	ProjectID string
 	Ids       any
+	ProjectID string
 }
 
 type PersonSummariesByIDsRow struct {
@@ -713,8 +741,10 @@ type PersonSummariesByIDsRow struct {
 	Selected int64
 }
 
+// Resolve the display assertion once per requested person. Without this boundary
+// SQLite can evaluate the correlated lookup against the project's assertion scan.
 func (q *Queries) PersonSummariesByIDs(ctx context.Context, arg PersonSummariesByIDsParams) ([]PersonSummariesByIDsRow, error) {
-	rows, err := q.db.QueryContext(ctx, personSummariesByIDs, arg.ProjectID, arg.Ids)
+	rows, err := q.db.QueryContext(ctx, personSummariesByIDs, arg.Ids, arg.ProjectID)
 	if err != nil {
 		return nil, err
 	}
@@ -952,7 +982,7 @@ WITH family_roles AS (
     SELECT r.family_id, chosen.name_full AS label,
         row_number() OVER (PARTITION BY r.family_id ORDER BY r.rank, r.person_id) AS position
     FROM distinct_roles r JOIN assertions chosen ON chosen.id = (
-        SELECT a.id FROM questions q JOIN assertions a ON a.project_id = q.project_id AND a.question_id = q.id
+        SELECT a.id FROM questions q CROSS JOIN assertions a ON a.project_id = q.project_id AND a.question_id = q.id
         WHERE q.project_id = ?1 AND q.person_id = r.person_id AND q.kind = 'name' AND a.state = 'active'
         ORDER BY a.is_display_name DESC, a.is_preferred DESC, a.id LIMIT 1
     )

@@ -75,6 +75,8 @@ func productionRoute(pattern string, mediaEnabled bool) bool {
 		return mediaEnabled
 	case apiPrefix + "/trees",
 		apiPrefix + "/trees/{treeId}",
+		apiPrefix + "/trees/{treeId}/graph",
+		apiPrefix + "/trees/{treeId}/search",
 		apiPrefix + "/trees/{treeId}/persons",
 		apiPrefix + "/trees/{treeId}/persons/{personId}",
 		apiPrefix + "/trees/{treeId}/persons/{personId}/changes",

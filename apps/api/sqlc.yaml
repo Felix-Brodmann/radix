@@ -9,6 +9,8 @@ sql:
       - internal/database/queries/person_projections.sql
       - internal/database/queries/families.sql
       - internal/database/queries/family_commands.sql
+      - internal/database/queries/graph.sql
+      - internal/database/queries/search.sql
       - internal/database/queries/historical_dates.sql
       - internal/database/queries/events.sql
       - internal/database/queries/places.sql

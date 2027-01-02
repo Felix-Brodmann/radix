@@ -90,8 +90,8 @@ func (s projectServer) ListPersons(w http.ResponseWriter, r *http.Request, tree 
 		var rows []schemagen.PagePersonIdentitiesRow
 		if sortName == 1 {
 			rows, err = q.PagePersonIdentities(ctx, schemagen.PagePersonIdentitiesParams{
-				ProjectID: tree, AfterID: pos.ID, PrefixStart: prefix, PrefixEnd: end,
-				BirthPlace: birthPlace, MissingDate: missing, AfterUnnamed: afterUnnamed, AfterName: afterName, PageSize: limit + 1,
+				ProjectID: tree, AfterID: textFieldAllowEmpty(pos.ID), PrefixStart: prefix, PrefixEnd: end,
+				BirthPlace: birthPlace, MissingDate: missing, AfterUnnamed: afterUnnamed, AfterName: textFieldAllowEmpty(afterName), PageSize: limit + 1,
 			})
 		} else {
 			var byID []schemagen.PagePersonIdentitiesByIDRow

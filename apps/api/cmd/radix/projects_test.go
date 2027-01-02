@@ -1,10 +1,13 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
 	"io"
 	"net/http"
 	"net/url"
+	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -20,7 +23,14 @@ func TestProjectWorkflowAcrossProcessRestart(t *testing.T) {
 		t.Skip("POSIX signal lifecycle")
 	}
 	dir := filepath.Join(t.TempDir(), "data")
-	app, launch, logs := startProcess(t, dir)
+	start := func() (*exec.Cmd, *url.URL, *bytes.Buffer) {
+		t.Helper()
+		if binary := os.Getenv("RADIX_RELEASE_BINARY"); binary != "" {
+			return awaitProcess(t, exec.Command(binary, "--data-dir", dir, "--listen", "127.0.0.1:0", "--no-browser"))
+		}
+		return startProcess(t, dir)
+	}
+	app, launch, logs := start()
 	client := &http.Client{Timeout: 4 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error {
 		return http.ErrUseLastResponse
 	}}
@@ -54,7 +64,7 @@ func TestProjectWorkflowAcrossProcessRestart(t *testing.T) {
 		t.Fatal("request credentials appeared in application logs")
 	}
 
-	app, restart, _ := startProcess(t, dir)
+	app, restart, _ := start()
 	stale := sendProjectRequest(t, client, restart, cookie, "GET", path, "", "", "")
 	if stale.StatusCode != 401 {
 		stale.Body.Close()

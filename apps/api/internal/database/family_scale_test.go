@@ -46,6 +46,8 @@ func TestProductionFamilyQueryPlans(t *testing.T) {
 				{"episodes", "PageFamilyEpisodes", 2, []any{projectArg, familyArg, after, sizeArg, arg("episode_id", "")}},
 				{"parents", "ListParents", 2, []any{projectArg, personArg}},
 				{"children", "ListChildren", 2, []any{projectArg, arg("person_id", parent)}},
+				{"graph parent batch", "GraphParents", 2, []any{projectArg, arg("ids", fmt.Sprintf("[%q]", child)), arg("edge_budget", 50001)}},
+				{"graph child batch", "GraphChildren", 2, []any{projectArg, arg("ids", fmt.Sprintf("[%q]", parent)), arg("edge_budget", 50001)}},
 				{"siblings", "PageBiologicalSiblings", 1, []any{projectArg, personArg, after, sizeArg}},
 				{"DAG reached", "", 1, []any{project, scaleFamilyID(1000001), scaleFamilyID(1000000 + groupDepth*10)}},
 				{"DAG no cycle", "", 1, []any{project, scaleFamilyID(1000001), scaleFamilyID(1000002)}},

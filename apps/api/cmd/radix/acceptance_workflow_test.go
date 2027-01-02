@@ -312,6 +312,33 @@ func TestStage485EndToEndGenealogicalAcceptance(t *testing.T) {
 			if childProfile.Person.Birth == nil || childProfile.Person.Birth.DateAssertionId == nil || *childProfile.Person.Birth.DateAssertionId != secondDateAssertionID {
 				t.Fatalf("[%s] preferred conflicting birth assertion mismatch: %+v", mode.name, childProfile.Person.Birth)
 			}
+			graph := decodeProjectResponse[httpapi.Graph](t, call("GET", tree1+"/graph?focus="+gen3Child, "", 200), 200)
+			if len(graph.Nodes) != 4 || len(graph.ParentEdges) != 3 || len(graph.Families) != 2 || graph.Truncated {
+				t.Fatalf("[%s] unexpected three-generation graph: %+v", mode.name, graph)
+			}
+			list := decodeProjectResponse[httpapi.PersonPage](t, call("GET", tree1+"/persons", "", 200), 200)
+			people := make(map[string]httpapi.PersonSummary, len(list.Items))
+			for _, person := range list.Items {
+				people[person.Id] = person
+			}
+			for _, node := range graph.Nodes {
+				if !reflect.DeepEqual(node.Person, people[node.Person.Id]) {
+					t.Fatalf("[%s] graph and list disagree for %s", mode.name, node.Person.Id)
+				}
+			}
+			search := decodeProjectResponse[httpapi.SearchPage](t, call("GET", tree1+"/search?q=Clara&kind=person", "", 200), 200)
+			if len(search.Items) != 1 {
+				t.Fatalf("[%s] expected one Clara search result, got %d", mode.name, len(search.Items))
+			}
+			personHit, err := search.Items[0].AsSearchPersonHit()
+			if err != nil || !reflect.DeepEqual(personHit.Item, parentProfile.Person) || !reflect.DeepEqual(people[gen3Child], childProfile.Person) {
+				t.Fatalf("[%s] search, list and profile projections disagree: %+v (%v)", mode.name, personHit, err)
+			}
+			decodeProjectResponse[httpapi.Problem](t, call("GET", tree2+"/graph?focus="+gen3Child, "", 404), 404)
+			isolated := decodeProjectResponse[httpapi.SearchPage](t, call("GET", tree2+"/search?q=Clara&kind=person", "", 200), 200)
+			if len(isolated.Items) != 0 {
+				t.Fatalf("[%s] found a person in the sibling project", mode.name)
+			}
 
 			note := decodeProjectResponse[httpapi.Note](t, call("GET", notePath, "", 200), 200)
 			if note.Id != noteID || note.Body != noteBody || len(note.Links) != 3 {
@@ -407,7 +434,7 @@ func TestStage485EndToEndGenealogicalAcceptance(t *testing.T) {
 				t.Fatalf("[%s] portrait download mismatch: status=%d", mode.name, pRes.StatusCode)
 			}
 
-			return []any{overview.Counts, parentProfile.Person.PortraitMediaId, childProfile.Person.Birth, note, pdfDetail, links, fam1ID, birthEventID}
+			return []any{overview.Counts, parentProfile.Person.PortraitMediaId, childProfile.Person.Birth, note, pdfDetail, links, graph, personHit, fam1ID, birthEventID}
 		}
 		beforeRestart := verifyAll()
 
@@ -537,12 +564,12 @@ func TestStage485EndToEndGenealogicalAcceptance(t *testing.T) {
 			t.Fatalf("[%s] PRAGMA integrity_check=%q (%v)", mode.name, integrity, err)
 		}
 		for q, want := range map[string]int64{
-			"SELECT count(*) FROM pragma_foreign_key_check":                      0,
-			"SELECT count(*) FROM projects WHERE id = '" + tree1ID + "'":         0,
-			"SELECT count(*) FROM projects WHERE id = '" + tree2ID + "'":         1,
-			"SELECT count(*) FROM media WHERE project_id = '" + tree1ID + "'":    0,
-			"SELECT count(*) FROM media WHERE project_id = '" + tree2ID + "'":    1,
-			"SELECT count(*) FROM file_journal WHERE state <> 'done'":            0,
+			"SELECT count(*) FROM pragma_foreign_key_check":                   0,
+			"SELECT count(*) FROM projects WHERE id = '" + tree1ID + "'":      0,
+			"SELECT count(*) FROM projects WHERE id = '" + tree2ID + "'":      1,
+			"SELECT count(*) FROM media WHERE project_id = '" + tree1ID + "'": 0,
+			"SELECT count(*) FROM media WHERE project_id = '" + tree2ID + "'": 1,
+			"SELECT count(*) FROM file_journal WHERE state <> 'done'":         0,
 		} {
 			var got int64
 			if err := db.QueryRowContext(t.Context(), q).Scan(&got); err != nil || got != want {

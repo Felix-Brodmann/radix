@@ -262,3 +262,53 @@ Je Person entstehen zwei Fundstellen, zwei Aussagen zum Geburtsereignis, gericht
 | Zähler und Datenmenge im Einzelfall | Seiten übertragen höchstens 100 Elemente. Ein exakter Zähler läuft über alle Links des betreffenden Objekts, etwa 60.001 Fundstellen eines Bandes oder 50.001 Belege derselben Fundstelle. Die Kosten einer stark verknüpften Person hängen von ihrer eigenen Treffer- und Deduplizierungsmenge ab. |
 
 Alle sechs Datenbanken bestanden `PRAGMA integrity_check` und `PRAGMA foreign_key_check`. Der produktive Start liest und aktualisiert Schema 5 → 6 separat im Migrationstest. [Operationsmatrix](audit/stage-4.7-operations.md)
+
+## Backend-MVP-Messreihe in Etappe 4.10
+
+Gemessen am 2. Januar 2027 auf macOS arm64 mit Go 1.26.12, `CGO_ENABLED=0` und modernc SQLite 3.54.1. Alle Daten sind synthetisch. Die drei SQL-Fixtures für Personen, Ereignisse und Familien haben je 100, 5.000 und 50.000 Personen und verwenden die aus dem Repository gelesenen Statement-Texte. Nach Commit und `ANALYZE` lief ein Aufwärmlauf, anschließend 21 vollständig konsumierte Abfragen über jeweils eine Datenbankverbindung. Der HTTP-Messlauf verwendet frische Datenbanken ohne `ANALYZE`, den echten Router mit Sitzung, davon einen Aufwärmlauf und sieben wiederholte Reads. Die Messung im Prozess umfasst SQLite, Projektion und JSON-Serialisierung. Sie enthält keine Browser- oder Netzwerkzeit. Die Werte hängen vom Seed, Cache und der Auslastung des Hosts ab.
+
+```sh
+CGO_ENABLED=0 RADIX_PEOPLE_BENCH=1 RADIX_EVENT_BENCH=1 RADIX_FAMILY_BENCH=1 \
+  go -C apps/api test -v -count=1 ./internal/database -run 'TestProduction(Person|Family|Event)QueryPlans'
+CGO_ENABLED=0 RADIX_GRAPH_SEARCH_BENCH=1 \
+  go -C apps/api test -v -count=1 ./internal/httpapi -run '^TestGraphSearchScale$'
+```
+
+### SQL-Abfragen und Vergleich zum Ausgangsstand
+
+| SQL-Abfrage | 100 | 5.000 | 50.000 | Ausgangsstand 50.000 in 4.10 | Historischer Wert 50.000 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Personen nach UUID, 51 Zeilen | 0,70 ms | 0,87 ms | **0,74 ms** | 1,01 ms | – |
+| Personen nach Name, 51 Zeilen | 1,48 ms | 1,78 ms | **1,42 ms** | 417,30 ms | ca. 221 ms |
+| Name + Geburtsort + fehlendes Datum | 1,82 ms | 15,60 ms | **144,00 ms** | 1.391,75 ms | ca. 358 ms |
+| Namenskandidaten für Projektsuche | 0,09 ms | 0,61 ms | **7,09 ms** | – | – |
+| Projektweite chronologische Ereignisseite, 31 Zeilen | 1,21 ms | 25,46 ms | **311,95 ms** | 284,88 ms | ca. 215 ms |
+| Personenzeitleiste, 31 Zeilen | 0,66 ms | 0,71 ms | **0,87 ms** | 0,74 ms | ca. 0,58 ms |
+| Familienseite, 31 Zeilen | 0,91 ms | 0,98 ms | **0,79 ms** | 0,82 ms | – |
+| Chronologische Familienereignisseite | 0,64 ms | 0,70 ms | **0,70 ms** | – | – |
+| Graph-Eltern- / Kinderbatch, je 2 Kanten | 0,05 / 0,06 ms | 0,06 / 0,07 ms | **0,04 / 0,05 ms** | – | – |
+
+Die SQL-Ausgangsmessung verwendet die entsprechenden Abfragen vor den Änderungen in 4.10. Die historischen Werte stammen aus getrennten früheren Läufen. Das Verhältnis zwischen Ausgangsmessung und Abschlusslauf ist ein lokaler Vergleich und kein zugesichertes Laufzeitziel.
+
+- **Personen nach UUID.** `MATERIALIZE page` und Bereichszugriff über `sqlite_autoindex_persons_2 (project_id=? AND id>?)`. Die Namensprojektion beginnt nach der Seitengrenze.
+- **Personen nach Namen.** Der vorhandene partielle `assertions_name_search` liefert aktive Namensschlüssel indexgeordnet. Der sichtbare Name folgt dem Anzeigenamensvorrang über `questions_by_person` und `assertions_by_question`. `named` materialisiert höchstens eine Seite. `unnamed` füllt verbleibende Plätze und startet nach einem Cursor im unbenannten Bereich nach UUID. Ein abschließender temporärer B-Baum vereinigt die zwei begrenzten Ergebnisse.
+- **Kombinierte Filter.** `assertions_by_place` liefert bevorzugte Ortsaussagen. Die Datumsprüfung nutzt `events_by_person`, `questions_by_event`, `assertions_by_question` und den Datums-Fremdschlüssel. Die explizite Verneinung wird direkt geprüft. Davor expandierte dieselbe Abfrage die vollständige `event_facts`-Projektion wiederholt für Ort und Datum. Die Kombination bleibt mit wachsenden Mengen passender Orts- und Datumswerte teurer als die einfache Namensseite.
+- **Gemeinsame Personenprojektion.** Die Messung ohne Statistiken zeigte im ersten Graphlauf trotz neun Knoten am 50.000er-Datensatz den 500-ms-Abbruch. Die Nachbarschaftsabfrage endete zuvor in rund 10 ms. Der korrigierte Plan materialisiert eindeutige angeforderte Personen und ermittelt ihre Namensauswahl je Person einmal über indizierte Fragen und Aussagen. Die finalen Graph- und Suchmessungen verwenden diesen Pfad. `PersonDisplayProjection` erzwingt im Einzelprofil dieselbe indizierte Join-Reihenfolge.
+- **Globale Suche.** `assertions_name_search (project_id=? AND search_key>? AND search_key<?)` und `place_names_search` begrenzen den Präfixbereich. Die Auswahl des Trefferwortlauts je Identität und der UUID-Seitenschnitt nutzen temporäre Sortierung auf den ermittelten Kandidaten. Explizite Titel und Labels werden projektbezogen in Blöcken von maximal 256 geprüft. Ein gemeinsames Budget von 50.000 Kandidaten begrenzt die Arbeit. 50.001 passende Namensaussagen ergeben reproduzierbar `422 search_too_broad`.
+- **Graph.** `SCAN frontier VIRTUAL TABLE INDEX` betrifft nur die übergebenen JSON-IDs. Eltern lesen `parent_edges_by_child`, Kinder je nach Plan `assertions_person_value` oder `parent_edges_by_parent`. Partner verwenden `assertions_person_value` und `assertions_second_partner` in getrennten Zweigen. Die Grenzen werden vor einer SQL-Sortierung angewandt. Die Identität wird in Go dedupliziert. Kantendaten bleiben bei der Deduplizierung erhalten.
+- **Projektweite Ereignisseite.** Die Seitenauswahl `MATERIALIZE page` sucht die bevorzugten Vorkommens- und Datumswerte über `questions_by_event`, `assertions_by_question` und `sqlite_autoindex_historical_dates_2`; `USE TEMP B-TREE FOR ORDER BY` bleibt über den chronologischen Kandidaten nötig. Die erweiterte Orts- und Fachprojektion erfolgt erst nach dem Limit. Für eine ablauffeste chronologische Reihenfolge der fachlich auswählbaren Werte wäre eine schreibseitig gepflegte Zeitprojektion mit zusätzlicher Migration erforderlich. Die vorliegenden Messungen zeigen bei Personen- und Familienzeitlinien keinen vergleichbaren Engpass. Die projektweite chronologische Seite bleibt mit rund 0,31 s auf dem größten Prüfbestand ein bekannter Engpass.
+
+Schema 7 und die bestehenden Indizes blieben im Abschlussstand erhalten. Die drei SQL-Fixtures bestanden ihre `integrity_check`- und Fremdschlüsselprüfungen. [Backend-Abschluss und Release-Prüfungen](audit/stage-4.10-acceptance.md)
+
+### HTTP-Ausschnitte und Ressourcenbedarf
+
+| Synthetisches HTTP-Szenario | Median 100 | Median 5.000 | Median 50.000 | Max. 50.000 | JSON bei 50.000 | Go-Allokationen je Anfrage bei 50.000 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Tiefe Linie, acht Generationen geladen | 2,17 ms | 1,33 ms | 1,87 ms | 2,33 ms | 4.355 B | ca. 78 kB |
+| Breiter Fächer mit bis zu 7.000 Kindern, auf 500 Knoten begrenzt | 2,11 ms | 19,26 ms | 32,74 ms | 45,41 ms | 232.671 B | ca. 14,3 MB |
+| Dichte Schichten mit gemeinsamen Nachfahren, auf 2.000 Kanten begrenzt | 7,39 ms | 18,44 ms | 28,86 ms | 32,50 ms | 489.501 B | ca. 11,3 MB |
+| Zwei Episoden desselben Paares, weitere Partnerschaft, Episode mit einem bekannten Partner | 1,03 ms | 0,92 ms | 1,58 ms | 1,95 ms | 2.016 B | ca. 42 kB |
+| Personenprofil mit Namensprojektion und Verbandsvorschau | 3,73 ms | 11,54 ms | 110,38 ms | 178,47 ms | 852 B | ca. 28 kB |
+| Globale Suche mit Namenspräfix, bis zu 30 Treffer | 2,27 ms | 2,76 ms | 35,65 ms | 41,18 ms | 7.452 B | ca. 80 kB |
+
+Die Allokationen sind die mittleren während der sieben Requests allokierten Go-Bytes aus `runtime.MemStats.TotalAlloc`, kein gemessener Spitzenbedarf des Prozesses. Hohe Werte beim breiten und dichten Graphen entstehen in den Nachbarzeilen, Zustandssätzen und der JSON-Projektion. Der Test bestätigt eine Verbindung zum Fokus für jeden ausgelieferten Knoten. Die große Release-Fixture mit 50.001 bevorzugten Kanten prüft den kontrollierten `422 graph_too_large`. Die isolierten Funktionsfixtures halten ausdrücklich unbekannte Eltern, zwei unabhängige biologische Pfade zum selben Vorfahren und eine alternative zyklische Hypothese fest. Der Graph enthält ausschließlich bekannte, bevorzugte Kanten. Die Projektion im Profil wird zusätzlich in den Konsistenztests nach Änderungen an Lebensdaten, Namensformen, Ortsbezeichnungen und Porträts geprüft.

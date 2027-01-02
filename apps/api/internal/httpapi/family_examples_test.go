@@ -62,6 +62,9 @@ func TestFamilyContractExamplesOnRouter(t *testing.T) {
 	if ran != 4 {
 		t.Fatalf("%d statt 4 Familien- und Präferenzbeispiele ausgeführt", ran)
 	}
-	checkProblem(t, a.call("GET", "/graph?focus="+child, "", 503), 503, ProblemCodeTemporarilyUnavailable)
+	graph := parseResponse[Graph](t, a.call("GET", "/graph?focus="+child, "", 200), 200)
+	if len(graph.Nodes) != 4 || len(graph.ParentEdges) != 2 || len(graph.PartnerEdges) != 2 || len(graph.Families) != 1 {
+		t.Fatalf("Graph aus Vertragsbeispielen: %+v", graph)
+	}
 	checkProblem(t, researchRequest(a.handler, a.cookie, "GET", a.tree+"/unbekannt", "", 0, 0), 404, ProblemCodeNotFound)
 }

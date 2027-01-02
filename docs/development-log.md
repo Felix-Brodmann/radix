@@ -438,3 +438,12 @@ Etappe 4.8.4 wurde ausdrücklich freigegeben. Etappe 4.8.5 schließt Etappe 4.8 
 - **Übergabe & Abschlussdokumente:** Kompakte technische Übergabedokumentation für Etappe 5 unter [docs/media-frontend-handover.md](media-frontend-handover.md); vollständiger Gesamtabnahmebericht unter [docs/audit/stage-4.8.5-acceptance.md](audit/stage-4.8.5-acceptance.md). [Prüfprotokoll](audit/verification-report.md#etappe-485--unabhängige-gesamtabnahme-der-medien--und-storage-architektur)
 
 **GO für die Gesamtabnahme von Etappe 4.8 (4.8.1–4.8.5).** Stopp nach Abschluss von Etappe 4.8.5; Etappe 4.10 wartet auf ausdrückliche Freigabe.
+
+## 2. Januar 2027 · Etappe 4.10 · Backend-MVP-Abschluss
+
+Die Freigabe für 4.8.5 und der Beginn von 4.10 wurden bestätigt. Der Beginn der produktiven Frontend-Anbindung in Etappe 5 hängt von einer separaten Freigabe ab.
+
+- `getGraph` liefert den autorisierten Stammbaumausschnitt aus bevorzugten Elternschaftskanten und Partnerschaftsepisoden. Graphknoten verwenden kanonische UUIDv7, gemeinsame Vorfahren bleiben auch bei mehreren Pfaden eine Person. Arbeit, Zustände, Antwortkanten und JSON-Nutzlast sind begrenzt. Offene Zweige werden mit Richtung und Grund ausgewiesen.
+- `searchProject` bietet alle sechs vertraglichen Trefferarten, Unicode-Präfixsuche und revisionsgebundene Keyset-Pagination. Der gemeinsame Personenpfad projiziert bevorzugte Lebensdaten, historischen Ort und primäres Porträt. Die Namen- und kombinierte Geburtsfilterabfrage nutzen bestehende Indizes effizienter.
+- OpenAPI 1.1.0 umfasst 121 Operationen. Produktiv sind alle 88 ursprünglichen MVP-Operationen, vier ursprüngliche optionale Operationen und das additive Medien-`HEAD`. Die 28 nachgelagerten Operationen wurden im Laufzeitabgleich getrennt erfasst.
+- Die 47 Vertragsfixtures und der kombinierte Workflow mit LocalFS und SeaweedFS wurden mit dem CGO-freien Release-Binary geprüft. Die reproduzierbaren Befehle, verbleibende Grenzen, Dateiliste und die nächste Migrationsreihenfolge stehen im Abschluss. [Prüfprotokoll](audit/verification-report.md#etappe-410--backend-mvp-gesamtabnahme) · [SQLite-Messungen und Pläne](sqlite-verification.md#backend-mvp-messreihe-in-etappe-410) · [Backend-Abschluss](audit/stage-4.10-acceptance.md)
