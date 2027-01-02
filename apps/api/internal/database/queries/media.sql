@@ -161,8 +161,13 @@ WHERE id = ?;
 -- name: ListPendingFileJournal :many
 SELECT * FROM file_journal
 WHERE state IN ('writing', 'cleanup_pending', 'delete_pending')
+  AND (
+      sqlc.arg(after_id) = ''
+      OR created_at > sqlc.arg(after_created_at)
+      OR (created_at = sqlc.arg(after_created_at) AND id > sqlc.arg(after_id))
+  )
 ORDER BY created_at ASC, id ASC
-LIMIT ?;
+LIMIT sqlc.arg(page_size);
 
 -- name: ListProjectPendingDeletes :many
 SELECT * FROM file_journal
@@ -184,11 +189,18 @@ UPDATE media
 SET state = ?, verified_at = ?
 WHERE project_id = ? AND id = ?;
 
--- name: CountMediaAndOpenJournal :one
-SELECT CAST((SELECT count(*) FROM media) + (SELECT count(*) FROM file_journal WHERE state <> 'done') AS INTEGER) AS total;
+-- name: CountMedia :one
+SELECT CAST(count(*) AS INTEGER) FROM media;
 
--- name: SampleAvailableMediaKey :one
-SELECT storage_path FROM media
-WHERE state = 'available'
-ORDER BY id
-LIMIT 1;
+-- name: CountOpenFileJournal :one
+SELECT CAST(count(*) AS INTEGER) FROM file_journal WHERE state <> 'done';
+
+-- name: SampleAvailableMediaKeys :many
+SELECT storage_path FROM (
+    SELECT storage_path, id FROM media WHERE state = 'available' ORDER BY id ASC LIMIT 3
+)
+UNION
+SELECT storage_path FROM (
+    SELECT storage_path, id FROM media WHERE state = 'available' ORDER BY id DESC LIMIT 2
+)
+ORDER BY storage_path;

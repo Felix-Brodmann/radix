@@ -108,6 +108,8 @@ func writeOperationError(w http.ResponseWriter, err error) {
 	case errors.Is(err, media.ErrSpoolBusy), errors.Is(err, storage.ErrTransient):
 		w.Header().Set("Retry-After", "1")
 		problem{http.StatusServiceUnavailable, ProblemCodeTemporarilyUnavailable, "Medienspeicher ist vorübergehend nicht verfügbar"}.write(w)
+	case errors.Is(err, storage.ErrPermission):
+		problem{http.StatusServiceUnavailable, ProblemCodeTemporarilyUnavailable, "Medienspeicher ist aufgrund fehlender Berechtigungen nicht verfügbar"}.write(w)
 	case errors.Is(err, storage.ErrCanceled):
 		problem{http.StatusServiceUnavailable, ProblemCodeTemporarilyUnavailable, "Anfrage vorübergehend nicht verfügbar"}.write(w)
 	case errors.Is(err, database.ErrBusy):

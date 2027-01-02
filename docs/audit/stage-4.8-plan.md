@@ -13,8 +13,8 @@ Aufgrund der erweiterten Storage- und Medienanforderungen ist Etappe 4.8 in fün
 | **4.8.1** | Storage-Architektur, Medienkonzept, ADRs, isolierte Machbarkeitsproben *(aktuell)* | 0 | Keine Änderung (nur Entwurf & Abgleich) | Keine |
 | **4.8.2** | Produktive Forschungsnotizen | +5 (gesamt 81) | Keine Änderung (Schema 6 & OpenAPI 1.0.0 vollständig bereit) | Keine |
 | **4.8.3** | `BlobStore`, `LocalFSAdapter`, `file_journal`, produktive Medien-API & Range-Streaming *(freigegeben)* | +10 (`9 MVP + HEAD`, gesamt 91) | Migration `00007` + OpenAPI `1.1.0` (`A-01`–`A-04`) | Keine (reine Go-Stdlib) |
-| **4.8.4** | Produktiver `S3Adapter` (AWS SDK for Go v2), SeaweedFS-4.60-Compose-Testsetup, Storage-Switch-Guard & Live-Integrationstests *(umgesetzt, zur Abnahme)* | 0 (gesamt 91) | Keine (Schema 7 & OpenAPI `1.1.0` unverändert) | AWS SDK for Go v2 (`aws-sdk-go-v2`, `config`, `credentials`, `service/s3`, Apache-2.0) |
-| **4.8.5** | Gesamtabnahme Etappe 4.8 (Release-Binary, Browser, Skalierung, Sicherheit, `govulncheck`) | 0 | Keine | Keine |
+| **4.8.4** | Produktiver `S3Adapter` (AWS SDK for Go v2), SeaweedFS-4.60-Compose-Testsetup, Storage-Switch-Guard & Live-Integrationstests *(freigegeben)* | 0 (gesamt 91) | Keine (Schema 7 & OpenAPI `1.1.0` unverändert) | AWS SDK for Go v2 (`aws-sdk-go-v2`, `config`, `credentials`, `service/s3`, Apache-2.0) |
+| **4.8.5** | Unabhängige Gesamtabnahme Etappe 4.8 (Anforderungsabgleich, kritische Codeprüfung & Fehlerkorrekturen F-01–F-09, Vertragssuite LocalFS/S3, 17-Schritte-Release-Workflow, GEDCOM-Validator, Cross-Compile, Browser, `govulncheck`, Übergabe Etappe 5) *(umgesetzt, zur Abnahme)* | 0 (gesamt 91) | Keine (Schema 7 & OpenAPI `1.1.0` unverändert) | Keine |
 
 ---
 

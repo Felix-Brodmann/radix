@@ -139,10 +139,19 @@ func (s projectServer) UploadMedia(w http.ResponseWriter, r *http.Request, tree 
 		return
 	}
 
-	// Route-specific bounded read deadline so legitimate up-to-50 MiB uploads do not trip the
-	// global 30s JSON ReadTimeout while still preventing unbounded slowloris connections.
+	// Phase 0 preflight (ADR 0014 §3.1): enforce project isolation, Editor role,
+	// Operation-Id scope, and fail-fast revision before touching the upload spool or parsers.
+	if err := s.store.PreflightMediaPublish(r.Context(), tree, projectActor(r), p.OperationId, "uploadMedia", &p.IfProjectRevision); err != nil {
+		writeOperationError(w, err)
+		return
+	}
+
+	// Route-specific bounded read AND write deadlines so legitimate up-to-50 MiB uploads
+	// (including Phase-2 S3 transfer time) do not trip the global 30s/45s JSON timeouts.
 	rc := http.NewResponseController(w)
-	_ = rc.SetReadDeadline(time.Now().Add(mediaStreamTimeout))
+	deadline := time.Now().Add(mediaStreamTimeout)
+	_ = rc.SetReadDeadline(deadline)
+	_ = rc.SetWriteDeadline(deadline)
 
 	mr, err := r.MultipartReader()
 	if err != nil {

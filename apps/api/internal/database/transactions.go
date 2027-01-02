@@ -85,6 +85,41 @@ func (s *Store) WithProjectRead(ctx context.Context, project, actor string, mini
 	})
 }
 
+// PreflightMediaPublish runs the read-only Phase-0 authorization, Operation-Id collision,
+// and fail-fast revision check before streaming a multipart upload to the local disk spool
+// (ADR 0014 §3.1). If the Operation-Id already matches a committed audit entry for this
+// project/actor/action, it returns nil so Phase 1 can verify the full content SHA-256 digest
+// and return the exact 201 replay receipt (or 409 on payload mismatch).
+func (s *Store) PreflightMediaPublish(ctx context.Context, project, actor, operationID, action string, expectedRevision *int64) error {
+	if !validUUID(operationID) || action == "" {
+		return ErrInvalidCommand
+	}
+	return s.withTx(ctx, true, func(txCtx context.Context, queries *schemagen.Queries) error {
+		snapshot, err := authorizeProject(txCtx, queries, project, actor, Editor)
+		if err != nil {
+			return err
+		}
+		row, err := queries.FindAuditByOperationId(txCtx, sql.NullString{String: operationID, Valid: true})
+		if err == nil {
+			if !row.ActorUserID.Valid || row.ActorUserID.String != actor || row.Action != action || row.ProjectID != project {
+				return ErrOperationReused
+			}
+			// Same project/actor/action: defer exact SHA-256 digest comparison to Phase 1.
+			return nil
+		}
+		if !errors.Is(err, sql.ErrNoRows) {
+			return err
+		}
+		if err := expectRevision(snapshot.Revision, expectedRevision); err != nil {
+			return err
+		}
+		if snapshot.Revision >= MaxRevision {
+			return errors.New("Projekt-Revisionsbereich ausgeschöpft")
+		}
+		return nil
+	})
+}
+
 // ReserveMediaPublish runs the short Phase-1 reservation transaction for two-stage media
 // publication (ADR 0014): it checks authorization, Operation-Id replay, and the expected
 // project revision before invoking reserve to record a file_journal entry.

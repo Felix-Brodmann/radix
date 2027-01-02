@@ -569,3 +569,157 @@ func TestStreamChecksumIntegrity(t *testing.T) {
 		t.Fatalf("stored bytes checksum mismatch: err=%v", err)
 	}
 }
+
+func TestRecoverPaginationWithOverBatchSizeLeaseProtectedEntries(t *testing.T) {
+	_, store, blobs, svc, _, projectID := openMediaTestEnv(t)
+	ctx := t.Context()
+
+	// Insert 105 lease-protected delete_pending entries (> recoveryBatchSize=100)
+	// plus 1 unprotected entry (#106) with a real blob on disk.
+	// Before F-03 fix, Recover() looped forever on the first 100 entries and starved #106!
+	protectedKeys := make([]string, 0, 105)
+	for i := 1; i <= 105; i++ {
+		jID := fmt.Sprintf("01939cc9-0800-7000-8000-%012x", 1000+i)
+		mID := fmt.Sprintf("01939cc9-0800-7000-8000-%012x", 2000+i)
+		key := "media/" + projectID + "/" + mID
+		protectedKeys = append(protectedKeys, key)
+		if err := store.WithWrite(ctx, func(txCtx context.Context, q *schemagen.Queries) error {
+			return q.InsertFileJournal(txCtx, schemagen.InsertFileJournalParams{
+				ID: jID, ProjectID: projectID, Op: "delete_object", Scope: "media",
+				ObjectKey: key, State: "delete_pending", Attempts: 0,
+				CreatedAt: int64(i), UpdatedAt: int64(i),
+			})
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	unprotectedKey := "media/" + projectID + "/01939cc9-0800-7000-8000-000000009999"
+	payload := []byte("unprotected-entry-106")
+	if _, err := blobs.Put(ctx, unprotectedKey, bytes.NewReader(payload), storage.PutOptions{
+		Size: int64(len(payload)), ContentType: "text/plain", SHA256: sha256Of(payload), IfNotExists: true,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.WithWrite(ctx, func(txCtx context.Context, q *schemagen.Queries) error {
+		return q.InsertFileJournal(txCtx, schemagen.InsertFileJournalParams{
+			ID: "01939cc9-0800-7000-8000-000000009998", ProjectID: projectID,
+			Op: "delete_object", Scope: "media", ObjectKey: unprotectedKey,
+			State: "delete_pending", Attempts: 0, CreatedAt: 200, UpdatedAt: 200,
+		})
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	release := svc.Leases().AcquireDeleteLease(protectedKeys)
+	defer release()
+
+	// Must terminate promptly AND delete entry #106 beyond batch 1!
+	if err := svc.Recover(ctx, false); err != nil {
+		t.Fatalf("Recover failed: %v", err)
+	}
+	if _, err := blobs.Stat(ctx, unprotectedKey); !errors.Is(err, storage.ErrNotFound) {
+		t.Fatalf("F-03: unprotected entry #106 behind 105 leased entries was starved: %v", err)
+	}
+
+	// Releasing lease drains all 105 remaining entries cleanly.
+	release()
+	if err := svc.Recover(ctx, false); err != nil {
+		t.Fatalf("Recover after lease release failed: %v", err)
+	}
+	var openCount int64
+	if err := store.WithRead(ctx, func(txCtx context.Context, q *schemagen.Queries) error {
+		var rerr error
+		openCount, rerr = q.CountOpenFileJournal(txCtx)
+		return rerr
+	}); err != nil || openCount != 0 {
+		t.Fatalf("expected 0 open file_journal rows after lease release, got %d (%v)", openCount, err)
+	}
+}
+
+func TestProjectDeletionDuringConcurrentUpload(t *testing.T) {
+	_, store, blobs, svc, actor, project1ID := openMediaTestEnv(t)
+	ctx := t.Context()
+
+	// Create a sibling project with an existing file to prove strict isolation.
+	proj2, err := store.CreateProject(ctx, actor, "01939cc9-0800-7000-8000-000000000701", database.ProjectSeed{Name: "Nachbarprojekt"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	siblingBytes := makeSyntheticPDF(1)
+	sfSib, err := svc.Spool().Acquire(ctx, bytes.NewReader(siblingBytes), media.MaxFileBytes)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer sfSib.Close()
+	metaSib, err := media.InspectFile(sfSib.File, sfSib.Size, "application/pdf")
+	if err != nil {
+		t.Fatal(err)
+	}
+	metaSib.SHA256 = sfSib.SHA256
+	sibRes, err := svc.Publish(ctx, media.PublishInput{
+		ProjectID: proj2.ProjectID, ActorID: actor, OperationID: "01939cc9-0800-7000-8000-000000000702",
+		ExpectedRevision: 1, Route: "/api/v1/trees/" + proj2.ProjectID + "/media",
+		OriginalFilename: "bleibt.pdf", Metadata: metaSib, Spool: sfSib,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	siblingKey := "media/" + proj2.ProjectID + "/" + sibRes.Receipt.Created[0].ID
+
+	// Start an upload on project 1 and delete project 1 while the upload is in Phase 2 (after BlobStore.Put, before Phase 3)!
+	pdfBytes := makeSyntheticPDF(3)
+	sf, err := svc.Spool().Acquire(ctx, bytes.NewReader(pdfBytes), media.MaxFileBytes)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer sf.Close()
+	meta, err := media.InspectFile(sf.File, sf.Size, "application/pdf")
+	if err != nil {
+		t.Fatal(err)
+	}
+	meta.SHA256 = sf.SHA256
+
+	var uploadedKey string
+	svc.SetHooks(media.PublishHooks{
+		AfterBlobPut: func(hookCtx context.Context, _, objectKey string) error {
+			uploadedKey = objectKey
+			rev := int64(1)
+			if err := store.DeleteProject(hookCtx, project1ID, actor, &rev, "delete"); err != nil {
+				return err
+			}
+			svc.DrainProjectDeletes(hookCtx, project1ID)
+			return nil
+		},
+	})
+	defer svc.SetHooks(media.PublishHooks{})
+
+	_, err = svc.Publish(ctx, media.PublishInput{
+		ProjectID: project1ID, ActorID: actor, OperationID: "01939cc9-0800-7000-8000-000000000703",
+		ExpectedRevision: 1, Route: "/api/v1/trees/" + project1ID + "/media",
+		OriginalFilename: "race_upload.pdf", Metadata: meta, Spool: sf,
+	})
+	if !errors.Is(err, database.ErrNotFound) {
+		t.Fatalf("expected ErrNotFound when project is deleted during upload, got %v", err)
+	}
+
+	// Deleted project must have ZERO blobs and ZERO open journal entries; sibling project must be intact!
+	if _, err := blobs.Stat(ctx, uploadedKey); !errors.Is(err, storage.ErrNotFound) {
+		t.Fatalf("orphan blob from upload racing project deletion survived: %v", err)
+	}
+	p1List, err := blobs.ListPrefix(ctx, storage.ListOptions{Prefix: "media/" + project1ID + "/"})
+	if err != nil || len(p1List.Objects) != 0 {
+		t.Fatalf("deleted project prefix not empty: %+v (%v)", p1List.Objects, err)
+	}
+	if _, err := blobs.Stat(ctx, siblingKey); err != nil {
+		t.Fatalf("sibling project media damaged: %v", err)
+	}
+	var openCount int64
+	if err := store.WithRead(ctx, func(txCtx context.Context, q *schemagen.Queries) error {
+		var rerr error
+		openCount, rerr = q.CountOpenFileJournal(txCtx)
+		return rerr
+	}); err != nil || openCount != 0 {
+		t.Fatalf("expected 0 open file_journal rows, got %d (%v)", openCount, err)
+	}
+}

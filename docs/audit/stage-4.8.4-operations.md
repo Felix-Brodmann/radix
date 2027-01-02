@@ -49,8 +49,8 @@ Konfiguriert über [apps/api/internal/app/config.go](../../apps/api/internal/app
 | `--s3-region` / `RADIX_S3_REGION` | `us-east-1` | Region für SigV4-Signierung. |
 | `--s3-prefix` / `RADIX_S3_PREFIX` | *(leer)* | Optionaler Bucket-Präfix, normalisiert mit abschließendem `/`. |
 | `--s3-path-style` / `RADIX_S3_PATH_STYLE` | `true` bei Custom Endpoint | Path-Style- vs. Virtual-Hosted-Adressierung. |
-| `--s3-conditional-writes` / `RADIX_S3_CONDITIONAL_WRITES` | `auto` | `auto`, `strict` (`If-None-Match: *`) oder `head_guard`. `off` wird abgelehnt. |
-| `RADIX_S3_REQUEST_TIMEOUT` / `RADIX_S3_TRANSFER_TIMEOUT` | `15s` / `5m` | Kontrollierte Netzwerk- und Streaming-Timeouts (keine unbegrenzten Timeouts). |
+| `--s3-conditional-writes` / `RADIX_S3_CONDITIONAL_WRITES` | `auto` | `auto`, `strict` (`If-None-Match: *`) oder `head_guard` (in Etappe 4.8.5 ausdrücklich als experimentell / nicht produktiv freigegeben eingestuft). `off` wird abgelehnt. |
+| `RADIX_S3_REQUEST_TIMEOUT` / `RADIX_S3_TRANSFER_TIMEOUT` | `30s` / `5m` | Kontrollierte Netzwerk- und Streaming-Timeouts (keine unbegrenzten Timeouts; in Etappe 4.8.5 Doku auf den tatsächlichen Code-Standard `30s` abgeglichen). |
 | `RADIX_S3_ACCESS_KEY_ID[_FILE]`, `RADIX_S3_SECRET_ACCESS_KEY[_FILE]`, `RADIX_S3_SESSION_TOKEN[_FILE]` | *(oder AWS Default Chain)* | **Niemals** als CLI-Flag, **niemals** in SQLite, Logs, Fehlermeldungen oder `storage-identity.json`. |
 
 - **Startprüfung vor HTTP-Readiness:** `openBlobStore` führt `CheckHealth` (`HeadBucket`) vor dem Öffnen des HTTP-Listeners aus. Bei fehlendem Bucket, ungültigen Credentials oder unerreichbarem Endpunkt beendet sich Radix mit klarer Diagnose und fällt **niemals** stillschweigend auf `LocalFSAdapter` zurück.

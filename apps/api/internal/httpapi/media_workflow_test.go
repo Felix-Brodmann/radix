@@ -480,8 +480,13 @@ func TestMediaSecurityIsolationPermissionsAndValidation(t *testing.T) {
 	}
 
 	// Viewer cannot upload (403); outsider gets 404 (no project existence disclosure).
-	checkProblem(t, uploadAs(viewer, viewerCookie, treeA, "test.pdf", "application/pdf", pdfBytes, 6010, 1), 403, ProblemCodePermissionDenied)
-	checkProblem(t, uploadAs(outsider, outsiderCookie, treeA, "test.pdf", "application/pdf", pdfBytes, 6011, 1), 404, ProblemCodeNotFound)
+	// F-01: Phase-0 preflight MUST reject viewer/outsider/stale-revision BEFORE spooling or validating file content!
+	checkProblem(t, uploadAs(viewer, viewerCookie, treeA, "x.svg", "image/svg+xml", []byte(`<svg/>`), 6010, 1), 403, ProblemCodePermissionDenied)
+	checkProblem(t, uploadAs(outsider, outsiderCookie, treeA, "x.svg", "image/svg+xml", []byte(`<svg/>`), 6011, 1), 404, ProblemCodeNotFound)
+	checkProblem(t, uploadAs(owner, ownerCookie, treeA, "x.svg", "image/svg+xml", []byte(`<svg/>`), 6019, 99), 412, ProblemCodeRevisionConflict)
+	if f.media.Spool().ActiveBytes() != 0 {
+		t.Fatalf("F-01: spool retained bytes after preflight rejection: %d", f.media.Spool().ActiveBytes())
+	}
 
 	// Disallowed active formats (SVG, HTML, spoofed MIME) -> 415; corrupt PDF -> 422.
 	checkProblem(t, uploadAs(owner, ownerCookie, treeA, "x.svg", "image/svg+xml", []byte(`<svg xmlns="http://www.w3.org/2000/svg"/>`), 6012, 1), 415, ProblemCodeUnsupportedMediaType)
@@ -536,5 +541,13 @@ func TestMediaSecurityIsolationPermissionsAndValidation(t *testing.T) {
 	pageA, _ := f.blobs.ListPrefix(t.Context(), storage.ListOptions{Prefix: "media/" + idA + "/"})
 	if len(pageA.Objects) != 1 {
 		t.Fatalf("expected 1 blob in project A, got %d", len(pageA.Objects))
+	}
+
+	// F-07: storage.ErrPermission must map to 503 temporarily_unavailable (not 500) without leaking credentials.
+	permRec := httptest.NewRecorder()
+	writeOperationError(permRec, fmt.Errorf("%w: S3 AccessDenied", storage.ErrPermission))
+	checkProblem(t, permRec, 503, ProblemCodeTemporarilyUnavailable)
+	if strings.Contains(permRec.Body.String(), "AccessDenied") {
+		t.Fatalf("F-07: raw storage permission detail leaked into problem response: %s", permRec.Body.String())
 	}
 }

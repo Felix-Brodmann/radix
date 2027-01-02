@@ -2,12 +2,12 @@ package app
 
 import (
 	"context"
-	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"io/fs"
+	"log/slog"
 	"os"
 
 	"radix.local/api/internal/database"
@@ -26,7 +26,7 @@ type storageIdentity struct {
 // openBlobStore initializes the configured BlobStore (LocalFS default, or S3 when explicitly
 // selected), verifies storage readiness, and guards against unnoticed backend switches or
 // silent fallback onto an empty local store when media references already exist.
-func openBlobStore(ctx context.Context, directory *os.Root, store *database.Store, config Config) (storage.BlobStore, error) {
+func openBlobStore(ctx context.Context, directory *os.Root, store *database.Store, config Config, logger *slog.Logger) (storage.BlobStore, error) {
 	var (
 		blobs       storage.BlobStore
 		fingerprint string
@@ -41,6 +41,9 @@ func openBlobStore(ctx context.Context, directory *os.Root, store *database.Stor
 		}
 		fingerprint = "local"
 	case StorageBackendS3:
+		if config.S3.ConditionalWrites == storage.ConditionalWritesHeadGuard && logger != nil {
+			logger.Warn("S3-Schreibmodus head_guard ist aktiv (nicht produktiv freigegeben: keine atomare serverseitige Überschreibsicherung gegen parallele/externe Schreiber; nur Einzelinstanz mit exklusivem Bucket/Präfix)")
+		}
 		s3Adapter, serr := storage.OpenS3(ctx, config.S3)
 		if serr != nil {
 			return nil, fmt.Errorf("S3-Medienspeicher konfigurieren: %w", serr)
@@ -69,24 +72,22 @@ func verifyStorageIdentity(ctx context.Context, directory *os.Root, store *datab
 	}
 
 	var (
-		mediaOrJournalCount int64
-		sampleKey           string
-		hasSample           bool
+		mediaCount       int64
+		openJournalCount int64
+		sampleKeys       []string
 	)
 	if err := store.WithRead(ctx, func(txCtx context.Context, q *schemagen.Queries) error {
 		var rerr error
-		mediaOrJournalCount, rerr = q.CountMediaAndOpenJournal(txCtx)
+		mediaCount, rerr = q.CountMedia(txCtx)
 		if rerr != nil {
 			return rerr
 		}
-		key, serr := q.SampleAvailableMediaKey(txCtx)
-		if serr == nil {
-			sampleKey = key
-			hasSample = true
-		} else if !errors.Is(serr, sql.ErrNoRows) {
-			return serr
+		openJournalCount, rerr = q.CountOpenFileJournal(txCtx)
+		if rerr != nil {
+			return rerr
 		}
-		return nil
+		sampleKeys, rerr = q.SampleAvailableMediaKeys(txCtx)
+		return rerr
 	}); err != nil {
 		return fmt.Errorf("Medienbestand prüfen: %w", err)
 	}
@@ -103,20 +104,29 @@ func verifyStorageIdentity(ctx context.Context, directory *os.Root, store *datab
 	}
 
 	// First startup with storage-identity tracking on a pre-existing database:
-	// if SQLite already references available media, verify the active store actually holds
-	// at least the sampled object so Radix never silently attaches an empty store to existing DB references.
-	if hasSample {
-		if _, err := blobs.Stat(ctx, sampleKey); errors.Is(err, storage.ErrNotFound) {
-			return fmt.Errorf(
-				"Vorhandene SQLite-Medienreferenzen fehlen im konfigurierten %s-Speicher (erwarteter Bestand nicht gefunden; eine explizite Migration ist erforderlich)",
-				backend,
-			)
-		} else if err != nil {
-			return fmt.Errorf("Medienbestand im %s-Speicher verifizieren: %w", backend, err)
+	// if SQLite already references available media, verify a bounded sample (up to 5 oldest/newest
+	// keys) against the configured store so Radix never silently attaches an empty/wrong store.
+	// Note: this startup sample is a fast fail-safe, not a full inventory or checksum audit.
+	if len(sampleKeys) > 0 {
+		for _, sampleKey := range sampleKeys {
+			if _, err := blobs.Stat(ctx, sampleKey); errors.Is(err, storage.ErrNotFound) {
+				return fmt.Errorf(
+					"Vorhandene SQLite-Medienreferenzen fehlen im konfigurierten %s-Speicher (erwarteter Bestand nicht gefunden; eine explizite Migration ist erforderlich)",
+					backend,
+				)
+			} else if err != nil {
+				return fmt.Errorf("Medienbestand im %s-Speicher verifizieren: %w", backend, err)
+			}
 		}
-	} else if mediaOrJournalCount > 0 && backend == StorageBackendS3 {
-		// Defensive guard when open journal entries exist on an uninitialized S3 binding.
-		return fmt.Errorf("Offene Dateijournal-Einträge ohne bestätigte Storage-Identität verhindern automatische Umschaltung auf %s", backend)
+	} else if openJournalCount > 0 {
+		// Defensive guard for BOTH backends: without a confirmed storage identity, never let
+		// StartupRecover drain pending journal entries (e.g. S3 delete_prefix) against an
+		// unverified/empty store.
+		return fmt.Errorf("Offene Dateijournal-Einträge ohne bestätigte Storage-Identität verhindern automatische Bindung an %s", backend)
+	} else if mediaCount > 0 && backend == StorageBackendS3 {
+		// Existing media records (e.g. state='missing') without confirmed identity must not
+		// silently attach to a fresh S3 target.
+		return fmt.Errorf("Vorhandene SQLite-Medieneinträge ohne bestätigte Storage-Identität verhindern automatische Bindung an %s", backend)
 	}
 
 	return writeStorageIdentity(directory, storageIdentity{

@@ -59,7 +59,7 @@ func Run(ctx context.Context, config Config, version string, assets fs.FS, logge
 	if config.StorageBackend == "" {
 		config.StorageBackend = StorageBackendLocal
 	}
-	blobs, err := openBlobStore(ctx, directory, store, config)
+	blobs, err := openBlobStore(ctx, directory, store, config, logger)
 	if err != nil {
 		return err
 	}

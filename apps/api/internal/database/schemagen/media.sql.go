@@ -26,15 +26,26 @@ func (q *Queries) ClearPersonPrimaryPortrait(ctx context.Context, arg ClearPerso
 	return err
 }
 
-const countMediaAndOpenJournal = `-- name: CountMediaAndOpenJournal :one
-SELECT CAST((SELECT count(*) FROM media) + (SELECT count(*) FROM file_journal WHERE state <> 'done') AS INTEGER) AS total
+const countMedia = `-- name: CountMedia :one
+SELECT CAST(count(*) AS INTEGER) FROM media
 `
 
-func (q *Queries) CountMediaAndOpenJournal(ctx context.Context) (int64, error) {
-	row := q.db.QueryRowContext(ctx, countMediaAndOpenJournal)
-	var total int64
-	err := row.Scan(&total)
-	return total, err
+func (q *Queries) CountMedia(ctx context.Context) (int64, error) {
+	row := q.db.QueryRowContext(ctx, countMedia)
+	var column_1 int64
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
+const countOpenFileJournal = `-- name: CountOpenFileJournal :one
+SELECT CAST(count(*) AS INTEGER) FROM file_journal WHERE state <> 'done'
+`
+
+func (q *Queries) CountOpenFileJournal(ctx context.Context) (int64, error) {
+	row := q.db.QueryRowContext(ctx, countOpenFileJournal)
+	var column_1 int64
+	err := row.Scan(&column_1)
+	return column_1, err
 }
 
 const getFileJournal = `-- name: GetFileJournal :one
@@ -172,12 +183,23 @@ func (q *Queries) InsertMedia(ctx context.Context, arg InsertMediaParams) error 
 const listPendingFileJournal = `-- name: ListPendingFileJournal :many
 SELECT id, project_id, op, scope, object_key, media_id, operation_id, expected_sha256, expected_bytes, state, attempts, last_error, lease_until, created_at, updated_at FROM file_journal
 WHERE state IN ('writing', 'cleanup_pending', 'delete_pending')
+  AND (
+      ?1 = ''
+      OR created_at > ?2
+      OR (created_at = ?2 AND id > ?1)
+  )
 ORDER BY created_at ASC, id ASC
-LIMIT ?
+LIMIT ?3
 `
 
-func (q *Queries) ListPendingFileJournal(ctx context.Context, limit int64) ([]FileJournal, error) {
-	rows, err := q.db.QueryContext(ctx, listPendingFileJournal, limit)
+type ListPendingFileJournalParams struct {
+	AfterID        any
+	AfterCreatedAt int64
+	PageSize       int64
+}
+
+func (q *Queries) ListPendingFileJournal(ctx context.Context, arg ListPendingFileJournalParams) ([]FileJournal, error) {
+	rows, err := q.db.QueryContext(ctx, listPendingFileJournal, arg.AfterID, arg.AfterCreatedAt, arg.PageSize)
 	if err != nil {
 		return nil, err
 	}
@@ -735,18 +757,38 @@ func (q *Queries) ReplaceMediaMetadata(ctx context.Context, arg ReplaceMediaMeta
 	return err
 }
 
-const sampleAvailableMediaKey = `-- name: SampleAvailableMediaKey :one
-SELECT storage_path FROM media
-WHERE state = 'available'
-ORDER BY id
-LIMIT 1
+const sampleAvailableMediaKeys = `-- name: SampleAvailableMediaKeys :many
+SELECT storage_path FROM (
+    SELECT storage_path, id FROM media WHERE state = 'available' ORDER BY id ASC LIMIT 3
+)
+UNION
+SELECT storage_path FROM (
+    SELECT storage_path, id FROM media WHERE state = 'available' ORDER BY id DESC LIMIT 2
+)
+ORDER BY storage_path
 `
 
-func (q *Queries) SampleAvailableMediaKey(ctx context.Context) (string, error) {
-	row := q.db.QueryRowContext(ctx, sampleAvailableMediaKey)
-	var storage_path string
-	err := row.Scan(&storage_path)
-	return storage_path, err
+func (q *Queries) SampleAvailableMediaKeys(ctx context.Context) ([]string, error) {
+	rows, err := q.db.QueryContext(ctx, sampleAvailableMediaKeys)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var storage_path string
+		if err := rows.Scan(&storage_path); err != nil {
+			return nil, err
+		}
+		items = append(items, storage_path)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const upsertMediaLink = `-- name: UpsertMediaLink :exec

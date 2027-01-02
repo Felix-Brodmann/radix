@@ -68,7 +68,7 @@ func ParseConfig(args []string, output io.Writer) (Config, error) {
 	if condDefault == "" {
 		condDefault = storage.ConditionalWritesAuto
 	}
-	flags.StringVar(&config.S3.ConditionalWrites, "s3-conditional-writes", condDefault, "Bedingte S3-Schreibvorgänge: auto, strict oder head_guard")
+	flags.StringVar(&config.S3.ConditionalWrites, "s3-conditional-writes", condDefault, "Bedingte S3-Schreibvorgänge: auto, strict (If-None-Match) oder head_guard (experimentell, nicht produktiv freigegeben)")
 
 	if err := flags.Parse(args); err != nil {
 		return Config{}, err

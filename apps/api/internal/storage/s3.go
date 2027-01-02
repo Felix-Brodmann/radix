@@ -14,6 +14,7 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
@@ -34,8 +35,11 @@ const (
 	ConditionalWritesAuto = "auto"
 	// ConditionalWritesStrict requires server-side If-None-Match: "*" enforcement.
 	ConditionalWritesStrict = "strict"
-	// ConditionalWritesHeadGuard performs an explicit HeadObject existence guard before PutObject
-	// for S3 providers (e.g. Garage) that ignore If-None-Match. Unchecked overwrites are never allowed.
+	// ConditionalWritesHeadGuard performs an in-process per-key lock plus HeadObject check before
+	// PutObject for providers that ignore If-None-Match.
+	// IMPORTANT: Separate HeadObject + PutObject is NOT an atomic server-side compare-and-swap.
+	// It cannot prevent concurrent overwrites by external writers or multiple instances and is
+	// therefore NOT approved for production or multi-writer deployments.
 	ConditionalWritesHeadGuard = "head_guard"
 )
 
@@ -108,13 +112,14 @@ func (c S3Config) Normalized() (S3Config, error) {
 }
 
 // TargetFingerprint returns a non-secret deterministic identifier for the configured S3 target
-// (endpoint, bucket, prefix) used to guard against unnoticed storage switches.
+// (normalized endpoint, region, bucket, prefix) used to guard against unnoticed storage switches.
 func (c S3Config) TargetFingerprint() string {
 	norm, err := c.Normalized()
 	if err != nil {
 		return ""
 	}
-	raw := strings.ToLower(norm.Endpoint) + "|" + norm.Bucket + "|" + norm.Prefix
+	ep := strings.TrimRight(strings.ToLower(norm.Endpoint), "/")
+	raw := ep + "|" + strings.ToLower(norm.Region) + "|" + norm.Bucket + "|" + norm.Prefix
 	sum := sha256.Sum256([]byte(raw))
 	return "s3:" + hex.EncodeToString(sum[:16])
 }
@@ -125,6 +130,42 @@ type S3Adapter struct {
 	client     *s3.Client
 	httpClient *http.Client
 	ownsHTTP   bool
+	headLocks  keyLocker
+}
+
+type keyLocker struct {
+	mu    sync.Mutex
+	locks map[string]*keyLockEntry
+}
+
+type keyLockEntry struct {
+	mu   sync.Mutex
+	refs int
+}
+
+func (k *keyLocker) lock(key string) func() {
+	k.mu.Lock()
+	if k.locks == nil {
+		k.locks = make(map[string]*keyLockEntry)
+	}
+	entry, ok := k.locks[key]
+	if !ok {
+		entry = &keyLockEntry{}
+		k.locks[key] = entry
+	}
+	entry.refs++
+	k.mu.Unlock()
+
+	entry.mu.Lock()
+	return func() {
+		entry.mu.Unlock()
+		k.mu.Lock()
+		entry.refs--
+		if entry.refs == 0 {
+			delete(k.locks, key)
+		}
+		k.mu.Unlock()
+	}
 }
 
 // OpenS3 validates cfg, builds the AWS SDK for Go v2 S3 client with non-AWS compatibility
@@ -234,8 +275,13 @@ func (s *S3Adapter) Put(ctx context.Context, key string, r io.Reader, opts PutOp
 
 	full := s.fullKey(key)
 
-	// Guard against accidental overwrites when provider uses head_guard mode instead of If-None-Match.
+	// Guard against accidental overwrites when provider uses experimental head_guard mode instead
+	// of server-side If-None-Match. Serialize same-key in-process puts so single-instance concurrency
+	// cannot TOCTOU-race HeadObject + PutObject; note that this still provides no server-side
+	// atomicity against external writers.
 	if opts.IfNotExists && s.cfg.ConditionalWrites == ConditionalWritesHeadGuard {
+		unlock := s.headLocks.lock(full)
+		defer unlock()
 		_, err := s.Stat(ctx, key)
 		if err == nil {
 			return ObjectInfo{}, ErrAlreadyExists
@@ -388,10 +434,21 @@ func (s *S3Adapter) OpenRange(ctx context.Context, key string, rng ByteRange) (O
 		rangeStart = start
 		rangeLen = end - start + 1
 		totalSize = total
-	} else if rangeLen == 0 || rng.Start >= totalSize {
-		_ = out.Body.Close()
-		cancel()
-		return ObjectStream{}, ErrInvalidRange
+	} else {
+		// Server responded without Content-Range (200 OK full object). Never fabricate a
+		// shifted RangeStart for a non-zero offset or partial end request.
+		if totalSize <= 0 || rng.Start >= totalSize {
+			_ = out.Body.Close()
+			cancel()
+			return ObjectStream{}, ErrInvalidRange
+		}
+		if rng.Start != 0 || (rng.End >= 0 && rng.End < totalSize-1) {
+			_ = out.Body.Close()
+			cancel()
+			return ObjectStream{}, fmt.Errorf("%w: S3-Server lieferte keinen gültigen Content-Range-Header", ErrTransient)
+		}
+		rangeStart = 0
+		rangeLen = totalSize
 	}
 
 	return ObjectStream{
@@ -445,41 +502,58 @@ func (s *S3Adapter) ListPrefix(ctx context.Context, opts ListOptions) (ListPage,
 	reqCtx, cancel := withBoundedTimeout(ctx, s.cfg.RequestTimeout)
 	defer cancel()
 
-	input := &s3.ListObjectsV2Input{
-		Bucket:  aws.String(s.cfg.Bucket),
-		Prefix:  aws.String(s.fullKey(opts.Prefix)),
-		MaxKeys: aws.Int32(int32(maxKeys)),
-	}
-	if opts.AfterKey != "" {
-		input.StartAfter = aws.String(s.fullKey(opts.AfterKey))
-	}
+	objects := make([]ObjectInfo, 0, maxKeys)
+	var contToken *string
+	var truncated bool
 
-	out, err := s.client.ListObjectsV2(reqCtx, input)
-	if err != nil {
-		return ListPage{}, mapS3Error(ctx, err)
-	}
+	for {
+		input := &s3.ListObjectsV2Input{
+			Bucket:  aws.String(s.cfg.Bucket),
+			Prefix:  aws.String(s.fullKey(opts.Prefix)),
+			MaxKeys: aws.Int32(int32(maxKeys)),
+		}
+		if contToken != nil {
+			input.ContinuationToken = contToken
+		} else if opts.AfterKey != "" {
+			input.StartAfter = aws.String(s.fullKey(opts.AfterKey))
+		}
 
-	objects := make([]ObjectInfo, 0, len(out.Contents))
-	for _, item := range out.Contents {
-		rawKey := aws.ToString(item.Key)
-		logicalKey, ok := s.stripPrefix(rawKey)
-		if !ok || !strings.HasPrefix(logicalKey, opts.Prefix) || logicalKey <= opts.AfterKey {
+		out, err := s.client.ListObjectsV2(reqCtx, input)
+		if err != nil {
+			return ListPage{}, mapS3Error(ctx, err)
+		}
+
+		for _, item := range out.Contents {
+			rawKey := aws.ToString(item.Key)
+			logicalKey, ok := s.stripPrefix(rawKey)
+			if !ok || !strings.HasPrefix(logicalKey, opts.Prefix) || logicalKey <= opts.AfterKey {
+				continue
+			}
+			if ValidateKey(logicalKey) != nil {
+				continue
+			}
+			objects = append(objects, ObjectInfo{
+				Key:          logicalKey,
+				Size:         aws.ToInt64(item.Size),
+				ETag:         aws.ToString(item.ETag),
+				LastModified: aws.ToTime(item.LastModified).UTC(),
+			})
+		}
+
+		truncated = aws.ToBool(out.IsTruncated)
+		nextToken := aws.ToString(out.NextContinuationToken)
+		// If a truncated S3 page contained only skipped entries (e.g. directory marker keys),
+		// advance using ContinuationToken instead of silently truncating valid subsequent keys.
+		if truncated && len(objects) == 0 && nextToken != "" {
+			contToken = aws.String(nextToken)
 			continue
 		}
-		if ValidateKey(logicalKey) != nil {
-			continue
-		}
-		objects = append(objects, ObjectInfo{
-			Key:          logicalKey,
-			Size:         aws.ToInt64(item.Size),
-			ETag:         aws.ToString(item.ETag),
-			LastModified: aws.ToTime(item.LastModified).UTC(),
-		})
+		break
 	}
 
 	page := ListPage{
 		Objects:   objects,
-		Truncated: aws.ToBool(out.IsTruncated),
+		Truncated: truncated,
 	}
 	if page.Truncated && len(objects) > 0 {
 		page.NextCursor = objects[len(objects)-1].Key
@@ -582,7 +656,8 @@ func isLocalOrInternalHost(host string) bool {
 		return true
 	}
 	if ip := net.ParseIP(h); ip != nil {
-		return ip.IsLoopback() || ip.IsPrivate() || ip.IsLinkLocalUnicast()
+		// Explicitly disallow link-local unicast (e.g. 169.254.169.254 cloud metadata IPs).
+		return ip.IsLoopback() || ip.IsPrivate()
 	}
 	// Single-label hostname (e.g. Docker Compose service name "seaweedfs" without public TLD).
 	return !strings.Contains(h, ".")

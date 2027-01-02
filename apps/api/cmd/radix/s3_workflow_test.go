@@ -200,7 +200,7 @@ func TestReleaseBinaryLocalAndS3Workflows(t *testing.T) {
 		}
 
 		app, launch := startS3()
-		client := &http.Client{Timeout: 10 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+		client := &http.Client{Timeout: 25 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 		cookie := getLocalCookie(t, client, launch)
 
 		// Create 2 projects (project 1 will be deleted later; project 2 verifies isolation in SeaweedFS).

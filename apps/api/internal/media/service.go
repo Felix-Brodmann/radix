@@ -492,7 +492,7 @@ func (s *Service) DrainJournalEntry(ctx context.Context, journalID string) {
 		s.Wake()
 		return
 	}
-	if err := s.processEntry(cleanCtx, entry, false); err != nil {
+	if _, err := s.processEntry(cleanCtx, entry, false); err != nil {
 		s.Wake()
 	}
 }
@@ -512,22 +512,30 @@ func (s *Service) DrainProjectDeletes(ctx context.Context, projectID string) {
 		return
 	}
 	for _, entry := range entries {
-		if err := s.processEntry(cleanCtx, entry, false); err != nil {
+		if _, err := s.processEntry(cleanCtx, entry, false); err != nil {
 			s.Wake()
 		}
 	}
 }
 
-// Recover scans pending file_journal entries and advances them idempotently according to
-// ADR 0014's Golden Recovery Rule. When startup is true, all 'writing' entries are treated
-// as abandoned (safe because radix.lock guarantees no prior process is alive).
+// Recover scans pending file_journal entries with keyset pagination and advances them
+// idempotently according to ADR 0014's Golden Recovery Rule. When startup is true, all
+// 'writing' entries are treated as abandoned (safe because radix.lock guarantees no prior
+// process is alive). Cursor pagination guarantees bounded termination without spinning on
+// lease-protected or backoff-deferred entries and prevents starvation past batch 1.
 func (s *Service) Recover(ctx context.Context, startup bool) error {
 	var firstErr error
+	var afterCreatedAt int64
+	afterID := ""
 	for {
 		var entries []schemagen.FileJournal
 		err := s.store.WithRead(ctx, func(txCtx context.Context, q *schemagen.Queries) error {
 			var rerr error
-			entries, rerr = q.ListPendingFileJournal(txCtx, recoveryBatchSize)
+			entries, rerr = q.ListPendingFileJournal(txCtx, schemagen.ListPendingFileJournalParams{
+				AfterID:        afterID,
+				AfterCreatedAt: afterCreatedAt,
+				PageSize:       recoveryBatchSize,
+			})
 			return rerr
 		})
 		if err != nil {
@@ -536,24 +544,21 @@ func (s *Service) Recover(ctx context.Context, startup bool) error {
 		if len(entries) == 0 {
 			return firstErr
 		}
-		progressed := false
 		now := time.Now().UnixMilli()
 		for _, entry := range entries {
 			if ctx.Err() != nil {
 				return ctx.Err()
 			}
+			afterCreatedAt = entry.CreatedAt
+			afterID = entry.ID
 			if !startup && entry.LeaseUntil.Valid && entry.LeaseUntil.Int64 > now {
 				continue
 			}
-			if err := s.processEntry(ctx, entry, startup); err != nil {
-				if firstErr == nil {
-					firstErr = err
-				}
-			} else {
-				progressed = true
+			if _, err := s.processEntry(ctx, entry, startup); err != nil && firstErr == nil {
+				firstErr = err
 			}
 		}
-		if !progressed || len(entries) < recoveryBatchSize {
+		if len(entries) < recoveryBatchSize {
 			return firstErr
 		}
 	}
@@ -598,7 +603,7 @@ func (s *Service) cleanupFailedPublish(journalID, objectKey string, cause error)
 	_ = s.markDone(cleanCtx, journalID)
 }
 
-func (s *Service) processEntry(ctx context.Context, entry schemagen.FileJournal, startup bool) error {
+func (s *Service) processEntry(ctx context.Context, entry schemagen.FileJournal, startup bool) (bool, error) {
 	switch entry.Op {
 	case "publish":
 		return s.recoverPublish(ctx, entry, startup)
@@ -607,80 +612,81 @@ func (s *Service) processEntry(ctx context.Context, entry schemagen.FileJournal,
 	case "delete_prefix":
 		return s.processDeletePrefix(ctx, entry)
 	default:
-		return nil
+		return false, nil
 	}
 }
 
-func (s *Service) recoverPublish(ctx context.Context, entry schemagen.FileJournal, startup bool) error {
+func (s *Service) recoverPublish(ctx context.Context, entry schemagen.FileJournal, startup bool) (bool, error) {
 	// Never clean up an upload actively running inside this process.
 	if s.leases.isUploadActive(entry.ID) {
-		return nil
+		return false, nil
 	}
 	now := time.Now().UnixMilli()
 	if entry.State == "writing" && !startup && entry.LeaseUntil.Valid && entry.LeaseUntil.Int64 > now {
-		return nil
+		return false, nil
 	}
 
 	// Golden Recovery Rule (ADR 0014 §4): check SQLite media table before touching storage!
 	exists, err := s.mediaExists(ctx, entry.ObjectKey)
 	if err != nil {
-		return err
+		return false, err
 	}
 	if exists {
 		// Commit already succeeded: preserve the object and finalize the journal entry.
-		return s.markDone(ctx, entry.ID)
+		return true, s.markDone(ctx, entry.ID)
 	}
 	if s.leases.IsDeleteProtected(entry.ObjectKey) {
-		return nil
+		return false, nil
 	}
 	if err := s.blobs.Delete(ctx, entry.ObjectKey); err != nil {
 		s.recordFailure(ctx, entry.ID, "cleanup_pending", entry.Attempts+1, err)
-		return err
+		return false, err
 	}
-	return s.markDone(ctx, entry.ID)
+	return true, s.markDone(ctx, entry.ID)
 }
 
-func (s *Service) processDeleteObject(ctx context.Context, entry schemagen.FileJournal) error {
+func (s *Service) processDeleteObject(ctx context.Context, entry schemagen.FileJournal) (bool, error) {
 	if s.leases.IsDeleteProtected(entry.ObjectKey) {
-		return nil
+		return false, nil
 	}
 	// Defense in depth: never delete an object still referenced by media.
 	exists, err := s.mediaExists(ctx, entry.ObjectKey)
 	if err != nil {
-		return err
+		return false, err
 	}
 	if exists {
 		s.logger.Warn("Löschauftrag übersprungen: Objekt noch referenziert", "journal_id", entry.ID)
-		return nil
+		return false, nil
 	}
 	if err := s.blobs.Delete(ctx, entry.ObjectKey); err != nil {
 		s.recordFailure(ctx, entry.ID, "delete_pending", entry.Attempts+1, err)
-		return err
+		return false, err
 	}
-	return s.markDone(ctx, entry.ID)
+	return true, s.markDone(ctx, entry.ID)
 }
 
-func (s *Service) processDeletePrefix(ctx context.Context, entry schemagen.FileJournal) error {
+func (s *Service) processDeletePrefix(ctx context.Context, entry schemagen.FileJournal) (bool, error) {
 	// Strictly validate that the prefix matches exactly one canonical project directory
 	// belonging to entry.ProjectID.
 	_, prefixProject, err := storage.ValidateProjectPrefix(entry.ObjectKey)
 	if err != nil || prefixProject != entry.ProjectID {
 		s.logger.Error("Ungültiges Löschpräfix im Dateijournal abgewiesen", "journal_id", entry.ID)
-		return storage.ErrInvalidKey
+		return false, storage.ErrInvalidKey
 	}
 	if s.leases.IsDeleteProtected(entry.ObjectKey) {
-		return nil
+		return false, nil
 	}
 	// Defense in depth: never wipe storage for a project that still exists in SQLite.
 	projectAlive, err := s.projectExists(ctx, entry.ProjectID)
 	if err != nil {
-		return err
+		return false, err
 	}
 	if projectAlive {
 		s.logger.Warn("Präfixlöschung übersprungen: Projekt existiert noch", "journal_id", entry.ID)
-		return nil
+		return false, nil
 	}
 
+	deletedAny := false
 	for {
 		page, err := s.blobs.ListPrefix(ctx, storage.ListOptions{
 			Prefix:  entry.ObjectKey,
@@ -688,22 +694,23 @@ func (s *Service) processDeletePrefix(ctx context.Context, entry schemagen.FileJ
 		})
 		if err != nil {
 			s.recordFailure(ctx, entry.ID, "delete_pending", entry.Attempts+1, err)
-			return err
+			return deletedAny, err
 		}
 		if len(page.Objects) == 0 {
-			return s.markDone(ctx, entry.ID)
+			return true, s.markDone(ctx, entry.ID)
 		}
 		for _, obj := range page.Objects {
 			if !strings.HasPrefix(obj.Key, entry.ObjectKey) {
-				return storage.ErrInvalidKey
+				return deletedAny, storage.ErrInvalidKey
 			}
 			if s.leases.IsDeleteProtected(obj.Key) {
-				return nil
+				return deletedAny, nil
 			}
 			if err := s.blobs.Delete(ctx, obj.Key); err != nil {
 				s.recordFailure(ctx, entry.ID, "delete_pending", entry.Attempts+1, err)
-				return err
+				return deletedAny, err
 			}
+			deletedAny = true
 		}
 	}
 }
