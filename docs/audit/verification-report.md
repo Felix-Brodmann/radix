@@ -317,3 +317,30 @@ Am 2. Januar 2027 wurden der offizielle Index und das Archiv frisch über HTTPS 
 | `govulncheck -db file:///tmp/radix47-vulndb-online -show verbose -mode binary bin/radix` | Exit 0, kein Befund |
 
 **GO für die Abnahme von Etappe 4.7.** Die Empfehlung gilt für den geprüften Branchstand und das dokumentierte macOS-arm64-Release. [Abschlussbericht, Operationsmatrix und Dateiliste](stage-4.7-operations.md)
+
+## Etappe 4.8.1 · Storage-Architektur und Medienkonzept
+
+2. Januar 2027, Branch `feat/go-backend` (Ausgangsstand nach Freigabe von Etappe 4.7). Prüfhost macOS arm64, lokale Go-Toolchain `go1.27.5` (`GOTOOLCHAIN=local`, kompatibel zu `go 1.26.12` in `apps/api/go.mod`), `sqlc v1.32.0`, Node `24.10.0`, npm `11.6.0`. Es wurden **keine** produktiven Dateien unter `apps/` oder `openapi/` verändert und **keine** neuen Abhängigkeiten oder systemweiten Pakete installiert.
+
+### Isolierte Machbarkeitsproben (`tests/storage/probe_test.go`)
+
+Die eigenständige Prüfsuite nutzt ausschließlich die Go-Standardbibliothek, synthetisch generierte mehrseitige PDFs (bis 25 MiB) und temporäre Verzeichnisse.
+
+| Prüfung | Befehl | Beobachtetes Ergebnis |
+| --- | --- | --- |
+| Storage-Machbarkeitsproben (`CGO_ENABLED=0`) | `GOTOOLCHAIN=local GOCACHE=/tmp/radix-go-build CGO_ENABLED=0 go test -count=1 -v tests/storage/probe_test.go` | **Bestanden (0,497 s).** Alle 5 Testgruppen grün: `LocalFS_osOpenRoot` und `S3_PathStyle_WireProbe` (`Put`, `IfNotExists`-Überschreibschutz, paralleler Race mit genau 1 Gewinner und 5 Konflikten, Größen-/SHA-256-Abwehr, `Open`, `OpenRange` inkl. `ErrInvalidRange`, `ListPrefix`-Pagination, idempotentes `Delete`), `TestLocalFSSymlinkAndTraversalProtection` (`os.OpenRoot` blockiert Symlink-Ausbruch; `validateKey` blockiert Traversal/NUL/Backslash/fremde Präfixe), `TestHTTPRangeEndpointForPDFViewer` (`206 Partial Content`, `Accept-Ranges: bytes`, `Content-Range`, `416`, `Content-Disposition: attachment`, `nosniff`, `no-store`), `TestInterruptedOperationsAndJournalRecovery` (Kontextabbruch mitten im Stream, erfolgreicher `Put` + fehlgeschlagener SQLite-Commit → Orphan-Bereinigung, transienter S3-Delete-Ausfall + Retry bis `done`), `TestStreamingResourceMeasurement`. |
+| Race Detector auf Machbarkeitsproben | `GOTOOLCHAIN=local GOCACHE=/tmp/radix-go-build CGO_ENABLED=1 go test -race -count=1 tests/storage/probe_test.go` | **Bestanden (1,634 s).** Keine Data Races bei parallelem `PutIfAbsent` und Streaming-Pipe. |
+| Ressourcenmessung (25-MiB-PDF-Streaming) | `TestStreamingResourceMeasurement` in `tests/storage/probe_test.go` | **Bestanden.** Synthetisches 50-Seiten-PDF (`26.224.777` Bytes): `Put = 39,22 ms`, vollständiger Streaming-Download mit SHA-256 = `13,584 ms`, einzelner 64-KiB-PDF.js-Range-Abruf am Dateiende = `84 µs`, `TotalAllocDelta = 78 KiB` (nachgewiesen konstantes $O(1)$-Speicherprofil). |
+| Live-Test mit **AWS SDK for Go v2 + SeaweedFS-Docker-Container** | — | **Nicht durchgeführt (offen für Etappe 4.8.4).** Im Sandbox-Prüfumfeld sind weder der Docker-Daemon (`/var/run/docker.sock`: nicht zulässig / kein aktiver Daemon) noch der Netzwerkabruf externer Go-Module (`github.com/aws/aws-sdk-go-v2`) verfügbar; zudem soll `apps/api/go.mod` in Etappe 4.8.1 bewusst unverändert bleiben. Die S3-Path-Style-Wire-Semantik (`PUT`/`If-None-Match: *`/`x-amz-checksum-sha256`/`HEAD`/`GET Range`/`DELETE`/`ListV2`/Fault-Injection) wurde stattdessen deterministisch über einen lokalen In-Process-HTTP-Testserver verifiziert. |
+
+### Bestehende Regressionstests (Nachweis unveränderter produktiver Basis)
+
+| Prüfung | Befehl | Beobachtetes Ergebnis |
+| --- | --- | --- |
+| Go-Modul, Vet & interne Backend-Suite | `GOTOOLCHAIN=local GOMODCACHE=/tmp/radix-go-mod GOCACHE=/tmp/radix-go-build CGO_ENABLED=0 go -C apps/api mod verify && ... go vet ./... && ... go test -count=1 ./internal/...` | **Bestanden.** `all modules verified`, `go vet` fehlerfrei; `internal/database` (2,646 s), `internal/histdate` (0,645 s) und `internal/httpapi` (3,963 s, inkl. 47/47 OpenAPI-Beispiele und aller 76 produktiven Routen) vollständig grün. *(Hinweis: `cmd/radix`-Loopback-Prozesstests wurden wegen Sandbox-Socket-Restriktion nicht erneut gestartet; `apps/` blieb nachweislich bytegleich zu `HEAD`.)* |
+| sqlc | `cd apps/api && ./scripts/sqlc.sh compile` | **Bestanden.** Alle SQL-Abfragen kompilieren gegen Schema 6. |
+| GEDCOM-Fixtures & Validator | `python3 tests/gedcom/binary_fixtures.py && python3 tests/gedcom/check_fixtures.py && GOTOOLCHAIN=local GOCACHE=/tmp/radix-go-build CGO_ENABLED=0 go test -count=1 tests/gedcom/stream_test.go && node tests/gedcom/independent_validator.cjs /tmp/radix-gedcom-validation` | **Bestanden.** 8 Binärartefakte, 30 Fixtures, GEDZIP-CRC, 50k-Stream-Probe und 12/12 Standarddateien ohne Diagnosen in `@domorium/validator 2.4.0`. |
+| Frontend (`apps/web`) | `cd apps/web && npm run lint && npm run typecheck && npm run api:check && npm run test && npm run build` | **Bestanden.** ESLint, TypeScript, OpenAPI-Typen (v1 & Legacy), **28/28** Vitest-Tests in 9 Dateien und Vite-Produktions-Build fehlerfrei (bekannter Hinweis `use no memo` unverändert). |
+| Änderungsabgrenzung & Whitespace | `git diff --exit-code HEAD -- apps openapi && git diff --check` | **Bestanden** (siehe Abschlusskontrolle). Keine produktiven Code-, Schema-, OpenAPI- oder Lockfile-Änderungen. |
+
+**Empfehlung für Etappe 4.8.1: CONDITIONAL GO für die Freigabe der Architektur und den Start von Etappe 4.8.2 (Forschungsnotizen)** — mit ausdrücklicher Freigabe der ADRs `0013`/`0014` und der additiven Schema-/OpenAPI-Punkte `S-01`–`S-03` / `A-01`–`A-05` vor Beginn von Etappe 4.8.3 sowie Vorbehalt der Live-SeaweedFS-/AWS-SDK-v2-Integrationstests in Etappe 4.8.4.

@@ -173,6 +173,7 @@ RADIX_SCHEMA_BENCH=1 CGO_ENABLED=0 go test -count=1 -v ./internal/database -run 
 - [MVP-Abgrenzung, Implementierungspläne (Etappe 4 & 5) & Teststrategie](docs/audit/roadmap-and-testing.md)
 - [Technisches Prüfprotokoll bis Etappe 4.7](docs/audit/verification-report.md)
 - [Abschlussberichte und Operationsmatrizen für Etappe 4.4](docs/audit/stage-4.4-operations.md) und [Etappe 4.5](docs/audit/stage-4.5-operations.md) · [Etappe 4.6](docs/audit/stage-4.6-operations.md) · [Etappe 4.7](docs/audit/stage-4.7-operations.md)
-- [Architekturentscheidungen (ADRs 0001–0012)](docs/decisions/)
+- [Storage-Architektur](docs/storage-architecture.md), [Medien- und Dokumentenkonzept](docs/media-concept.md), [Medien-Sicherheit und Datenschutz](docs/media-security-and-privacy.md), [Backup und Storage-Migration](docs/media-backup-and-migration.md), [Schema-/OpenAPI-Abgleich 4.8.1](docs/audit/stage-4.8.1-schema-api-alignment.md) und [Detailplan 4.8.2–4.8.5](docs/audit/stage-4.8-plan.md)
+- [Architekturentscheidungen (ADRs 0001–0014)](docs/decisions/)
 
-Etappe 4.0 ist in `main` integriert. Etappen 4.1 bis 4.6 sind abgenommen. Etappe 4.7 stellt die produktive Quellen-, Fundstellen-, Transkriptions- und Beleg-API zur Abnahme bereit. Im Repository liegt eine GPLv3-Lizenzdatei. Die endgültige Lizenzentscheidung ist offen. [Entwicklungslog](docs/development-log.md)
+Etappe 4.0 ist in `main` integriert. Etappen 4.1 bis 4.7 sind abgenommen bzw. freigegeben (76 produktive REST-Operationen, Schema 6). Etappe 4.8.1 stellt die Storage-Architektur, das Medienkonzept, die ADRs 0013–0014 sowie isolierte Machbarkeitsproben zur Freigabe bereit. Im Repository liegt eine GPLv3-Lizenzdatei. Die endgültige Lizenzentscheidung ist offen. [Entwicklungslog](docs/development-log.md)

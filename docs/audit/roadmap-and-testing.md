@@ -39,14 +39,18 @@ Ziel der ersten produktiven Version (Abschluss nach Etappe 7) ist eine **zuverl�
 | **4.0** | Architekturkorrekturen (`00002`, OpenAPI, `sqlc`-Pin, Regressionstests) | 0 | 0 | 0 | 0 | **0** | **Abgeschlossen (Etappe 4.0)** |
 | **4.1** | Go-Backend-Grundstruktur, Sicherheit (ADR 0012) & Lebenszyklus | 0 | 0 | 0 | 0 | **0** | Abgenommen. Startfähiges Loopback-Binary mit React, `/auth/local` und `/healthz`. |
 | **4.2** | SQLite-Pools, Goose-Embed, Transaktions-, Revisions- & Replay-Kern | 0 | 0 | 0 | 0 | **0** | Abgenommen. Verifizierter Writer/Reader-Kern, Audit, Replay und Cursor. |
-| **4.3** | Projektverwaltung und persistierter lokaler Akteur | 5 | 0 | 0 | 0 | **5** | Produktive Projekt-API unter `/api/v1/trees` und lokaler Akteur. Zur Abnahme. |
-| **4.4** | Personen, Namen, Fachfragen, Aussagen & Präferenzen (Basis) | 16 | 0 | 0 | 0 | **16** | Erster genealogischer Kern-Vertikalschnitt |
-| **4.5** | Familienverbände, Partnerschaftsepisoden, Elternschaft & Geschwister | 13 | 2 | 0 | 0 | **15** | Vollständige Verwandtschaft + DAG-Zykluspfade |
-| **4.6** | Ereignisse, historische Kalenderlogik, Zeitleiste & Orte | 16 | 1 | 0 | 0 | **17** | Biografie, Kalenderarithmetik, historische Orte |
+| **4.3** | Projektverwaltung und persistierter lokaler Akteur | 5 | 0 | 0 | 0 | **5** | Abgenommen. Produktive Projekt-API unter `/api/v1/trees` und lokaler Akteur. |
+| **4.4** | Personen, Namen, Fachfragen, Aussagen & Präferenzen (Basis) | 16 | 0 | 0 | 0 | **16** | Abgenommen. Erster genealogischer Kern-Vertikalschnitt (Schema 4). |
+| **4.5** | Familienverbände, Partnerschaftsepisoden, Elternschaft & Geschwister | 13 | 2 | 0 | 0 | **15** | Abgenommen. Vollständige Verwandtschaft + DAG-Zykluspfade. |
+| **4.6** | Ereignisse, historische Kalenderlogik, Zeitleiste & Orte | 16 | 1 | 0 | 0 | **17** | Abgenommen. Biografie, Kalenderarithmetik, historische Orte (Schema 5). |
 | **4.6b** | *Optional / MVP+:* Historische Orts-Hierarchien | 0 | 0 | 5 | 0 | **5** | Zeitabhängige `place_hierarchies` + `place_cycle` |
-| **4.7** | Quellen, Fundstellen, Transkriptionen, Belege & Kontext | 22 | 1 | 0 | 0 | **23** | Quellenorientierte Forschung (MVP-Kern) |
+| **4.7** | Quellen, Fundstellen, Transkriptionen, Belege & Kontext | 22 | 1 | 0 | 0 | **23** | Freigegeben. Quellenorientierte Forschung (76 Ops gesamt, Schema 6). |
 | **4.7b** | *Optional / MVP+:* Archive, Aufbewahrungen & Befundgruppen | 0 | 0 | 15 | 0 | **15** | `repositories` (5), `holdings` (5), `report-groups` (5) |
-| **4.8** | Forschungsnotizen, Dateijournal (`file_journal`) & sichere Medien | 14 | 0 | 0 | 0 | **14** | Vollständige Medien- & Notizpersistenz inkl. Crash-Recovery |
+| **4.8.1** | Storage-Architektur, Medienkonzept, ADRs & Machbarkeitsproben | 0 | 0 | 0 | 0 | **0** | Zur Abnahme. Providerneutrale `BlobStore`-Architektur (Local FS + S3), Dateijournal, Sicherheit & Backup/Migration. |
+| **4.8.2** | Produktive Forschungsnotizen | 5 | 0 | 0 | 0 | **5** | 5 Notiz-Operationen auf Schema 6 (8 Zieltypen, Cursor-Pagination). |
+| **4.8.3** | Lokaler Dateispeicher, Medienverwaltung & Dateijournal | 9 | 0 | 0 | 0 | **9** | `LocalFSAdapter` (`os.OpenRoot`), `file_journal`, 9 Medien-Ops (+ Range-Requests / optional `HEAD`), Migration `00007`. |
+| **4.8.4** | S3-Adapter (AWS SDK v2) & Integrationstests (SeaweedFS) | 0 | 0 | 0 | 0 | **0** | `S3Adapter`, SeaweedFS-Compose-Tests, `storage verify` & `storage migrate`. |
+| **4.8.5** | Gesamtabnahme Etappe 4.8 | 0 | 0 | 0 | 0 | **0** | End-to-End-Abnahme (Desktop lokal + S3), Skalierung, Sicherheit, `govulncheck`. |
 | **4.9** | *Nachgelagert / MVP+:* Personenmerges, Alt-IDs & Owner-Auditansicht | 0 | 0 | 4 | 0 | **4** | Merge-Preview/Commit, `resolvePerson`, `listProjectActivity` |
 | **4.10** | Stammbaum-Graph, Globale Suche, Benchmarks & Backend-Abnahme | 2 | 0 | 0 | 0 | **2** | **Backend-Abnahme für Etappe 5 (88 MVP + 4 Opt. = 92 Ops)** |
 | **8** | *Etappe 8:* Mehrbenutzer-Mitgliederverwaltung & Owner-Transfer | 0 | 0 | 0 | 4 | **4** | Serverbetrieb (`members`, `owner-transfer`) |
@@ -155,17 +159,15 @@ Ziel der ersten produktiven Version (Abschluss nach Etappe 7) ist eine **zuverl�
 - **Abnahmekriterien:** Kompletter quellenorientierter Workflow inkl. Befundgruppen-Beispiele aus `workflows.json` grün.
 - **Commit-Meilenstein:** `feat(api): implement sources, citations, transcriptions, evidence and report groups`.
 
-#### 4.8 · Forschungsnotizen, Dateijournal & sichere Medienverarbeitung
-- **Ziel:** Forschungsnotizen und gehärtete lokale Medienverwaltung mit absturzsicherem Dateijournal.
-- **Abhängigkeiten:** 4.7, Freigabe von F-06 (`portraitMediaId`) und F-08 (`file_journal`).
-- **Domänenkonzepte:** Forschungsnotiz (8 Zieltypen), Medium, Medienlink (inkl. Segment an Fundstelle), Dateijournal.
-- **Tabellen:** `notes`, `note_links`, `media`, `media_links`, `file_journal` (Migration `00003` bzw. in `00002`).
-- **API-Operationen (14 MVP):** `notes` (5), `listMedia`, `uploadMedia`, `getMedia`, `updateMedia`, `deleteMedia`, `downloadMedia`, `listMediaLinks`, `setMediaLink`, `removeMediaLink`.
-- **Fachlogik & Sicherheit:** Streaming-Upload mit `51 MiB`-Limit, Magic-Byte- & Strukturprüfung (JPEG/PNG/WebP/TIFF/PDF/`text/plain`), Bildabmessungslimit gegen Pixel-Flooding, SHA-256, sichere Dateinamenbereinigung, `os.OpenRoot`, Staging → `file_journal` → `os.Rename` → DB-Commit, Crash-Recovery-Lauf beim Serverstart, Projektlöschung (`deleteTree` aus 4.3) um `delete_project_dir`-Journaleintrag erweitern, `downloadMedia` mit `Content-Disposition: attachment`, `X-Content-Type-Options: nosniff`, `Cache-Control: no-store`, `media_unavailable` (409) bei fehlender Datei, `portraitMediaId`-Projektion in `PersonSummary`.
-- **Tests:** Upload aller 6 erlaubten Typen + Ablehnung von SVG/HTML/EXE/gefälschtem MIME (415) + korrupter Datei (`422 invalid_media`) + Übergröße (413), Pfad-Traversal im Originaldateinamen (`../../etc/passwd` wird sicher bereinigt), fehlende Datei auf Disk → `409 media_unavailable`, simulierter Absturz vor/nach Commit + Recovery-Lauf, Projektlöschung räumt Dateien weg.
-- **Abnahmekriterien:** Medien-Upload, Download, Verknüpfung, Löschschutz und Absturz-Wiederanlauf automatisiert nachgewiesen.
-- **Ausgeschlossen:** GEDZIP (Etappe 6), Bildbearbeitung/Zuschneiden.
-- **Commit-Meilenstein:** `feat(api): implement research notes, file journal and hardened media storage`.
+#### 4.8 · Forschungsnotizen, Storage-Architektur, Dateijournal & sichere Medien (unterteilt in 4.8.1–4.8.5)
+- **Aufteilung:** Aufgrund erweiterter Anforderungen an lokale, selbst gehostete (SeaweedFS) und Cloud-S3-Medienspeicherung sowie mehrseitige PDF-Workflows ist Etappe 4.8 in fünf einzeln freizugebende Unteretappen gegliedert ([Detailplan und Abnahmekriterien 4.8.2–4.8.5](stage-4.8-plan.md)):
+  - **4.8.1 – Storage-Architektur und Medienkonzept:** Providerneutrale Go-`BlobStore`-Schnittstelle ([Storage-Architektur](../storage-architecture.md)), Medien-, Sicherheits- und Backup-/Migrationskonzept, [ADR 0013](../decisions/0013-storage-abstraktion-und-objektspeicher.md), [ADR 0014](../decisions/0014-medienkonsistenz-und-dateijournal.md), [Schema-/OpenAPI-Abgleich](stage-4.8.1-schema-api-alignment.md) und isolierte Machbarkeitsproben. Keine produktiven Code- oder Schemaänderungen.
+  - **4.8.2 – Produktive Forschungsnotizen:** 5 MVP-Operationen (`notes`) auf bestehendem Schema 6 (8 Zieltypen, Cursor-Pagination, Replay, Audit).
+  - **4.8.3 – Lokaler Dateispeicher, Medienverwaltung und Dateijournal:** `LocalFSAdapter` (`os.OpenRoot`), `file_journal` + freigegebene additive Migration `00007`, Magic-Byte-/Formatvalidierung, 9 Medien-Operationen inkl. HTTP-Range-Requests (`206`/`416`) für PDFs, Zwei-Stufen-Freigabe ohne lange SQLite-Locks, Crash-Recovery und Projektlöschung mit Dateibereinigung.
+  - **4.8.4 – S3-Adapter und Integrationstests:** `S3Adapter` mit AWS SDK for Go v2 (`BaseEndpoint`, `UsePathStyle`, `RequestChecksumCalculationWhenRequired`), reproduzierbare Integrationstests (SeaweedFS `weed mini`) sowie `storage verify` und verlustfreie Migration Lokal ↔ S3 ↔ S3.
+  - **4.8.5 – Gesamtabnahme:** Vollständige End-to-End-, Sicherheits-, Skalierungs-, Browser- und Release-Abnahme für Etappe 4.8.
+- **API-Operationen (14 MVP + optional `HEAD /content`):** `notes` (5 in 4.8.2), `listMedia`, `uploadMedia`, `getMedia`, `updateMedia`, `deleteMedia`, `downloadMedia`, `listMediaLinks`, `setMediaLink`, `removeMediaLink` (9 in 4.8.3).
+- **Ausgeschlossen in 4.8:** OCR, KI-Transkription, GEDZIP (Etappe 6), Cloud-Bereitstellung, Desktop-Verpackung, produktive Frontend-Medienansichten (Etappe 5).
 
 #### 4.9 · Personenmerges, Alt-ID-Weiterleitung & Audit-Ansicht *(nachgelagerter Baustein)*
 - **Ziel:** Geführter Personenmerge, explizite Alt-ID-Auflösung und Aktivitätsabruf.
