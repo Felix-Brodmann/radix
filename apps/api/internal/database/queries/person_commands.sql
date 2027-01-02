@@ -15,6 +15,8 @@ SELECT EXISTS (
     UNION ALL SELECT 1 FROM place_hierarchies anchor WHERE sqlc.arg(subject_kind) = 'place_hierarchy' AND anchor.project_id = sqlc.arg(project_id) AND anchor.id = sqlc.arg(subject_id)
     UNION ALL SELECT 1 FROM sources anchor WHERE sqlc.arg(subject_kind) = 'source' AND anchor.project_id = sqlc.arg(project_id) AND anchor.id = sqlc.arg(subject_id)
     UNION ALL SELECT 1 FROM repositories anchor WHERE sqlc.arg(subject_kind) = 'repository' AND anchor.project_id = sqlc.arg(project_id) AND anchor.id = sqlc.arg(subject_id)
+    UNION ALL SELECT 1 FROM citations anchor WHERE sqlc.arg(subject_kind) = 'citation' AND anchor.project_id = sqlc.arg(project_id) AND anchor.id = sqlc.arg(subject_id)
+    UNION ALL SELECT 1 FROM assertions anchor WHERE sqlc.arg(subject_kind) = 'assertion' AND anchor.project_id = sqlc.arg(project_id) AND anchor.id = sqlc.arg(subject_id)
 );
 
 -- name: InsertResearchQuestion :exec

@@ -14,6 +14,7 @@ sql:
       - internal/database/queries/places.sql
       - internal/database/queries/sources.sql
       - internal/database/queries/citations.sql
+      - internal/database/queries/notes.sql
       - internal/database/queries/research.sql
       - internal/database/queries/transactions.sql
       - internal/database/queries/projects.sql

@@ -1,6 +1,6 @@
 # ADR 0013 · Providerunabhängige Storage-Abstraktion und Objektspeicher
 
-**Status** · Vorgeschlagen in Etappe 4.8.1 zur ausdrücklichen Freigabe (Umsetzung in Etappen 4.8.3 und 4.8.4).
+**Status** · **Verbindlich freigegeben am 2. Januar 2027** (Freigabe Etappe 4.8.1; Umsetzung `LocalFSAdapter` in Etappe 4.8.3, `S3Adapter` und S3-Liveprüfungen in Etappe 4.8.4).
 
 **Kontext** · Radix startet im Standardbetrieb lokal auf einem Desktop ohne Docker, externe Dienste oder Internetzugang (`SQLite + lokales Dateisystem`). Künftig sollen zusätzlich ein selbst gehosteter Betrieb (Go + SQLite + optional lokaler S3-kompatibler Dienst wie SeaweedFS) und ein Cloud-Betrieb (Go + SQLite + externer S3-kompatibler Object Storage) ohne Änderung an der genealogischen Fachlogik oder am REST-Vertrag `/api/v1` unterstützt werden.
 

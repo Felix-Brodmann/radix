@@ -100,7 +100,9 @@ func productionRoute(pattern string) bool {
 		apiPrefix + "/trees/{treeId}/citations/{citationId}/evidence",
 		apiPrefix + "/trees/{treeId}/citations/{citationId}/context",
 		apiPrefix + "/trees/{treeId}/citations/{citationId}/context/{targetKind}/{targetId}",
-		apiPrefix + "/trees/{treeId}/persons/{personId}/citations":
+		apiPrefix + "/trees/{treeId}/persons/{personId}/citations",
+		apiPrefix + "/trees/{treeId}/notes",
+		apiPrefix + "/trees/{treeId}/notes/{noteId}":
 		return true
 	default:
 		return false

@@ -41,14 +41,14 @@ Aufgrund der erweiterten Storage- und Medienanforderungen ist Etappe 4.8 in fün
 
 ## Etappe 4.8.3 · Lokaler Dateispeicher, Medienverwaltung und Dateijournal
 
-**Voraussetzung:** Freigabe von Etappe 4.8.2 sowie ausdrückliche Freigabe der Architekturpunkte aus 4.8.1 ([ADR 0013](../decisions/0013-storage-abstraktion-und-objektspeicher.md), [ADR 0014](../decisions/0014-medienkonsistenz-und-dateijournal.md), Schema-Erweiterungen S-01..S-03 und OpenAPI-Erweiterungen A-01..A-05).
+**Voraussetzung:** Freigabe von Etappe 4.8.2. Die Architekturpunkte aus 4.8.1 ([ADR 0013](../decisions/0013-storage-abstraktion-und-objektspeicher.md), [ADR 0014](../decisions/0014-medienkonsistenz-und-dateijournal.md), Schema-Erweiterungen `S-01`–`S-04` inkl. maximal einem primären Personenporträt und `supersedes_media_id`-Datenmodellgrundlage sowie OpenAPI-Erweiterungen `A-01`–`A-04`) sind bereits verbindlich freigegeben; die produktive Dateiaustauschfunktion `A-05` bleibt bis zu einer gesonderten Freigabe zurückgestellt.
 
 **Implementierungsumfang:**
 - **Paket `apps/api/internal/storage`:**
   - `BlobStore`-Interface, `ValidateKey`, Sentinel-Fehler und eine wiederverwendbare **Adapter-Compliance-Testsuite** (`storage/contracttest`), die gegen jeden Adapter laufen kann.
   - `LocalFSAdapter` auf Basis von `os.OpenRoot` (`<data-dir>/blobs` bzw. `<data-dir>` mit striktem Root auf `media/`): atomares `Put` via Temp-Datei + `fsync` + `os.Root.Rename` + Parent-Sync, `IfNotExists`-Schutz, `Stat`, `Open`, `OpenRange`, idempotentes `Delete`, `ListPrefix`, Symlink-/Traversal-Abwehr.
 - **Schema-Migration `00007` & `file_journal`-Koordinator:**
-  - Tabelle `file_journal` (S-01) und freigegebene additive Erweiterungen auf `media` (S-02) und `media_links` (S-03).
+  - Tabelle `file_journal` (`S-01`) und freigegebene additive Erweiterungen auf `media` (`S-02`, inkl. `supersedes_media_id`-Grundlage ohne stilles Überschreiben ausgewerteter Originale) und `media_links` (`S-03` mit `family_id`/`event_id`/PDF-Seitenbereichen sowie `S-04` mit `is_primary` und partiellem Unique-Index für höchstens ein primäres Porträt pro Person).
   - Zwei-Stufen-Freigabe ohne lange SQLite-Locks (Temp-Spool → Inhaltsvalidierung & SHA-256 → Journal-Reservierung → `BlobStore.Put` → `WithProjectWrite`-Commit).
   - Startup-Recovery und Hintergrund-Cleanup-Worker mit „Goldener Recovery-Regel“ und Backup-Delete-Lease-Schnittstelle.
   - Ablösung von `ProjectFilesBlockDeletion` in `DeleteProject` durch atomaren `file_journal(op='delete_prefix')`-Auftrag.
