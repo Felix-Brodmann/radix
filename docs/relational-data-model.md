@@ -148,3 +148,7 @@ Anwendungsregeln ergänzen den Datenbankschutz für Mindestkontext, zeitliche Mi
 ### Projektionen in Etappe 4.6
 
 Die Go-Migration 5 nutzt die vorhandenen Datumsspalten und macht interpretierbare historische Altwerte für den Vergleich verfügbar. Ereignisanker, Aussage- und Namensidentitäten behalten ihre referenzielle Struktur. Die geografische Zuordnung lebt in `assertions.place_id`, der dokumentierte Wortlaut in `place_text` und `place_parts`. Die Anzeigenamenswahl bleibt durch `place_names_one_display` eindeutig. [Kalenderkonventionen](historical-dates.md) · [Etappenpersistenz](rest-api-persistence.md#ereignisse-historische-daten-und-orte-in-etappe-46)
+
+### Produktive Quellen- und Belegoperationen in Etappe 4.7
+
+Quellen, Aufbewahrungen, Fundstellen, Transkriptionsfassungen, Aussagen, Belegpaare, Befundgruppen und Kontextlinks verwenden die oben festgelegten Tabellen und Fremdschlüssel. Migration 00006 ergänzt die beiden UUID-Suchpfade `(project_id, source_id, id)` und `(project_id, citation_id, assertion_id)`. Die bestehenden Indizes mit Aufbewahrungs- beziehungsweise Transkriptions-ID bedienen weiterhin ihre spezifischen Referenzpfade. Die Belegzuordnung aktiviert den dauerhaften Inhaltsschutz der Aussage aus Migration 00004. Sie verändert weder die Auswahl der Frage noch die Mitgliedschaft einer Befundgruppe. [Persistenzregeln](rest-api-persistence.md#quellen-und-belege-in-etappe-47)

@@ -132,25 +132,30 @@ FROM places p WHERE p.project_id = sqlc.arg(project_id) AND p.id IN (SELECT valu
 -- name: ResearchQuestionCount :one
 SELECT count(*) FROM questions WHERE project_id = ? AND person_id = ? AND kind = 'name';
 
--- name: PersonContextCounts :one
+-- name: PersonCitationSelection :one
 WITH linked_citations AS (
-    SELECT c.context_citation_id AS id FROM citation_context c
+    SELECT c.context_citation_id AS citation_key FROM citation_context c INDEXED BY citation_context_by_person
     WHERE c.project_id = sqlc.arg(project_id) AND c.person_id = sqlc.arg(person_id)
     UNION
     SELECT e.citation_id FROM questions q
-    JOIN assertions a ON a.project_id = q.project_id AND a.question_id = q.id
-    JOIN evidence e ON e.project_id = a.project_id AND e.assertion_id = a.id
+    CROSS JOIN assertions a ON a.project_id = q.project_id AND a.question_id = q.id
+    CROSS JOIN evidence e ON e.project_id = a.project_id AND e.assertion_id = a.id
     WHERE q.project_id = sqlc.arg(project_id) AND q.person_id = sqlc.arg(person_id)
     UNION
     SELECT e.citation_id FROM events anchor
-    JOIN questions q ON q.project_id = anchor.project_id AND q.event_id = anchor.id
-    JOIN assertions a ON a.project_id = q.project_id AND a.question_id = q.id
-    JOIN evidence e ON e.project_id = a.project_id AND e.assertion_id = a.id
+    CROSS JOIN questions q ON q.project_id = anchor.project_id AND q.event_id = anchor.id
+    CROSS JOIN assertions a ON a.project_id = q.project_id AND a.question_id = q.id
+    CROSS JOIN evidence e ON e.project_id = a.project_id AND e.assertion_id = a.id
     WHERE anchor.project_id = sqlc.arg(project_id) AND anchor.person_id = sqlc.arg(person_id)
 )
-SELECT (SELECT count(DISTINCT linked_note_id) FROM note_links n
-        WHERE n.project_id = sqlc.arg(project_id) AND n.person_id = sqlc.arg(person_id)) AS note_count,
-       (SELECT count(*) FROM linked_citations) AS citation_count;
+SELECT
+    CASE WHEN sqlc.arg(page_size) = 0 THEN (SELECT count(*) FROM linked_citations) ELSE 0 END AS citation_count,
+    CAST((SELECT json_group_array(citation_key) FROM (
+        SELECT citation_key FROM linked_citations WHERE citation_key > CAST(sqlc.arg(after_id) AS TEXT) ORDER BY citation_key LIMIT sqlc.arg(page_size)
+    ) page) AS TEXT) AS ids;
+
+-- name: PersonNoteCount :one
+SELECT count(DISTINCT linked_note_id) FROM note_links WHERE project_id = ? AND person_id = ?;
 
 -- name: PersonFamilyPreview :many
 WITH related AS (

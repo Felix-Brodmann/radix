@@ -73,3 +73,7 @@ Der Start führt die Migration auf der Verbindung mit Fremdschlüsselschutz durc
 ## Schema 5 und historische Tagesprojektionen
 
 Die eingebettete [Go-Migration 5](../apps/api/internal/database/historical_dates.go) behandelt vorhandene Datumswerte in Blöcken von 256 innerhalb der Goose-Transaktion. Sie schreibt fehlende regenerierbare Projektionen aus zuverlässig deutbaren Komponenten. Bereits versionierte Projektionen bleiben erhalten. Altwerte mit ungültiger oder nicht eindeutig interpretierbarer Datierung behalten ihre vorhandenen Felder und erscheinen ohne neue Projektion. Die Version der Datumsarithmetik steht getrennt als `projection_version=1`. Das Upgrade erzeugt weder neue Fachrevisionen noch zusätzliche Auditzeilen. [Historische Datumswerte](historical-dates.md)
+
+## Schema 6 und Quellenpagination
+
+Die eingebettete [SQL-Migration 00006](../apps/api/internal/database/migrations/00006_source_pagination.sql) ergänzt den Zugriff auf Fundstellen nach Quelle und auf Belege nach Fundstelle. Beide Indizes sortieren hinter dem jeweiligen Bezug direkt nach der UUID der gelisteten Seite. Die vorhandenen Indizes für Aufbewahrungs- und Transkriptionsprüfungen bleiben erhalten. Goose führt die Migration atomar aus. Das Upgrade verändert weder Forschungsdaten noch Projektrevisionen oder Auditzeilen. Beim Start mit Schema 6 prüft Radix die Existenz beider Indizes. [Messwerte und Abfragepläne](sqlite-verification.md#produktive-quellenabfragen-in-etappe-47)

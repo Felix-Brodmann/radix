@@ -118,14 +118,14 @@ func (q *Queries) EventQuestions(ctx context.Context, arg EventQuestionsParams) 
 
 const eventResearchCounts = `-- name: EventResearchCounts :one
 WITH linked AS (
-    SELECT c.context_citation_id AS id FROM citation_context c WHERE c.project_id = ?1 AND c.event_id = ?2
+    SELECT c.context_citation_id AS id FROM citation_context c INDEXED BY citation_context_by_event WHERE c.project_id = ?1 AND c.event_id = ?2
     UNION
     SELECT e.citation_id FROM questions q
-    JOIN assertions a ON a.project_id = q.project_id AND a.question_id = q.id
-    JOIN evidence e ON e.project_id = a.project_id AND e.assertion_id = a.id
+    CROSS JOIN assertions a ON a.project_id = q.project_id AND a.question_id = q.id
+    CROSS JOIN evidence e ON e.project_id = a.project_id AND e.assertion_id = a.id
     WHERE q.project_id = ?1 AND q.event_id = ?2
     UNION
-    SELECT g.citation_id FROM report_groups g WHERE g.project_id = ?1 AND g.event_id = ?2
+    SELECT g.citation_id FROM report_groups g INDEXED BY reports_by_event WHERE g.project_id = ?1 AND g.event_id = ?2
 )
 SELECT (SELECT count(*) FROM questions q WHERE q.project_id = ?1 AND q.event_id = ?2) AS question_count,
        (SELECT count(*) FROM report_groups g WHERE g.project_id = ?1 AND g.event_id = ?2) AS report_group_count,

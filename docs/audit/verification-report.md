@@ -281,3 +281,39 @@ Am 2. Januar 2027 wurden der offizielle Index und das Archiv frisch per HTTPS mi
 | `govulncheck -db file:///tmp/radix46-vulndb-online -show verbose -mode binary bin/radix` | Exit 0, `No vulnerabilities found` |
 
 **GO für die Abnahme von Etappe 4.6.** Die Empfehlung gilt für den geprüften Branchstand und das dokumentierte macOS-arm64-Release. [Operationsmatrix, Umfang, Grenzen und vollständige Dateiliste](stage-4.6-operations.md)
+
+## Etappe 4.7 · Quellen, Fundstellen, Transkriptionen, Belege und Zitatkontext
+
+Geprüfter Stand ist `feat/go-backend` mit Go 1.26.12, sqlc 1.32.0, Node 24.10.0, npm 11.6.0 und SQLite 3.54.1. Das Release-Binary ist Mach-O arm64 für macOS mit `radix_release`, `-trimpath` und `CGO_ENABLED=0`. SHA-256 `a4a08bfa21fac56e266dfa85e9b41a935e284339275ef31fd7f1b9c8cda121f8`.
+
+| Prüfung | Befehl und beobachtetes Ergebnis |
+| --- | --- |
+| Vollständige Go-Suite | `RADIX_RELEASE_BINARY="$PWD/bin/radix" CGO_ENABLED=0 go -C apps/api test -count=1 -v ./...` bestanden. 76 Top-Level-Tests bestanden. Der authentifizierte Router prüfte produktive Quellen-, Fundstellen-, Text-, Beleg- und Kontextoperationen, Rollen, Revision, Replay, Rollback, Projektisolation, Konflikt- und Sperrcodes, vorhandene Gruppen, Familienprojektionen und die bisherigen Fachoperationen. |
+| Race Detector und Go-Vet | `CGO_ENABLED=1 go -C apps/api test -race -count=1 ./...` bestanden. `CGO_ENABLED=0 go -C apps/api vet ./...`, `go -C apps/api vet -tags=radix_release ./...` und `go -C apps/api mod verify` bestanden. |
+| Migrations- und Integritätstests | `TestUpgradeSourcePaginationIndexes` prüfte Schema 5 → 6, zwei Neustarts, die beiden Indizes und vorhandene, belegte Originaltexte. Die frühere Auswertungssperre blieb gesetzt. Die DB-Suite, beide SQL-Messreihen und der Release-Workflow meldeten `integrity_check=ok` und ein leeres `foreign_key_check`. |
+| OpenAPI | `TestOpenAPIDocument` und alle 47 Fälle in `TestWorkflowExamples` validierten Vertrag 1.0.0. `go -C apps/api generate ./internal/httpapi`, `npm run api:generate` und `npm run api:check` bestanden. Die Go-, TypeScript- und Legacy-Vertragsdateien waren bytegleich. Die neuen Router-Tests validierten ihre Antworten zusätzlich gegen die Vertragsdefinition. |
+| sqlc | `apps/api/scripts/sqlc.sh compile` und `apps/api/scripts/sqlc.sh generate` bestanden. Die 16 Dateien des generierten Pakets waren nach der zweiten Generierung bytegleich. |
+| SQLite-Leistung | `RADIX_SOURCE_BENCH=1 go -C apps/api test -count=1 -v ./internal/database -run '^TestProductionSourceQueryPlans$'` bestanden mit und ohne `RADIX_SOURCE_NO_ANALYZE=1`. 21 Abfragefälle je Größe, 100, 5.000 und 50.000 Personen und `EXPLAIN QUERY PLAN` bei 50.000. Die frühere Diagnose ohne Statistiken erreichte beim noch unoptimierten Kontextpfad das Testzeitlimit. Die beiden finalen Messreihen bestanden. [Befehle, Datenmengen, Pläne und Zeiten](../sqlite-verification.md#produktive-quellenabfragen-in-etappe-47) |
+| CGO-freier Release-Build | `npm run build:radix` bestand mit `npm_config_offline=true` und dem lokalen npm-Cache. Der erste Installationslauf im Sandbox-Standardcache war fehlgeschlagen. Nach der finalen SQL-Änderung bestand `CGO_ENABLED=0 go -C apps/api build -trimpath -tags=radix_release -o ../../bin/radix ./cmd/radix` mit denselben eingebetteten Produktions-Assets. `go version -m bin/radix` bestätigte Tags und CGO-Status. |
+| GEDCOM-Fixtures | `python3 tests/gedcom/binary_fixtures.py`, `python3 tests/gedcom/check_fixtures.py`, `node tests/gedcom/independent_validator.cjs /tmp/radix-gedcom-validation` und `go test -count=1 -v tests/gedcom/stream_test.go` bestanden. Acht Binärartefakte, 30 Text-Fixtures, GEDZIP und Streaming mit 50.000 Personenmarkern. Zwölf im unabhängigen Validator geprüfte Standarddateien blieben ohne Diagnose. Zwei kodierungsabhängige Standarddateien wurden über Python geprüft. |
+| Frontend | `npm run lint`, `npm run typecheck`, `npm run test`, `npm run build` und `npm run build:mock` bestanden nach Wiederherstellung der Lockfile-Installation. Vitest meldete 28/28 Tests in neun Dateien. Vite meldete den bekannten Hinweis zur Modul-Direktive `use no memo`. |
+| Browser | **3/3 Release**, **1/1 Produktion**, **54/54 Mock**, jeweils ohne Retries. Die Etappen-Konfigurationen unter `apps/web/playwright-report/stage42-config/` liefen mit `PLAYWRIGHT_BROWSERS_PATH=/tmp/radix-playwright` und `--single-process --in-process-gpu --disable-gpu`. Release und Produktion nutzten jeweils einen Worker, die Mock-Suite drei. Die Prüfungen deckten 1440 × 900, 1280 × 800 und 390 × 844 samt Themes, Navigation, Tastatur- und Forschungsworkflows ab. `docker info` meldete vor und nach den Läufen den fehlenden Daemon-Socket. Die Abnahme verwendet natives Chromium auf macOS arm64. |
+| Diff und Versionsgrenzen | `git diff --check` bestanden. Die Änderungen liegen auf `feat/go-backend`. Vertrag, Frontend, Lockfiles und Migrationen 00001–00004 wurden unverändert übernommen. Migration 6 erweitert das Schema additiv. |
+
+### Release-Ablauf mit lokaler Sitzung
+
+`TestSourceWorkflowAcrossProcessRestart` startete das finale Binary zweimal auf Loopback. Nach dem Austausch eines Einmal-Links gegen die lokale Sitzung wurden ein Projekt, zwei Personen, ein Familienverband und ein Geburtsereignis mit Datum und Ort angelegt. Zwei Quellen, zwei Fundstellen und zwei unverändert gespeicherte Unicode-Mehrzeilentexte lieferten fünf gerichtete Belegzuordnungen für Datumsangaben, Ort und Elternschaft. Die zweite Datierung wurde mit Initialbeleg und `supersedesId` aufgenommen. Eine Fundstelle stützte das ursprüngliche Datum und widersprach der Alternative. Der getrennte Präferenzbefehl wählte die alternative Datierung. Personenprofil, Zeitleiste und Ereignisdetail stimmten überein. Das Löschen der belegten Fundstelle ergab `409 delete_blocked`.
+
+Nach geordnetem Neustart ergaben alle gelesenen Projektionen denselben Inhalt. Der Replay der zweiten Aussageanlage lieferte dieselbe `201`-Quittung und `Location` bei der ursprünglichen Vorrevision. Die SQLite-Datei enthielt zwei Quellen, zwei Fundstellen, zwei Transkriptionen, fünf Belege und zwei geschützte Datumsvarianten. Die finale Revision 18 entsprach 18 Auditzeilen. `PRAGMA integrity_check` meldete `ok` und `PRAGMA foreign_key_check` lieferte keine Zeile.
+
+### Aktuelle Sicherheitsprüfung für Etappe 4.7
+
+Am 2. Januar 2027 wurden der offizielle Index und das Archiv frisch über HTTPS mit `Cache-Control: no-cache` abgerufen. Der direkte DNS-Abruf schlug auch nach der Freigabe fehl. Der dokumentierte DNS-over-HTTPS-Abruf über `curl --doh-url https://1.1.1.1/dns-query` war erfolgreich. Index und Archiv meldeten `2026-12-16T21:59:06Z` als veröffentlichten Datenbankstand. `unzip -tq` bestätigte die Integrität des Archivs. Seine SHA-256 lautet `2a891a181d0cb0ea969c1c53e0f463eff366aafff51e0fad5972f3f2abab6b53`. [Offizieller Datenbankindex](https://vuln.go.dev/index/db.json) · [Offizielles Datenbankarchiv](https://vuln.go.dev/vulndb.zip)
+
+| Analyse mit govulncheck 1.11.0 | Ergebnis |
+| --- | --- |
+| `CGO_ENABLED=0 govulncheck -db file:///tmp/radix47-vulndb-online -show verbose -test ./...` | Exit 0, kein Befund |
+| `CGO_ENABLED=0 govulncheck -db file:///tmp/radix47-vulndb-online -show verbose -tags radix_release -test ./...` | Exit 0, kein Befund |
+| `govulncheck -db file:///tmp/radix47-vulndb-online -show verbose -mode binary bin/radix` | Exit 0, kein Befund |
+
+**GO für die Abnahme von Etappe 4.7.** Die Empfehlung gilt für den geprüften Branchstand und das dokumentierte macOS-arm64-Release. [Abschlussbericht, Operationsmatrix und Dateiliste](stage-4.7-operations.md)

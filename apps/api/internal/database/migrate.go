@@ -13,7 +13,8 @@ import (
 )
 
 const (
-	SchemaVersion           = dateProjectionVersion
+	SchemaVersion           = sourcePaginationVersion
+	sourcePaginationVersion = 6
 	dateProjectionVersion   = 5
 	assertionHistoryVersion = 4
 	localActorVersion       = 3
@@ -266,6 +267,15 @@ func checkSchemaObjects(ctx context.Context, db schemaReader, version int) error
 		}
 		if count != 3 {
 			return fmt.Errorf("%w: Auswertungshistorie für Aussagen fehlt", ErrIncompatible)
+		}
+	}
+	if version >= sourcePaginationVersion {
+		query = "SELECT count(*) FROM sqlite_schema WHERE type = 'index' AND name IN ('citations_by_source_id','evidence_by_citation_assertion')"
+		if err := db.QueryRowContext(ctx, query).Scan(&count); err != nil {
+			return err
+		}
+		if count != 2 {
+			return fmt.Errorf("%w: Quellenindizes fehlen", ErrIncompatible)
 		}
 	}
 	return nil

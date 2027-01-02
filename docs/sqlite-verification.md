@@ -211,3 +211,54 @@ Der Test verwendet die produktiven SQL-Statements aus dem Repository mit gebunde
 Die erste SQL-Fassung benötigte für die projektweite Seite im 50.000er Bestand 394,562 ms. Die finale Fassung sortiert nur UUID und bevorzugten Tag für die Kandidaten, grenzt die Seite in SQLite ein und ergänzt die vollständigen Feldwerte danach. Der globale Sortieraufwand wächst mit der Zahl der Ereignisanker, da die Projektpräferenz über mehrere Tabellen aufgelöst wird. Keyset-Cursor begrenzen Speicher und Antwortgröße, ein globaler Sortierindex wird in dieser Etappe nicht vorausgesetzt. Batchprojektionen für Namensformen, Alternativen, Beleganzahl und Befundherkunft sind nach der Seite begrenzt. Die SQL-Zeiten enthalten weder HTTP/JSON noch den Aufbau von sehr großen Forschungsvorschauen. Die gemessene Person hat über 31 relevante Anker. Sammlungen mit außergewöhnlich vielen Ereignisbeteiligungen, Varianten oder Fundstellen können mehr Arbeit pro Objekt verursachen.
 
 Der Query-Plan für seltene Namensformen nutzt die vorhandene Suchrange. Die breiten Präfixe können in UUID-Reihenfolge früh abbrechen. Die drei Integritätsprüfungen ergaben jeweils `integrity_check=ok` und keine Fremdschlüsselverletzungen. Etappe 4.6 verwendet die bestehenden Indizes.
+
+## Produktive Quellenabfragen in Etappe 4.7
+
+`TestProductionSourceQueryPlans` liest die produktiven SQL-Definitionen, prüft erwartete Zeilenzahlen und erfasst je Abfrage den Median aus 21 warmen Läufen nach einem Aufwärmlauf. Der Test zeigt die vollständigen `EXPLAIN QUERY PLAN`-Ausgaben für den größten Bestand. Gemessen wurde unter macOS arm64 mit CGO-freiem Go 1.26.12 und SQLite 3.54.1. Die erste Reihe läuft ohne `ANALYZE` wie eine frisch migrierte produktive Datenbank. Die Vergleichsreihe baut SQLite-Statistiken auf.
+
+```sh
+RADIX_SOURCE_BENCH=1 RADIX_SOURCE_NO_ANALYZE=1 CGO_ENABLED=0 go -C apps/api test -count=1 -v ./internal/database -run '^TestProductionSourceQueryPlans$'
+RADIX_SOURCE_BENCH=1 CGO_ENABLED=0 go -C apps/api test -count=1 -v ./internal/database -run '^TestProductionSourceQueryPlans$'
+```
+
+| Personen | Quellen | Fundstellen | Transkriptionen | Belegzuordnungen | Befundgruppen | Zitatkontexte | SQLite ohne Statistik |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 100 | 5 | 200 | 100 | 400 | 10 | 100 | 1.716.224 Bytes |
+| 5.000 | 201 | 10.000 | 5.000 | 20.000 | 500 | 5.000 | 44.437.504 Bytes |
+| 50.000 | 2.001 | 100.000 | 50.000 | 200.000 | 5.000 | 50.000 | 438.603.776 Bytes |
+
+Je Person entstehen zwei Fundstellen, zwei Aussagen zum Geburtsereignis, gerichtete Belege und ein Kontext. Jede zehnte Person hat einen gemeinsamen Befund mit zwei Mitgliedern. Die größte Quelle enthält 60.001 Fundstellen. Die stark wiederverwendete Fundstelle hat 50.001 Aussagezuordnungen. Die Messungen umfassen kleine und große inverse Mengen sowie das Ende stark belegter Seitenfolgen.
+
+| SQL-Abfrage | 100 | 5.000 | 50.000 | 50.000 mit Statistik |
+| --- | ---: | ---: | ---: | ---: |
+| Quellenliste nach Titel und UUID | 25 µs | 34 µs | 37 µs | 37 µs |
+| Kandidatenblock der Präfixsuche | 25 µs | 101 µs | 129 µs | 129 µs |
+| Quellenprojektion mit Fundstellenzahlen | 29 µs | 318 µs | 4,983 ms | 5,411 ms |
+| Quellendetailzähler | 27 µs | 324 µs | 4,995 ms | 5,221 ms |
+| Fundstellen einer üblichen Quelle | 21 µs | 20 µs | 22 µs | 33 µs |
+| Fundstellen der großen Quelle | 23 µs | 23 µs | 23 µs | 35 µs |
+| Fundstellenprojektion mit Zählern | 57 µs | 299 µs | 4,332 ms | 4,274 ms |
+| Belege einer Aussage | 66 µs | 69 µs | 70 µs | 115 µs |
+| Aussagen einer üblichen Fundstelle | 61 µs | 60 µs | 62 µs | 85 µs |
+| Aussagen der stark belegten Fundstelle | 79 µs | 81 µs | 86 µs | 105 µs |
+| Letzte Seite der stark belegten Fundstelle | 56 µs | 58 µs | 61 µs | 82 µs |
+| Letzte Seite der großen Quelle | 17 µs | 18 µs | 18 µs | 31 µs |
+| Transkriptionsseite | 23 µs | 24 µs | 25 µs | 35 µs |
+| Zitatkontextseite | 43 µs | 43 µs | 45 µs | 57 µs |
+| Fundstellen nach Personenkontext | 484 µs | 480 µs | 486 µs | 611 µs |
+| Deduplizierte Personenfundstellen | 217 µs | 219 µs | 223 µs | 303 µs |
+| Forschungszähler eines Ereignisses | 63 µs | 67 µs | 71 µs | 151 µs |
+| Löschblocker einer Quelle | 107 µs | 106 µs | 112 µs | 190 µs |
+| Löschblocker einer Fundstelle | 93 µs | 133 µs | 507 µs | 192 µs |
+| Löschblocker einer Transkription | 28 µs | 32 µs | 30 µs | 67 µs |
+| Befundblocker eines Belegpaars | 11 µs | 13 µs | 13 µs | 20 µs |
+
+| Abfragepfad | Beobachteter Plan und Skalierung |
+| --- | --- |
+| Quellenliste und Details | `sources_by_title` liest das Titel-/UUID-Intervall. Die Zähler werden erst für die Seite berechnet. Für die Textsuche normalisiert Go Kandidaten in 256er-Blöcken. Gemessen ist die SQL-Kandidatenabfrage, ohne Go-Normalisierung und HTTP-Laufzeit. Das Suchbudget ist 50.000 Kandidaten je Anfrage. |
+| Fundstellen nach Quelle und Aussagen nach Fundstelle | `citations_by_source_id` und `evidence_by_citation_assertion` liefern die Seitenreihenfolge direkt aus dem Index. Ohne die Änderungen benötigten die entsprechenden normalen Abfragen bei 5.000 Personen 2,451 ms und 3,092 ms. Mit Schema 6 lagen sie bei 20 µs und 60 µs. Bei 50.000 Personen wächst die Datei gegenüber der Vergleichsreihe mit Statistiken von 398.028.800 auf 438.812.672 Bytes. |
+| Kontext, Personenfundstellen und Ereignisforschung | Die Suche beginnt an den vorhandenen typisierten Kontext- und Ankerindizes. Die Belege werden per Aussage-Primärschlüssel zugeordnet. Temporäre SQLite-Bäume deduplizieren und ordnen Treffer des jeweiligen Fachbezugs. Der frühe Baseline-Lauf ohne Statistik erreichte beim unoptimierten Kontextpfad das Testzeitlimit. Beide finalen Messreihen bestanden vollständig. |
+| Löschschutz | Begrenzte Referenzpfade verwenden die vorhandenen Projekt- und Zielindizes. Die häufigsten Zweige prüfen vor der Zusammenführung höchstens 51 passende UUIDs. Der Befundschutz sucht über `report_members_by_evidence`. Der Löschschutz für Transkriptionen nutzt `evidence_by_citation` und `reports_by_citation`. |
+| Zähler und Datenmenge im Einzelfall | Seiten übertragen höchstens 100 Elemente. Ein exakter Zähler läuft über alle Links des betreffenden Objekts, etwa 60.001 Fundstellen eines Bandes oder 50.001 Belege derselben Fundstelle. Die Kosten einer stark verknüpften Person hängen von ihrer eigenen Treffer- und Deduplizierungsmenge ab. |
+
+Alle sechs Datenbanken bestanden `PRAGMA integrity_check` und `PRAGMA foreign_key_check`. Der produktive Start liest und aktualisiert Schema 5 → 6 separat im Migrationstest. [Operationsmatrix](audit/stage-4.7-operations.md)

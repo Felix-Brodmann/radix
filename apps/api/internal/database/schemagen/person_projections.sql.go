@@ -393,41 +393,50 @@ func (q *Queries) PageResearchQuestions(ctx context.Context, arg PageResearchQue
 	return items, nil
 }
 
-const personContextCounts = `-- name: PersonContextCounts :one
+const personCitationSelection = `-- name: PersonCitationSelection :one
 WITH linked_citations AS (
-    SELECT c.context_citation_id AS id FROM citation_context c
+    SELECT c.context_citation_id AS citation_key FROM citation_context c INDEXED BY citation_context_by_person
     WHERE c.project_id = ?1 AND c.person_id = ?2
     UNION
     SELECT e.citation_id FROM questions q
-    JOIN assertions a ON a.project_id = q.project_id AND a.question_id = q.id
-    JOIN evidence e ON e.project_id = a.project_id AND e.assertion_id = a.id
+    CROSS JOIN assertions a ON a.project_id = q.project_id AND a.question_id = q.id
+    CROSS JOIN evidence e ON e.project_id = a.project_id AND e.assertion_id = a.id
     WHERE q.project_id = ?1 AND q.person_id = ?2
     UNION
     SELECT e.citation_id FROM events anchor
-    JOIN questions q ON q.project_id = anchor.project_id AND q.event_id = anchor.id
-    JOIN assertions a ON a.project_id = q.project_id AND a.question_id = q.id
-    JOIN evidence e ON e.project_id = a.project_id AND e.assertion_id = a.id
+    CROSS JOIN questions q ON q.project_id = anchor.project_id AND q.event_id = anchor.id
+    CROSS JOIN assertions a ON a.project_id = q.project_id AND a.question_id = q.id
+    CROSS JOIN evidence e ON e.project_id = a.project_id AND e.assertion_id = a.id
     WHERE anchor.project_id = ?1 AND anchor.person_id = ?2
 )
-SELECT (SELECT count(DISTINCT linked_note_id) FROM note_links n
-        WHERE n.project_id = ?1 AND n.person_id = ?2) AS note_count,
-       (SELECT count(*) FROM linked_citations) AS citation_count
+SELECT
+    CASE WHEN ?3 = 0 THEN (SELECT count(*) FROM linked_citations) ELSE 0 END AS citation_count,
+    CAST((SELECT json_group_array(citation_key) FROM (
+        SELECT citation_key FROM linked_citations WHERE citation_key > CAST(?4 AS TEXT) ORDER BY citation_key LIMIT ?3
+    ) page) AS TEXT) AS ids
 `
 
-type PersonContextCountsParams struct {
+type PersonCitationSelectionParams struct {
 	ProjectID string
 	PersonID  sql.NullString
+	PageSize  any
+	AfterID   string
 }
 
-type PersonContextCountsRow struct {
-	NoteCount     int64
+type PersonCitationSelectionRow struct {
 	CitationCount int64
+	Ids           string
 }
 
-func (q *Queries) PersonContextCounts(ctx context.Context, arg PersonContextCountsParams) (PersonContextCountsRow, error) {
-	row := q.db.QueryRowContext(ctx, personContextCounts, arg.ProjectID, arg.PersonID)
-	var i PersonContextCountsRow
-	err := row.Scan(&i.NoteCount, &i.CitationCount)
+func (q *Queries) PersonCitationSelection(ctx context.Context, arg PersonCitationSelectionParams) (PersonCitationSelectionRow, error) {
+	row := q.db.QueryRowContext(ctx, personCitationSelection,
+		arg.ProjectID,
+		arg.PersonID,
+		arg.PageSize,
+		arg.AfterID,
+	)
+	var i PersonCitationSelectionRow
+	err := row.Scan(&i.CitationCount, &i.Ids)
 	return i, err
 }
 
@@ -589,6 +598,22 @@ func (q *Queries) PersonLifePage(ctx context.Context, arg PersonLifePageParams) 
 		return nil, err
 	}
 	return items, nil
+}
+
+const personNoteCount = `-- name: PersonNoteCount :one
+SELECT count(DISTINCT linked_note_id) FROM note_links WHERE project_id = ? AND person_id = ?
+`
+
+type PersonNoteCountParams struct {
+	ProjectID string
+	PersonID  sql.NullString
+}
+
+func (q *Queries) PersonNoteCount(ctx context.Context, arg PersonNoteCountParams) (int64, error) {
+	row := q.db.QueryRowContext(ctx, personNoteCount, arg.ProjectID, arg.PersonID)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
 }
 
 const personPortraitPage = `-- name: PersonPortraitPage :many

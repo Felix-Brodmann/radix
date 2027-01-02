@@ -23,14 +23,14 @@ SELECT kind, id FROM blockers ORDER BY kind, id LIMIT 51;
 
 -- name: EventResearchCounts :one
 WITH linked AS (
-    SELECT c.context_citation_id AS id FROM citation_context c WHERE c.project_id = sqlc.arg(project_id) AND c.event_id = sqlc.arg(event_id)
+    SELECT c.context_citation_id AS id FROM citation_context c INDEXED BY citation_context_by_event WHERE c.project_id = sqlc.arg(project_id) AND c.event_id = sqlc.arg(event_id)
     UNION
     SELECT e.citation_id FROM questions q
-    JOIN assertions a ON a.project_id = q.project_id AND a.question_id = q.id
-    JOIN evidence e ON e.project_id = a.project_id AND e.assertion_id = a.id
+    CROSS JOIN assertions a ON a.project_id = q.project_id AND a.question_id = q.id
+    CROSS JOIN evidence e ON e.project_id = a.project_id AND e.assertion_id = a.id
     WHERE q.project_id = sqlc.arg(project_id) AND q.event_id = sqlc.arg(event_id)
     UNION
-    SELECT g.citation_id FROM report_groups g WHERE g.project_id = sqlc.arg(project_id) AND g.event_id = sqlc.arg(event_id)
+    SELECT g.citation_id FROM report_groups g INDEXED BY reports_by_event WHERE g.project_id = sqlc.arg(project_id) AND g.event_id = sqlc.arg(event_id)
 )
 SELECT (SELECT count(*) FROM questions q WHERE q.project_id = sqlc.arg(project_id) AND q.event_id = sqlc.arg(event_id)) AS question_count,
        (SELECT count(*) FROM report_groups g WHERE g.project_id = sqlc.arg(project_id) AND g.event_id = sqlc.arg(event_id)) AS report_group_count,

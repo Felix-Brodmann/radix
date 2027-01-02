@@ -305,11 +305,15 @@ func (s projectServer) GetPerson(w http.ResponseWriter, r *http.Request, tree Tr
 			return nil, err
 		}
 		profile.NameQuestionCount = int(nameCount)
-		counts, err := q.PersonContextCounts(ctx, schemagen.PersonContextCountsParams{ProjectID: tree, PersonID: textField(person)})
+		noteCount, err := q.PersonNoteCount(ctx, schemagen.PersonNoteCountParams{ProjectID: tree, PersonID: textField(person)})
 		if err != nil {
 			return nil, err
 		}
-		profile.NoteCount, profile.CitationCount = int(counts.NoteCount), int(counts.CitationCount)
+		citations, err := q.PersonCitationSelection(ctx, schemagen.PersonCitationSelectionParams{ProjectID: tree, PersonID: textField(person), PageSize: int64(0)})
+		if err != nil {
+			return nil, err
+		}
+		profile.NoteCount, profile.CitationCount = int(noteCount), int(citations.CitationCount)
 		profile.Families, profile.FamilyCount, err = familyPreview(ctx, q, tree, person)
 		if err != nil {
 			return nil, err

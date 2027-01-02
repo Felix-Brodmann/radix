@@ -62,6 +62,10 @@ SELECT EXISTS (
     UNION ALL SELECT 1 FROM partnership_episodes anchor WHERE ?1 = 'episode' AND anchor.project_id = ?2 AND anchor.id = ?3
     UNION ALL SELECT 1 FROM families anchor WHERE ?1 = 'family' AND anchor.project_id = ?2 AND anchor.id = ?3
     UNION ALL SELECT 1 FROM places anchor WHERE ?1 = 'place' AND anchor.project_id = ?2 AND anchor.id = ?3
+    UNION ALL SELECT 1 FROM place_names anchor WHERE ?1 = 'place_name' AND anchor.project_id = ?2 AND anchor.id = ?3
+    UNION ALL SELECT 1 FROM place_hierarchies anchor WHERE ?1 = 'place_hierarchy' AND anchor.project_id = ?2 AND anchor.id = ?3
+    UNION ALL SELECT 1 FROM sources anchor WHERE ?1 = 'source' AND anchor.project_id = ?2 AND anchor.id = ?3
+    UNION ALL SELECT 1 FROM repositories anchor WHERE ?1 = 'repository' AND anchor.project_id = ?2 AND anchor.id = ?3
 )
 `
 

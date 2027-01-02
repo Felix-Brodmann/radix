@@ -99,16 +99,13 @@ func (s projectServer) CreateAssertion(w http.ResponseWriter, r *http.Request, t
 			if err != nil {
 				return err
 			}
-			if len(valueOr(body.Evidence, nil)) > 0 {
-				return &researchError{problem: operationPending}
-			}
 			id, err := m.insertAssertion(q, body.Value, string(valueOr(body.ResearchStatus, "open")), valueOr(body.SupersedesId, ""))
 			if err != nil {
 				return err
 			}
 			m.created("assertion", id, "")
 			m.change.Location = apiPrefix + "/trees/" + tree + "/assertions/" + id
-			return nil
+			return m.initialEvidence(id, valueOr(body.Evidence, nil))
 		})
 }
 

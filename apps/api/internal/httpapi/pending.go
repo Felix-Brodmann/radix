@@ -88,7 +88,19 @@ func productionRoute(pattern string) bool {
 		apiPrefix + "/trees/{treeId}/places/{placeId}/names",
 		apiPrefix + "/trees/{treeId}/places/{placeId}/names/{placeNameId}",
 		apiPrefix + "/trees/{treeId}/places/{placeId}/display-name",
-		apiPrefix + "/trees/{treeId}/preferences":
+		apiPrefix + "/trees/{treeId}/preferences",
+		apiPrefix + "/trees/{treeId}/sources",
+		apiPrefix + "/trees/{treeId}/sources/{sourceId}",
+		apiPrefix + "/trees/{treeId}/citations",
+		apiPrefix + "/trees/{treeId}/citations/{citationId}",
+		apiPrefix + "/trees/{treeId}/citations/{citationId}/transcriptions",
+		apiPrefix + "/trees/{treeId}/citations/{citationId}/transcriptions/{transcriptionId}",
+		apiPrefix + "/trees/{treeId}/assertions/{assertionId}/evidence",
+		apiPrefix + "/trees/{treeId}/assertions/{assertionId}/evidence/{citationId}",
+		apiPrefix + "/trees/{treeId}/citations/{citationId}/evidence",
+		apiPrefix + "/trees/{treeId}/citations/{citationId}/context",
+		apiPrefix + "/trees/{treeId}/citations/{citationId}/context/{targetKind}/{targetId}",
+		apiPrefix + "/trees/{treeId}/persons/{personId}/citations":
 		return true
 	default:
 		return false

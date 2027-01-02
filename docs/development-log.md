@@ -364,3 +364,13 @@ Go-Suite, Race Detector, Go-Vet, Codegeneratoren, Vertragsprüfung, GEDCOM-Fixtu
 Die vollständige Messreihe nutzte 100, 5.000 und 50.000 synthetische Personen. Im größten Bestand benötigten die allgemeine Ereignisseite rund 215 ms und die Personenzeitleiste rund 0,58 ms. [Datensatzgrößen und SQL-Pläne](sqlite-verification.md#produktive-ereignis-und-ortsabfragen-in-etappe-46)
 
 **GO für die Abnahme von Etappe 4.6.** Die kompilierten lokalen API-Workflows und der Mock-Prototyp sind geprüft. Die weitere Etappe wartet auf Freigabe.
+
+## 2. Januar 2027 · Etappe 4.7 · Quellen, Fundstellen, Transkriptionen und Belege
+
+Die lokale REST-API unterstützt 22 neue MVP-Operationen sowie die Transkriptions-Detailroute. Aussagen können ihre Initialbelege gemeinsam mit vorhandenen oder neuen Fundstellen anlegen. Mehrfachzuordnungen, widersprüchliche Bewertungen, getrennte Aussagen und ausdrückliche Präferenzen wurden am produktiven SQLite-Router geprüft. Der dauerhafte Auswertungsschutz aus Schema 4 bleibt beim Lösen eines Belegs erhalten. Bestehende Befundgruppen schützen ihre Mitgliedschaften. Profil, Zeitleiste und Familienprojektionen liefern die vorhandene Befundherkunft und konsistente Belegzahlen. [Operationsmatrix und Abschlussbericht](audit/stage-4.7-operations.md)
+
+Schema 6 ergänzt zwei Indizes für UUID-Seiten nach Quelle und nach Fundstelle. Die Messreihen mit und ohne SQLite-Statistiken liefen mit 100, 5.000 und 50.000 synthetischen Personen. Bei 50.000 Personen enthielt der Bestand 100.000 Fundstellen und 200.000 Belege. Ohne Statistiken lagen die SQL-Seiten einer großen Quelle und einer stark verknüpften Fundstelle bei 23 und 86 µs. [Abfragepläne und Datensatzgrößen](sqlite-verification.md#produktive-quellenabfragen-in-etappe-47)
+
+Go-Suite, Race Detector, Go-Vet, Integritätsprüfungen, reproduzierte Generatoren, OpenAPI- und GEDCOM-Prüfungen, Lint, Typecheck, 28 Vitest-Tests und CGO-freier Build bestanden. Der Release-Workflow erreichte Revision 18 mit zwei widersprüchlichen Datierungen, fünf Belegen, Präferenzwechsel, Neustart und identischem Replay. Natives Chromium führte drei Release-Tests, den Produktions-Smoke-Test und alle 54 Mock-Browserfälle aus. Docker meldete vor und nach dem Lauf einen fehlenden Daemon-Socket. Die frisch abgerufene offizielle Go-Schwachstellendatenbank lieferte in allen drei Scans keine Befunde. [Befehle, Prüfergebnisse und Sicherheitsnachweis](audit/verification-report.md#etappe-47--quellen-fundstellen-transkriptionen-belege-und-zitatkontext)
+
+**GO für die Abnahme von Etappe 4.7.** Die Ausbaustufen für Archiv-, Aufbewahrungs- und Befundgruppenverwaltung sowie Etappe 4.8 warten auf ausdrückliche Freigabe.

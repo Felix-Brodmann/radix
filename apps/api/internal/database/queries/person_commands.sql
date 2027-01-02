@@ -11,6 +11,10 @@ SELECT EXISTS (
     UNION ALL SELECT 1 FROM partnership_episodes anchor WHERE sqlc.arg(subject_kind) = 'episode' AND anchor.project_id = sqlc.arg(project_id) AND anchor.id = sqlc.arg(subject_id)
     UNION ALL SELECT 1 FROM families anchor WHERE sqlc.arg(subject_kind) = 'family' AND anchor.project_id = sqlc.arg(project_id) AND anchor.id = sqlc.arg(subject_id)
     UNION ALL SELECT 1 FROM places anchor WHERE sqlc.arg(subject_kind) = 'place' AND anchor.project_id = sqlc.arg(project_id) AND anchor.id = sqlc.arg(subject_id)
+    UNION ALL SELECT 1 FROM place_names anchor WHERE sqlc.arg(subject_kind) = 'place_name' AND anchor.project_id = sqlc.arg(project_id) AND anchor.id = sqlc.arg(subject_id)
+    UNION ALL SELECT 1 FROM place_hierarchies anchor WHERE sqlc.arg(subject_kind) = 'place_hierarchy' AND anchor.project_id = sqlc.arg(project_id) AND anchor.id = sqlc.arg(subject_id)
+    UNION ALL SELECT 1 FROM sources anchor WHERE sqlc.arg(subject_kind) = 'source' AND anchor.project_id = sqlc.arg(project_id) AND anchor.id = sqlc.arg(subject_id)
+    UNION ALL SELECT 1 FROM repositories anchor WHERE sqlc.arg(subject_kind) = 'repository' AND anchor.project_id = sqlc.arg(project_id) AND anchor.id = sqlc.arg(subject_id)
 );
 
 -- name: InsertResearchQuestion :exec
