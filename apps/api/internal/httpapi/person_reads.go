@@ -330,40 +330,15 @@ func familyPreview(ctx context.Context, q *schemagen.Queries, tree, person strin
 	if err != nil {
 		return nil, 0, err
 	}
+	if len(rows) == 0 {
+		return []FamilySummary{}, 0, nil
+	}
 	items := make([]FamilySummary, 0, len(rows))
-	ids := make([]string, 0, len(rows))
 	for _, row := range rows {
-		if row.Label == "" {
-			ids = append(ids, row.ID)
-		}
+		items = append(items, FamilySummary{Id: row.ID, Label: row.Label, EpisodeCount: int(row.EpisodeCount), AdultCount: int(row.AdultCount), ChildCount: int(row.ChildCount)})
 	}
-	labels := make(map[string][]string, len(ids))
-	if len(ids) > 0 {
-		names, err := q.PreviewFamilyNames(ctx, schemagen.PreviewFamilyNamesParams{ProjectID: tree, Ids: idsJSON(ids)})
-		if err != nil {
-			return nil, 0, err
-		}
-		for _, name := range names {
-			labels[name.FamilyID] = append(labels[name.FamilyID], name.Label.String)
-		}
-	}
-	var total int
-	for _, row := range rows {
-		total = int(row.Total)
-		label := row.Label
-		if label == "" {
-			label = strings.Join(labels[row.ID], " / ")
-			if label == "" {
-				label = "Unbenannter Familienverband"
-			}
-			if runes := []rune(label); len(runes) > 120 {
-				label = string(runes[:119]) + "…"
-			}
-		}
-		items = append(items, FamilySummary{Id: row.ID, Label: label, EpisodeCount: int(row.EpisodeCount), AdultCount: int(row.AdultCount), ChildCount: int(row.ChildCount)})
-	}
-
-	return items, total, nil
+	err = populateFamilyLabels(ctx, q, tree, items)
+	return items, int(rows[0].Total), err
 }
 
 func timelinePreview(ctx context.Context, q *schemagen.Queries, tree, person string) ([]TimelineEntry, int, error) {
@@ -371,9 +346,21 @@ func timelinePreview(ctx context.Context, q *schemagen.Queries, tree, person str
 	if err != nil {
 		return nil, 0, err
 	}
+	items, err := timelineEntries(ctx, q, tree, events)
+	if len(events) == 0 {
+		return items, 0, err
+	}
+	return items, int(events[0].Total), err
+}
+
+func timelineEntries(ctx context.Context, q *schemagen.Queries, tree string, events []schemagen.PersonTimelinePreviewRow) ([]TimelineEntry, error) {
+	return eventEntries(ctx, q, tree, events, true)
+}
+
+func eventEntries(ctx context.Context, q *schemagen.Queries, tree string, events []schemagen.PersonTimelinePreviewRow, includeAlternatives bool) ([]TimelineEntry, error) {
 	items := make([]TimelineEntry, 0, len(events))
 	if len(events) == 0 {
-		return items, 0, nil
+		return items, nil
 	}
 	eventIDs, dateIDs, placeIDs := make([]string, 0, len(events)), make([]string, 0, len(events)), make([]string, 0, len(events))
 	for _, e := range events {
@@ -387,29 +374,29 @@ func timelinePreview(ctx context.Context, q *schemagen.Queries, tree, person str
 	}
 	projection, err := loadLifeProjection(ctx, q, tree, dateIDs, placeIDs)
 	if err != nil {
-		return nil, 0, err
+		return nil, err
 	}
 	alternatives, err := q.PersonTimelineAlternatives(ctx, schemagen.PersonTimelineAlternativesParams{ProjectID: tree, Ids: idsJSON(eventIDs)})
 	if err != nil {
-		return nil, 0, err
+		return nil, err
 	}
 	type alternativePage struct {
 		items []TimelineAlternative
 		total int
 	}
 	byEvent := make(map[string]alternativePage, len(events))
-	if len(alternatives) > 0 {
+	if includeAlternatives && len(alternatives) > 0 {
 		ids := make([]string, 0, len(alternatives))
 		for _, a := range alternatives {
 			ids = append(ids, a.ID)
 		}
 		rows, err := q.ResearchAssertionsByID(ctx, schemagen.ResearchAssertionsByIDParams{ProjectID: tree, Ids: idsJSON(ids)})
 		if err != nil {
-			return nil, 0, err
+			return nil, err
 		}
 		values, err := assertionProjections(ctx, q, tree, rows)
 		if err != nil {
-			return nil, 0, err
+			return nil, err
 		}
 		index := make(map[string]Assertion, len(values))
 		for _, v := range values {
@@ -423,11 +410,16 @@ func timelinePreview(ctx context.Context, q *schemagen.Queries, tree, person str
 			byEvent[ref.EventID.String] = p
 		}
 	}
+	if !includeAlternatives {
+		for _, ref := range alternatives {
+			byEvent[ref.EventID.String] = alternativePage{total: int(ref.Total)}
+		}
+	}
 	groupRows, err := q.PersonTimelineReportOrigins(ctx, schemagen.PersonTimelineReportOriginsParams{
 		ProjectID: tree, Ids: idsJSON(eventIDs),
 	})
 	if err != nil {
-		return nil, 0, err
+		return nil, err
 	}
 	origins := make(map[string]*ReportOrigins)
 	mixed := make(map[string]bool)
@@ -465,5 +457,5 @@ func timelinePreview(ctx context.Context, q *schemagen.Queries, tree, person str
 			OccurrenceOrigins: origins[e.OccurrenceAssertionID], MixedReportOrigins: mixed[e.ID],
 		}})
 	}
-	return items, int(events[0].Total), nil
+	return items, nil
 }

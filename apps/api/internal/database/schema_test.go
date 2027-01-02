@@ -570,7 +570,7 @@ func namedQueries(t testing.TB) map[string]string {
 		t.Fatal(err)
 	}
 	queries := make(map[string]string)
-	arg := regexp.MustCompile(`sqlc\.arg\(([a-z_]+)\)`)
+	arg := regexp.MustCompile(`sqlc\.n?arg\(([a-z_]+)\)`)
 	for _, path := range files {
 		raw, err := os.ReadFile(path)
 		if err != nil {

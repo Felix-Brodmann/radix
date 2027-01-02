@@ -397,30 +397,34 @@ const insertResearchDate = `-- name: InsertResearchDate :exec
 INSERT INTO historical_dates (
     project_id, id, form, qualifier, original_text, start_calendar,
     start_year, start_era, start_month, start_day, end_calendar, end_year,
-    end_era, end_month, end_day, calendar_note
+    end_era, end_month, end_day, calendar_note, lower_day, upper_day, sort_day, projection_version
 ) VALUES (
-    ?, ?, ?, ?, ?, ?, ?, ?,
-    ?, ?, ?, ?, ?, ?, ?, ?
+    ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
+    ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
 )
 `
 
 type InsertResearchDateParams struct {
-	ProjectID     string
-	ID            string
-	Form          string
-	Qualifier     string
-	OriginalText  sql.NullString
-	StartCalendar sql.NullString
-	StartYear     sql.NullInt64
-	StartEra      sql.NullString
-	StartMonth    sql.NullInt64
-	StartDay      sql.NullInt64
-	EndCalendar   sql.NullString
-	EndYear       sql.NullInt64
-	EndEra        sql.NullString
-	EndMonth      sql.NullInt64
-	EndDay        sql.NullInt64
-	CalendarNote  sql.NullString
+	ProjectID         string
+	ID                string
+	Form              string
+	Qualifier         string
+	OriginalText      sql.NullString
+	StartCalendar     sql.NullString
+	StartYear         sql.NullInt64
+	StartEra          sql.NullString
+	StartMonth        sql.NullInt64
+	StartDay          sql.NullInt64
+	EndCalendar       sql.NullString
+	EndYear           sql.NullInt64
+	EndEra            sql.NullString
+	EndMonth          sql.NullInt64
+	EndDay            sql.NullInt64
+	CalendarNote      sql.NullString
+	LowerDay          sql.NullInt64
+	UpperDay          sql.NullInt64
+	SortDay           sql.NullInt64
+	ProjectionVersion sql.NullInt64
 }
 
 func (q *Queries) InsertResearchDate(ctx context.Context, arg InsertResearchDateParams) error {
@@ -441,6 +445,10 @@ func (q *Queries) InsertResearchDate(ctx context.Context, arg InsertResearchDate
 		arg.EndMonth,
 		arg.EndDay,
 		arg.CalendarNote,
+		arg.LowerDay,
+		arg.UpperDay,
+		arg.SortDay,
+		arg.ProjectionVersion,
 	)
 	return err
 }

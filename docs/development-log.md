@@ -340,3 +340,27 @@ Die Personenliste nutzt nach UUID ein Seitenlimit vor der Projektion. Die Messun
 Die vollständige Go- und Race-Suite, Go-Vet, Codegeneratoren, Vertragsprüfung, GEDCOM-Fixtures, Frontend-Prüfungen und der CGO-freie Build sind im technischen Prüfprotokoll dokumentiert. Das Release wurde mit echter lokaler Sitzung zweimal gestartet, einschließlich Namenswechsel, widersprüchlicher Geburtsdaten, aufgehobener Präferenz, Replay und erlaubter sowie blockierter Löschung. Docker war vor und nach den Browserläufen nicht erreichbar. Natives Chromium führte drei Release-Tests, den Produktions-Smoke-Test und alle 54 Mock-Browsertests aus. [Technisches Prüfprotokoll](audit/verification-report.md#etappe-44--personen-und-genealogische-aussagen)
 
 **GO für die Abnahme von 4.4.** Die UI-Workflows verbleiben beim Mock-Vertrag. Etappe 4.5 kann nach Freigabe den zentralen Präferenzbefehl um die familiären Endzustandsregeln und den DAG-Diagnosepfad ergänzen. [Operationsmatrix und Abschlussbericht](audit/stage-4.4-operations.md)
+
+## 1. Januar 2027 · Etappe 4.5 · Familien und Abstammung
+
+Die produktive lokale API unterstützt alle 13 MVP- und beide Komfortoperationen der Etappe. Familienbündel können Inline-Personen, Mitgliedschaften, Episoden, alternative Elternaussagen und Kontexte gemeinsam anlegen. Präferenzwechsel prüfen Mindestkontext, Dubletten, biologischen Erfassungsstand und den azyklischen Endzustand im bestehenden Writer. Die Leseprojektionen liefern Familienprofile, paginierte Unterlisten und biologische Geschwister. Schema 4 und die Vertragsversion 1.0.0 tragen die Umsetzung. [Operationsmatrix und Abschlussbericht](audit/stage-4.5-operations.md)
+
+Bestanden sind Go-Tests und Race Detector, Go-Vet, reproduzierte Generatoren, Vertragsregression, GEDCOM-Fixtures, Frontend-Lint und Typecheck, 28 Vitest-Tests, der CGO-freie Build sowie der kompilierte Familienworkflow mit Neustart und SQLite-Prüfung. Das native Chromium führte drei Release-Tests, den Produktions-Smoke-Test und alle 54 Mock-Browserfälle aus. Docker meldete vor und nach den Läufen einen fehlenden Socket. Die Leistungsprüfung umfasst drei Größen bis 50.000 Personen mit verwandtschaftlich verbundenen synthetischen Daten. Der aktuelle Namensabfrageplan nutzt bestehende Indizes. [Prüfprotokoll](audit/verification-report.md#etappe-45--familien-und-abstammung) · [Leistungsmessungen](sqlite-verification.md#produktive-familienabfragen-in-etappe-45)
+
+**CONDITIONAL GO für die Abnahme von Etappe 4.5.** Die Online-Schwachstellenprüfung ist nach fehlgeschlagenem DNS-Abruf offen. Der lokale offizielle Snapshot vom 16. Dezember 2026 ergab keine Befunde. Etappe 4.6 folgt nach ausdrücklicher Freigabe.
+
+### 2. Januar 2027 · Online-Nachprüfung zu Etappe 4.5
+
+**GO für Etappe 4.5.** Die offizielle Go-Schwachstellendatenbank wurde am Prüftag per HTTPS frisch abgerufen. Der offizielle Index meldete als letzten Datenbankstand den 16. Dezember 2026, 21:59:06 UTC. `govulncheck` 1.11.0 prüfte Quellcode einschließlich Tests mit und ohne Release-Tag und das CGO-freie Release-Binary. Alle drei Prüfungen endeten mit Exitcode 0 und ohne Befund. Damit ist die Bedingung aus der Prüfung vom 1. Januar erfüllt. [Befehle und Prüfsummen](audit/verification-report.md#online-nachprüfung-der-go-schwachstellen)
+
+## 2. Januar 2027 · Etappe 4.6 · Ereignisse, historische Daten und Orte
+
+Radix liefert 17 neue produktive Operationen für Ereignisse, Personenzeitleisten, Orte und historische Namensformen. Die 16 Pflichtoperationen und die optionale Ortsnamen-Detailroute nutzen die vorhandene lokale Sitzung und den Transaktionskern. Ereignisanker, Vorkommen, bevorzugte Datums- und Ortswerte, alternative Aussagen, Belege und Befundgruppen bleiben getrennt. Personen- und Familienprojektionen lesen bevorzugte Angaben aus demselben Bestand. [Operationsmatrix und Abschlussbericht](audit/stage-4.6-operations.md)
+
+Die historische Datums-Engine validiert Kalender, Teilpräzision und Grenzen, erhält den Originalwortlaut und setzt regenerierbare Tageswerte. Die Go-Migration 5 projiziert bereits vorhandene interpretierbare Daten. Die hebräischen Monate und die historisch begrenzte republikanische Konkordanz lösen die Monatskonvention des Architekturaudits ein. [Kalender-Referenzen und Grenzen](historical-dates.md)
+
+Go-Suite, Race Detector, Go-Vet, Codegeneratoren, Vertragsprüfung, GEDCOM-Fixtures, Frontend-Lint und Typecheck, 28 Vitest-Tests sowie CGO-freier Release-Build bestanden. Der Ereignisworkflow erreichte Revision 11 und bestätigte nach Neustart Persistenz, identischen Replay und SQLite-Integrität. Natives Chromium führte wegen des fehlenden Docker-Sockets drei Release-Fälle, den Produktions-Smoke-Test und alle 54 Mock-Browserfälle aus. Die Sicherheitsanalyse verwendete am Prüftag frisch abgerufene Daten von `vuln.go.dev` und meldete in allen drei Läufen keine Befunde. [Prüfbefehle und Ergebnisse](audit/verification-report.md#etappe-46--ereignisse-historische-daten-und-orte)
+
+Die vollständige Messreihe nutzte 100, 5.000 und 50.000 synthetische Personen. Im größten Bestand benötigten die allgemeine Ereignisseite rund 215 ms und die Personenzeitleiste rund 0,58 ms. [Datensatzgrößen und SQL-Pläne](sqlite-verification.md#produktive-ereignis-und-ortsabfragen-in-etappe-46)
+
+**GO für die Abnahme von Etappe 4.6.** Die kompilierten lokalen API-Workflows und der Mock-Prototyp sind geprüft. Die weitere Etappe wartet auf Freigabe.

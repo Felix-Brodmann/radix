@@ -469,12 +469,20 @@ WITH related AS (
     UNION
     SELECT e.family_id FROM assertions a JOIN questions q ON q.project_id = a.project_id AND q.id = a.question_id
     JOIN partnership_episodes e ON e.project_id = q.project_id AND e.id = q.episode_id
-    WHERE a.project_id = ?1 AND (a.person_value_id = ?2 OR a.second_person_id = ?2)
+    WHERE a.project_id = ?1 AND a.person_value_id = ?2
         AND a.kind = 'partners' AND a.is_preferred = 1
     UNION
-    SELECT pc.family_id FROM parentage_family_context pc JOIN assertions a ON a.project_id = pc.project_id AND a.id = pc.assertion_id
-    WHERE a.project_id = ?1 AND (a.subject_person_id = ?2 OR a.person_value_id = ?2)
-        AND a.is_preferred = 1
+    SELECT e.family_id FROM assertions a JOIN questions q ON q.project_id = a.project_id AND q.id = a.question_id
+    JOIN partnership_episodes e ON e.project_id = q.project_id AND e.id = q.episode_id
+    WHERE a.project_id = ?1 AND a.second_person_id = ?2
+        AND a.kind = 'partners' AND a.is_preferred = 1
+    UNION
+    SELECT pc.family_id FROM questions q JOIN assertions a ON a.project_id = q.project_id AND a.question_id = q.id
+    JOIN parentage_family_context pc ON pc.project_id = a.project_id AND pc.assertion_id = a.id
+    WHERE q.project_id = ?1 AND q.person_id = ?2 AND q.kind = 'parentage' AND a.is_preferred = 1
+    UNION
+    SELECT pc.family_id FROM assertions a JOIN parentage_family_context pc ON pc.project_id = a.project_id AND pc.assertion_id = a.id
+    WHERE a.project_id = ?1 AND a.person_value_id = ?2 AND a.kind = 'parentage' AND a.is_preferred = 1
 )
 SELECT f.id, COALESCE(f.label, '') AS label, count(*) OVER () AS total,
     (SELECT count(*) FROM partnership_episodes e WHERE e.project_id = f.project_id AND e.family_id = f.id) AS episode_count,
@@ -644,6 +652,64 @@ func (q *Queries) PersonSearchCandidates(ctx context.Context, arg PersonSearchCa
 	var count int64
 	err := row.Scan(&count)
 	return count, err
+}
+
+const personSummariesByIDs = `-- name: PersonSummariesByIDs :many
+SELECT p.id, COALESCE(chosen.search_key, '') AS sort_key,
+    CAST(chosen.id IS NULL AS INTEGER) AS unnamed,
+    COALESCE(chosen.id, '') AS name_id, COALESCE(chosen.name_full, '') AS name_full,
+    CAST(COALESCE(chosen.is_display_name, 0) AS INTEGER) AS selected
+FROM persons p LEFT JOIN assertions chosen ON chosen.project_id = p.project_id AND chosen.id =
+(SELECT a.id FROM questions q JOIN assertions a
+            ON a.project_id = q.project_id AND a.question_id = q.id
+         WHERE q.project_id = p.project_id AND q.person_id = p.id AND q.kind = 'name' AND a.state = 'active'
+         ORDER BY a.is_display_name DESC, a.is_preferred DESC, a.id LIMIT 1)
+WHERE p.project_id = ?1 AND p.id IN (SELECT value FROM json_each(?2))
+ORDER BY p.id
+`
+
+type PersonSummariesByIDsParams struct {
+	ProjectID string
+	Ids       any
+}
+
+type PersonSummariesByIDsRow struct {
+	ID       string
+	SortKey  string
+	Unnamed  int64
+	NameID   string
+	NameFull string
+	Selected int64
+}
+
+func (q *Queries) PersonSummariesByIDs(ctx context.Context, arg PersonSummariesByIDsParams) ([]PersonSummariesByIDsRow, error) {
+	rows, err := q.db.QueryContext(ctx, personSummariesByIDs, arg.ProjectID, arg.Ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []PersonSummariesByIDsRow
+	for rows.Next() {
+		var i PersonSummariesByIDsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.SortKey,
+			&i.Unnamed,
+			&i.NameID,
+			&i.NameFull,
+			&i.Selected,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const personTimelineAlternatives = `-- name: PersonTimelineAlternatives :many

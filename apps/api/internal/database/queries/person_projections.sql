@@ -159,12 +159,20 @@ WITH related AS (
     UNION
     SELECT e.family_id FROM assertions a JOIN questions q ON q.project_id = a.project_id AND q.id = a.question_id
     JOIN partnership_episodes e ON e.project_id = q.project_id AND e.id = q.episode_id
-    WHERE a.project_id = sqlc.arg(project_id) AND (a.person_value_id = sqlc.arg(person_id) OR a.second_person_id = sqlc.arg(person_id))
+    WHERE a.project_id = sqlc.arg(project_id) AND a.person_value_id = sqlc.arg(person_id)
         AND a.kind = 'partners' AND a.is_preferred = 1
     UNION
-    SELECT pc.family_id FROM parentage_family_context pc JOIN assertions a ON a.project_id = pc.project_id AND a.id = pc.assertion_id
-    WHERE a.project_id = sqlc.arg(project_id) AND (a.subject_person_id = sqlc.arg(person_id) OR a.person_value_id = sqlc.arg(person_id))
-        AND a.is_preferred = 1
+    SELECT e.family_id FROM assertions a JOIN questions q ON q.project_id = a.project_id AND q.id = a.question_id
+    JOIN partnership_episodes e ON e.project_id = q.project_id AND e.id = q.episode_id
+    WHERE a.project_id = sqlc.arg(project_id) AND a.second_person_id = sqlc.arg(person_id)
+        AND a.kind = 'partners' AND a.is_preferred = 1
+    UNION
+    SELECT pc.family_id FROM questions q JOIN assertions a ON a.project_id = q.project_id AND a.question_id = q.id
+    JOIN parentage_family_context pc ON pc.project_id = a.project_id AND pc.assertion_id = a.id
+    WHERE q.project_id = sqlc.arg(project_id) AND q.person_id = sqlc.arg(person_id) AND q.kind = 'parentage' AND a.is_preferred = 1
+    UNION
+    SELECT pc.family_id FROM assertions a JOIN parentage_family_context pc ON pc.project_id = a.project_id AND pc.assertion_id = a.id
+    WHERE a.project_id = sqlc.arg(project_id) AND a.person_value_id = sqlc.arg(person_id) AND a.kind = 'parentage' AND a.is_preferred = 1
 )
 SELECT f.id, COALESCE(f.label, '') AS label, count(*) OVER () AS total,
     (SELECT count(*) FROM partnership_episodes e WHERE e.project_id = f.project_id AND e.family_id = f.id) AS episode_count,
@@ -261,3 +269,17 @@ WITH family_roles AS (
     )
 )
 SELECT family_id, label FROM named WHERE position <= 2 ORDER BY family_id, position;
+
+
+-- name: PersonSummariesByIDs :many
+SELECT p.id, COALESCE(chosen.search_key, '') AS sort_key,
+    CAST(chosen.id IS NULL AS INTEGER) AS unnamed,
+    COALESCE(chosen.id, '') AS name_id, COALESCE(chosen.name_full, '') AS name_full,
+    CAST(COALESCE(chosen.is_display_name, 0) AS INTEGER) AS selected
+FROM persons p LEFT JOIN assertions chosen ON chosen.project_id = p.project_id AND chosen.id =
+(SELECT a.id FROM questions q JOIN assertions a
+            ON a.project_id = q.project_id AND a.question_id = q.id
+         WHERE q.project_id = p.project_id AND q.person_id = p.id AND q.kind = 'name' AND a.state = 'active'
+         ORDER BY a.is_display_name DESC, a.is_preferred DESC, a.id LIMIT 1)
+WHERE p.project_id = sqlc.arg(project_id) AND p.id IN (SELECT value FROM json_each(sqlc.arg(ids)))
+ORDER BY p.id;

@@ -17,6 +17,8 @@
 
 ---
 
+**Nachtrag Etappe 4.6:** R-07 ist für die Monatskonvention des MVP bearbeitet. Die feste hebräische Slotbelegung, die historisch begrenzte republikanische Konkordanz und der Umgang mit fehlender Deutung sind implementiert und geprüft. Die Aspekte zur GEDCOM-Inklusivität gehören zur Freigabe von Etappe 6. [Kalenderkonventionen](../historical-dates.md)
+
 ## 1. Gesamtbewertung nach den zwölf Prüfkriterien
 
 | Kriterium | Bewertung | Begründung auf Basis nachgewiesener Befunde |

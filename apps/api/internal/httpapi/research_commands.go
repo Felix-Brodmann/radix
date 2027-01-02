@@ -140,48 +140,106 @@ func (m *researchWrite) choice(question, next string) (researchSelection, error)
 		if row.State != "active" {
 			return change, &researchError{problem: problem{422, ProblemCodeInvalidSelection, "Nur aktive Aussagen sind auswählbar"}}
 		}
-		if row.Kind == "bio_coverage" && row.FlagValue.Int64 == 1 && change.before != next {
-			// Confirming biological completeness requires the end-state
-			// family and ancestry checks of stage 4.5.
-			return change, &researchError{problem: operationPending}
-		}
 
 	}
 	return change, nil
 }
 
 func (m *researchWrite) selectResearch(choices []researchSelection) error {
-	// Remove all superseded preferences first. This checks the desired end
-	// state without treating edges that the command removes as still active.
+	// Only the final preferences participate in cycle and duplicate checks.
+	// After all old edges are removed, each added edge is a subset of the
+	// requested final graph. Every cycle closes at one of these additions.
+	biology := make(map[string]bool)
+	confirmed := make(map[string]bool)
 	for _, c := range choices {
-		if c.before != c.after && c.before != "" {
-			if err := m.q.ClearResearchPreference(m.ctx, schemagen.ClearResearchPreferenceParams{ProjectID: m.project, QuestionID: c.question}); err != nil {
-				return err
-			}
+		if c.before == c.after || c.before == "" {
+			continue
+		}
+		a, err := m.assertion(c.before)
+		if err != nil {
+			return err
+		}
+		if err := m.q.ClearResearchPreference(m.ctx, schemagen.ClearResearchPreferenceParams{ProjectID: m.project, QuestionID: c.question}); err != nil {
+			return err
+		}
+		if err := m.trackPreference(a, false, biology); err != nil {
+			return err
 		}
 	}
 	for _, c := range choices {
-		if c.before == c.after {
-			continue
-		}
 		if c.after != "" {
-			err := m.q.SetResearchPreference(m.ctx, schemagen.SetResearchPreferenceParams{ProjectID: m.project, ID: c.after})
-			switch database.ClassifyPreferenceError(err) {
-			case database.PreferenceAncestryCycle:
-				return researchConflict(ProblemCodePreferenceCycle, "Die Auswahl erzeugt einen Abstammungszyklus")
-			case database.PreferenceDuplicateEdge:
-				return researchConflict(ProblemCodeDuplicateRelationship, "Die Auswahl wiederholt eine vorhandene Beziehung")
-			}
+			a, err := m.assertion(c.after)
 			if err != nil {
 				return err
 			}
-			m.affected("assertion", c.after)
+			if a.Kind == "bio_coverage" && a.FlagValue.Int64 == 1 {
+				q, err := m.question(a.QuestionID)
+				if err != nil {
+					return err
+				}
+				biology[q.PersonID.String], confirmed[q.PersonID.String] = true, true
+			}
+			if c.before != c.after {
+				if err := m.validateParentEdge(a); err != nil {
+					return err
+				}
+				err := m.q.SetResearchPreference(m.ctx, schemagen.SetResearchPreferenceParams{ProjectID: m.project, ID: c.after})
+				switch database.ClassifyPreferenceError(err) {
+				case database.PreferenceAncestryCycle:
+					return researchConflict(ProblemCodePreferenceCycle, "Die Auswahl erzeugt einen Abstammungszyklus")
+				case database.PreferenceDuplicateEdge:
+					return researchConflict(ProblemCodeDuplicateRelationship, "Die Auswahl wiederholt eine vorhandene Beziehung")
+				}
+				if err != nil {
+					return err
+				}
+				if err := m.trackPreference(a, true, biology); err != nil {
+					return err
+				}
+				m.affected("assertion", c.after)
+			}
 		}
-		if c.before != "" {
-			m.affected("assertion", c.before)
+		if c.before != c.after {
+			if c.before != "" {
+				m.affected("assertion", c.before)
+			}
+			m.affected("question", c.question)
+			m.reference("preferredAssertionId", "assertion", c.before, c.after)
 		}
-		m.affected("question", c.question)
-		m.reference("preferredAssertionId", "assertion", c.before, c.after)
+	}
+	return m.validateBiology(biology, confirmed)
+}
+
+func (m *researchWrite) trackPreference(a schemagen.Assertion, selected bool, biology map[string]bool) error {
+	switch a.Kind {
+	case "membership":
+		if a.FlagValue.Int64 == 1 {
+			m.checkFamily(a.FamilyValueID.String)
+			if selected {
+				m.memberships = append(m.memberships, a)
+			}
+		}
+	case "parentage":
+		m.affected("person", a.SubjectPersonID.String)
+		if a.PersonValueID.Valid {
+			m.affected("person", a.PersonValueID.String)
+		}
+		if a.SubjectCategory.String == "biological" {
+			biology[a.SubjectPersonID.String] = true
+		}
+		families, err := m.q.FamilyIDsForParentage(m.ctx, schemagen.FamilyIDsForParentageParams{ProjectID: m.project, AssertionID: a.ID})
+		if err != nil {
+			return err
+		}
+		for _, id := range families {
+			m.affected("family", id)
+		}
+	case "partners":
+		family, err := m.q.PartnershipFamily(m.ctx, schemagen.PartnershipFamilyParams{ProjectID: m.project, ID: a.QuestionID})
+		if err != nil {
+			return err
+		}
+		m.affected("family", family)
 	}
 	return nil
 }

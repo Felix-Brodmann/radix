@@ -129,11 +129,13 @@ func researchPath(w http.ResponseWriter, ids ...string) bool {
 }
 
 type researchWrite struct {
-	ctx     context.Context
-	q       *schemagen.Queries
-	project string
-	now     int64
-	change  database.Change
+	ctx         context.Context
+	q           *schemagen.Queries
+	project     string
+	now         int64
+	change      database.Change
+	families    map[string]bool
+	memberships []schemagen.Assertion
 }
 
 func (s projectServer) writeResearch(w http.ResponseWriter, r *http.Request, tree, action, operation string,
@@ -147,8 +149,10 @@ func (s projectServer) writeResearch(w http.ResponseWriter, r *http.Request, tre
 		Request: database.CommandRequest{Method: r.Method, Route: r.URL.Path, Payload: body},
 	}, func(ctx context.Context, q *schemagen.Queries, _ database.Snapshot) (database.Change, error) {
 		m := researchWrite{ctx: ctx, q: q, project: tree, now: time.Now().UnixMilli(), change: database.Change{Reason: reason}}
-		err := command(&m)
-		return m.change, err
+		if err := command(&m); err != nil {
+			return m.change, err
+		}
+		return m.change, m.validateFamilies()
 	})
 	writeProjectResult(w, result, err)
 }
@@ -252,7 +256,13 @@ func (m *researchWrite) affected(kind, id string) {
 }
 
 func (m *researchWrite) created(kind, id, ref string) {
-	m.change.Created = append(m.change.Created, database.CreatedRef{ObjectRef: database.ObjectRef{Kind: kind, ID: id}, Ref: ref})
+	m.createdWithin(kind, id, ref, "")
+}
+
+func (m *researchWrite) createdWithin(kind, id, ref, parentRef string) {
+	m.change.Created = append(m.change.Created, database.CreatedRef{
+		ObjectRef: database.ObjectRef{Kind: kind, ID: id}, Ref: ref, ParentRef: parentRef,
+	})
 }
 
 func (m *researchWrite) reference(field, kind, before, after string) {

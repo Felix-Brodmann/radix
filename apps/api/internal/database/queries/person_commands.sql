@@ -102,10 +102,10 @@ INSERT INTO assertions (
 INSERT INTO historical_dates (
     project_id, id, form, qualifier, original_text, start_calendar,
     start_year, start_era, start_month, start_day, end_calendar, end_year,
-    end_era, end_month, end_day, calendar_note
+    end_era, end_month, end_day, calendar_note, lower_day, upper_day, sort_day, projection_version
 ) VALUES (
-    ?, ?, ?, ?, ?, ?, ?, ?,
-    ?, ?, ?, ?, ?, ?, ?, ?
+    ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
+    ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
 );
 
 -- name: EditResearchAssertion :exec

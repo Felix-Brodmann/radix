@@ -140,3 +140,74 @@ Es wurde kein Index ergänzt. Damit fallen für die Verbesserung des UUID-Pfads 
 cd apps/api
 RADIX_PEOPLE_BENCH=1 GOTOOLCHAIN=go1.26.12 CGO_ENABLED=0 go test -count=1 -v ./internal/database -run '^TestProductionPersonQueryPlans$'
 ```
+
+## Produktive Familienabfragen in Etappe 4.5
+
+`RADIX_FAMILY_BENCH=1 CGO_ENABLED=0 go test -count=1 -v ./internal/database -run '^TestProductionFamilyQueryPlans$'` aus `apps/api` erzeugt Datenbanken mit 100, 5.000 und 50.000 Personen und führt `ANALYZE` aus. Die synthetischen Familienzweige enthalten biologische Geschwister, Adoptionen, soziale Kanten, wiederholte Episoden und zwei Abstammungswege zu gemeinsamen Vorfahren. Je 100 Zehnergruppen entsteht ein mehrgenerationiger verbundener Teilgraph. Der größte Bestand umfasst 20.000 Verbände, 25.000 Episoden und knapp 70.000 bevorzugte Elternkanten. Die Datenbanken belegten 1.798.144, 45.133.824 und 444.719.104 Bytes. Die Messung läuft in Go 1.26.12 mit SQLite 3.54.1 über modernc.org/sqlite auf macOS arm64. Werte sind warme Mediane aus 21 Ausführungen einschließlich Scan und Aufbereitung der SQL-Zeilen. Die HTTP-Projektion und JSON-Serialisierung kommen zusätzlich hinzu.
+
+| SQL-Probe | 100 | 5.000 | 50.000 |
+| --- | ---: | ---: | ---: |
+| Familienseite, bis 31 Zeilen | 0,757 ms | 0,748 ms | 0,690 ms |
+| Familiennamen mit Heiratsfilter, mittlere UUID-Seite | 0,896 ms | 0,943 ms | 0,894 ms |
+| Fehlender Namenspräfix, je bis 256 Kandidaten | 1,466 ms | 5,145 ms | 5,016 ms |
+| Verbände einer Person über fünf indizierte Zweige | 0,446 ms | 0,451 ms | 0,423 ms |
+| Mitgliedschaften nach Rolle und Person | 0,274 ms | 0,114 ms | 0,107 ms |
+| Elternschaftskontexte mit Alternativen | 0,106 ms | 0,102 ms | 0,096 ms |
+| Episoden mit Heiratsstatus | 0,145 ms | 0,150 ms | 0,139 ms |
+| Bevorzugte Eltern | 0,039 ms | 0,039 ms | 0,037 ms |
+| Bevorzugte Kinder | 0,041 ms | 0,041 ms | 0,039 ms |
+| Geschwister mit Vollständigkeitsprüfung | 0,732 ms | 0,303 ms | 0,281 ms |
+| DAG-Erreichbarkeit, getroffen | 0,139 ms | 1,250 ms | 1,291 ms |
+| DAG-Erreichbarkeit, ausgeschöpft | 0,138 ms | 1,385 ms | 1,293 ms |
+| Diagnoseabfrage, eine BFS-Schicht mit vier Kanten | 0,051 ms | 0,073 ms | 0,048 ms |
+
+`EXPLAIN QUERY PLAN` zeigt folgende Zugriffe im 50.000er-Datensatz.
+
+| Projektion | Relevante Zugriffe |
+| --- | --- |
+| Familienseite und Präfix | Keyset über `sqlite_autoindex_families_2`. Einstieg über `assertions_family_value` und `episodes_by_family`, Namensfragen lokal je verknüpfter Person über `questions_by_person` und Varianten über `assertions_by_question`. Beim früheren Präfixplan über `assertions_name_search` je Familie lag die breite mittlere Seite bei 91,597 ms. Der aktuelle Plan normalisiert Familienlabels für die begrenzten Kandidaten in Go. |
+| Verbände einer Person | Familienmitgliedschaft und Kindkontext über `questions_by_person`, erster Partner oder Elternteil über `assertions_person_value`, zweiter Partner über `assertions_second_partner`. SQLite dedupliziert die Verbands-IDs mit temporären Sortierstrukturen. |
+| Mitgliedschaft und Elternschaftskontext | `assertions_family_value` plus temporäre Sortierung pro Verband für Mitgliedschaften. `parentage_context_by_family` bedient den Keyset für Kontexte, die jeweilige Aussage folgt über den Projektschlüssel. |
+| Episoden und Heiratsstatus | `episodes_by_family` und `questions_by_episode`, Vorkommen über `events_by_episode`, `questions_by_event` und `assertions_by_question`. |
+| Eltern, Kinder und Geschwister | `parent_edges_by_child`, `parent_edges_by_parent` und `assertions_person_value`. Bei Geschwistern folgt die Aggregation gemeinsamer Eltern und punktueller Zugriff auf Vollständigkeitspräferenzen. |
+| Erreichbarkeit und Diagnose | `assertions_person_value` mit Projekt und Vorgängerknoten, rekursive Deduplikation nach Person. Dieselbe Indexrichtung bedient die gebündelte Diagnose pro Schicht. |
+
+Die Familiennamenssuche kann bei seltenen Treffern viele Kandidaten prüfen. Sie liest dafür Blöcke von höchstens 256 und antwortet mit `search_too_broad`, falls unter 50.000 Kandidaten keine eindeutige Seite feststeht. Der Heiratsfilter kann bei wenigen Treffern viele Episoden prüfen. Mitgliedschaftsseiten mit vielen Rollen und Geschwisterseiten mit sehr vielen Kindern eines Elternteils benötigen zusätzliche Sortier- bzw. Aggregationsarbeit vor dem Seitenlimit. Die DAG-Prüfung wächst mit dem erreichbaren Teilgraphen. Bei einem Konflikt wächst die Pfadsuche zusätzlich mit dessen Breite und Tiefe. Ein HTTP-Test mit 205 Personen bestätigt die gerichtete Pfadfolge und die Obergrenze von 200 Diagnosekanten. Die gezeigten Messungen belegen für diese Profile keinen Bedarf an weiteren Indizes. Die Namenssortierung und kombinierten Personenfilter aus 4.4 bleiben ein Optimierungspunkt für Etappe 4.10.
+
+## Produktive Ereignis- und Ortsabfragen in Etappe 4.6
+
+```sh
+cd apps/api
+RADIX_EVENT_BENCH=1 CGO_ENABLED=0 go test -count=1 -v ./internal/database -run '^TestProductionEventQueryPlans$'
+```
+
+Der Test verwendet die produktiven SQL-Statements aus dem Repository mit gebundenen Parametern, eine temporäre SQLite-Datei, `ANALYZE`, WAL-Checkpoint und je 21 warme Ausführungen. Gemessen wurde auf macOS arm64 mit Go 1.26.12 und modernc SQLite 3.54.1. Die Datensätze enthalten eine Geburt je Person, Wohnorte, zusätzliche Ereignisse für eine stärker belegte Person, Familien- und Episodenereignisse, explizite Beteiligungen, fehlende Datierungen, gemeinsam referenzierte Orte und drei Namensformen je Ort.
+
+| Umfang | 100 Personen | 5.000 Personen | 50.000 Personen |
+| --- | ---: | ---: | ---: |
+| Ereignisanker | 185 | 7.290 | 72.540 |
+| Ortsidentitäten / Namen | 20 / 60 | 1.000 / 3.000 | 10.000 / 30.000 |
+| Historische Datumswerte | 90 | 4.500 | 45.000 |
+| SQLite-Datei | 1.466.368 B | 25.014.272 B | 242.327.552 B |
+| Datenanlage, Analyse und Checkpoint | 22 ms | 476 ms | 5,537 s |
+
+| Abfrage | 100 | 5.000 | 50.000 | Plan beim größten Bestand |
+| --- | ---: | ---: | ---: | --- |
+| Projektweite Ereignisseite | 1,025 ms | 18,948 ms | 214,946 ms | Projektindex, schmale materialisierte Seite und temporärer Sortierbaum |
+| Ereignisse mit Typfilter Geburt | 0,875 ms | 16,158 ms | 179,927 ms | Typfilter vor Datumsjoins, materialisierte Seite |
+| Direkt am Familienverband | 0,512 ms | 0,517 ms | 0,522 ms | `events_by_family` |
+| Heirat am Episodenanker | 0,575 ms | 0,515 ms | 0,555 ms | `events_by_episode` |
+| Personenzeitleiste mit 31 Zeilen | 0,623 ms | 0,535 ms | 0,582 ms | `events_by_person`, `assertions_person_value`, deduplizierte Kandidaten |
+| Familienprofil-Ereignisvorschau | 0,434 ms | 0,359 ms | 0,373 ms | `events_by_family`, `episodes_by_family`, `events_by_episode` |
+| Historischer Ortspräfix, häufig | 0,115 ms | 0,122 ms | 0,137 ms | `place_names_by_place` für die UUID-begrenzte breite Seite |
+| Historischer Ortspräfix, seltener Treffer | 0,077 ms | 0,057 ms | 0,063 ms | Range-Scan auf `place_names_search` |
+| Ortsnamensseite | 0,042 ms | 0,035 ms | 0,037 ms | `place_names_by_place` |
+| Ortsseite ohne Suche | 0,031 ms | 0,032 ms | 0,034 ms | Projekt/UUID-Schlüssel |
+| Anzeigenamen für zwei Orte | 0,051 ms | 0,039 ms | 0,040 ms | Orts-PK und `place_names_by_place` |
+| Ortslöschschutz, 23 Bezüge | 0,197 ms | 0,157 ms | 0,170 ms | Orts-, Aussage-, Hierarchie- und Kontextindizes |
+| Ereignislöschschutz, zwei Bezüge | 0,111 ms | 0,100 ms | 0,102 ms | `questions_by_event`, `reports_by_event`, Kontextindizes |
+| Bevorzugte Lebensdaten für zwei Personen | 0,247 ms | 0,232 ms | 0,229 ms | Lebensanker-, Fragen-, Aussage- und Datumsschlüssel |
+
+Die erste SQL-Fassung benötigte für die projektweite Seite im 50.000er Bestand 394,562 ms. Die finale Fassung sortiert nur UUID und bevorzugten Tag für die Kandidaten, grenzt die Seite in SQLite ein und ergänzt die vollständigen Feldwerte danach. Der globale Sortieraufwand wächst mit der Zahl der Ereignisanker, da die Projektpräferenz über mehrere Tabellen aufgelöst wird. Keyset-Cursor begrenzen Speicher und Antwortgröße, ein globaler Sortierindex wird in dieser Etappe nicht vorausgesetzt. Batchprojektionen für Namensformen, Alternativen, Beleganzahl und Befundherkunft sind nach der Seite begrenzt. Die SQL-Zeiten enthalten weder HTTP/JSON noch den Aufbau von sehr großen Forschungsvorschauen. Die gemessene Person hat über 31 relevante Anker. Sammlungen mit außergewöhnlich vielen Ereignisbeteiligungen, Varianten oder Fundstellen können mehr Arbeit pro Objekt verursachen.
+
+Der Query-Plan für seltene Namensformen nutzt die vorhandene Suchrange. Die breiten Präfixe können in UUID-Reihenfolge früh abbrechen. Die drei Integritätsprüfungen ergaben jeweils `integrity_check=ok` und keine Fremdschlüsselverletzungen. Etappe 4.6 verwendet die bestehenden Indizes.

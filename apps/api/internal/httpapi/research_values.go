@@ -11,6 +11,7 @@ import (
 
 	"radix.local/api/internal/database"
 	"radix.local/api/internal/database/schemagen"
+	"radix.local/api/internal/histdate"
 )
 
 type historicalFields struct {
@@ -28,12 +29,6 @@ func researchDateFields(value *HistoricalDate) (historicalFields, error) {
 	if err == nil {
 		err = json.Unmarshal(data, &fields)
 	}
-	for _, point := range []*CalendarPoint{fields.Start, fields.End} {
-		if point != nil && ((point.Year == nil && point.Month == nil) || (point.Day != nil && point.Month == nil) ||
-			(point.Era != nil && point.Year == nil)) {
-			return fields, &researchError{problem: problem{422, ProblemCodeInvalidHistoricalDate, "Unvollständige Kalenderangabe"}}
-		}
-	}
 	return fields, err
 }
 
@@ -44,6 +39,19 @@ func (m *researchWrite) storeDate(value *HistoricalDate, original sql.NullString
 	fields, err := researchDateFields(value)
 	if err != nil {
 		return sql.NullString{}, err
+	}
+	if fields.Kind == "text" && strings.TrimSpace(valueOr(fields.OriginalText, "")) == "" {
+		return sql.NullString{}, invalidHistoricalDate()
+	}
+	point := func(v *CalendarPoint) *histdate.Point {
+		if v == nil {
+			return nil
+		}
+		return &histdate.Point{Calendar: v.Calendar, Era: v.Era, Year: v.Year, Month: v.Month, Day: v.Day}
+	}
+	projection, err := histdate.Project(fields.Kind, fields.Qualifier, point(fields.Start), point(fields.End))
+	if err != nil {
+		return sql.NullString{}, invalidHistoricalDate()
 	}
 	if original.Valid {
 		row, err := m.q.ResearchDate(m.ctx, schemagen.ResearchDateParams{ProjectID: m.project, ID: original.String})
@@ -72,7 +80,19 @@ func (m *researchWrite) storeDate(value *HistoricalDate, original sql.NullString
 		OriginalText: textField(valueOr(fields.OriginalText, "")), CalendarNote: textField(valueOr(fields.CalendarNote, ""))}
 	p.StartCalendar, p.StartYear, p.StartEra, p.StartMonth, p.StartDay = calendarColumns(fields.Start)
 	p.EndCalendar, p.EndYear, p.EndEra, p.EndMonth, p.EndDay = calendarColumns(fields.End)
+	p.LowerDay, p.UpperDay, p.SortDay = sqlDay(projection.Lower), sqlDay(projection.Upper), sqlDay(projection.Sort)
+	if projection.Sort != nil {
+		p.ProjectionVersion = sql.NullInt64{Int64: histdate.Version, Valid: true}
+	}
 	return textField(id), m.q.InsertResearchDate(m.ctx, p)
+}
+
+func invalidHistoricalDate() error {
+	return &researchError{problem: problem{422, ProblemCodeInvalidHistoricalDate, "Ungültige historische Datumsangabe"}}
+}
+
+func sqlDay(day *int64) sql.NullInt64 {
+	return sql.NullInt64{Int64: valueOr(day, 0), Valid: day != nil}
 }
 
 func calendarColumns(p *CalendarPoint) (sql.NullString, sql.NullInt64, sql.NullString, sql.NullInt64, sql.NullInt64) {
@@ -245,6 +265,16 @@ func (m *researchWrite) encodeAssertion(q schemagen.Question, value AssertionVal
 				return fields, err
 			}
 		}
+		if place.OriginalText != nil && strings.TrimSpace(*place.OriginalText) == "" {
+			return fields, researchValidation("Ortswortlaut benötigt sichtbare Zeichen")
+		}
+		if place.Parts != nil {
+			for _, part := range *place.Parts {
+				if strings.TrimSpace(part) == "" {
+					return fields, researchValidation("Ortsteile benötigen sichtbare Zeichen")
+				}
+			}
+		}
 		fields.PlaceID, fields.PlaceText = textField(valueOr(place.PlaceId, "")), textField(valueOr(place.OriginalText, ""))
 		if place.Parts != nil {
 			data, err := json.Marshal(place.Parts)
@@ -323,13 +353,7 @@ func assertionReadValue(a schemagen.Assertion, date *HistoricalDateRead) (Assert
 		}
 		data = PartnersValue{Kind: "partners", PersonIds: people}
 	case "parentage":
-		var parent ParentValue
-		var err error
-		if a.PersonValueID.Valid {
-			err = parent.FromKnownParent(KnownParent{Kind: "known", PersonId: a.PersonValueID.String})
-		} else {
-			err = parent.FromUnknownParent(UnknownParent{Kind: "unknown", OriginalText: nullableText(a.UnknownParentText)})
-		}
+		parent, err := parentProjection(a.PersonValueID, a.UnknownParentText)
 		if err != nil {
 			return out, err
 		}
@@ -373,4 +397,15 @@ func normalizeEditorial(fields *schemagen.EditResearchAssertionParams) {
 			name.String = strings.Join(strings.Fields(name.String), " ")
 		}
 	}
+}
+
+func parentProjection(person, original sql.NullString) (ParentValue, error) {
+	var parent ParentValue
+	var err error
+	if person.Valid {
+		err = parent.FromKnownParent(KnownParent{Kind: "known", PersonId: person.String})
+	} else {
+		err = parent.FromUnknownParent(UnknownParent{Kind: "unknown", OriginalText: nullableText(original)})
+	}
+	return parent, err
 }

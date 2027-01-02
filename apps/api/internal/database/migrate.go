@@ -13,10 +13,12 @@ import (
 )
 
 const (
-	SchemaVersion     = 4
-	localActorVersion = 3
-	rebuildVersion    = 2
-	rebuildFile       = "00002_audit_refinements.sql"
+	SchemaVersion           = dateProjectionVersion
+	dateProjectionVersion   = 5
+	assertionHistoryVersion = 4
+	localActorVersion       = 3
+	rebuildVersion          = 2
+	rebuildFile             = "00002_audit_refinements.sql"
 )
 
 //go:embed migrations/*.sql
@@ -134,7 +136,10 @@ func migrationProvider(pool *sql.DB) (*goose.Provider, error) {
 	return goose.NewProvider(goose.DialectSQLite3, pool, directory,
 		goose.WithDisableGlobalRegistry(true),
 		goose.WithExcludeNames([]string{rebuildFile}),
-		goose.WithGoMigrations(goose.NewGoMigration(rebuildVersion, &goose.GoFunc{RunTx: rebuild}, nil)),
+		goose.WithGoMigrations(
+			goose.NewGoMigration(rebuildVersion, &goose.GoFunc{RunTx: rebuild}, nil),
+			goose.NewGoMigration(dateProjectionVersion, &goose.GoFunc{RunTx: projectHistoricalDates}, nil),
+		),
 	)
 }
 
@@ -254,7 +259,7 @@ func checkSchemaObjects(ctx context.Context, db schemaReader, version int) error
 			return fmt.Errorf("%w: Index für lokalen Akteur fehlt", ErrIncompatible)
 		}
 	}
-	if version >= SchemaVersion {
+	if version >= assertionHistoryVersion {
 		query = "SELECT count(*) FROM sqlite_schema WHERE type = 'trigger' AND name IN ('assertions_remember_evaluation_insert','assertions_remember_evaluation_update','evidence_remember_evaluation')"
 		if err := db.QueryRowContext(ctx, query).Scan(&count); err != nil {
 			return err

@@ -126,12 +126,12 @@ Ziel der ersten produktiven Version (Abschluss nach Etappe 7) ist eine **zuverl�
 - **API-Operationen (15):** `listFamilies`, `createFamily`, `getFamily`, `updateFamily`, `deleteFamily`, `applyFamilyChanges`, `listFamilyMemberships`, `listFamilyParentages`, `listPartnershipEpisodes`, `createPartnershipEpisode`, `getPartnershipEpisode`, `updatePartnershipEpisode`, `deletePartnershipEpisode`, `listPersonFamilies`, `listPersonSiblings`.
 - **Fachlogik:** Mindestkontext bei `createFamily`; atomare Inline-Personen (`newPersons` + `LocalRef`); Endzustands-DAG-Prüfung in Go inkl. Rückgabe von `cycle` (max. 200 Kanten, `409 preference_cycle`); Verbot von Selbstkanten (`422 self_relationship`); automatische Revalidierung/Öffnung von `bio_coverage` bei Änderung bevorzugter biologischer Eltern; `marriageStatus`-Ableitung; Einbindung der DAG-Prüfung in `changePreferences` (4.4).
 - **Tests:** Adoption, Halb-/Vollgeschwister mit/ohne `bio_coverage`, Wiederheirat (2 Episoden desselben Paars), unbekannter Elternteil ohne Dummy-Person, zyklische Hypothese als Alternative erlaubt / bei Auswahl 409 mit `cycle`-Pfad, atomarer Rollback bei Inline-Person + ungültiger Kante, Verbandsauflösung mit Blockern.
-- **Abnahmekriterien:** Alle Familien- und Graph-Beispiele aus `workflows.json` gegen echte Handler bestanden.
+- **Abnahmekriterien:** Die Familienbündel und Elternpräferenzbeispiele aus `workflows.json` laufen gegen echte Handler. Der Ahnenimplexfall wird in der bevorzugten Datenbankprojektion und den produktiven Familienoperationen geprüft. Die Beispiele des Endpunkts `getGraph` bleiben Vertragsfixtures bis Etappe 4.10. [Operationsmatrix und Abnahmebericht](stage-4.5-operations.md)
 - **Ausgeschlossen:** Visuelles Layout (Client), Graph-Traversal-Endpunkt (4.10).
 - **Commit-Meilenstein:** `feat(api): implement families, partnership episodes, parentage DAG and siblings`.
 
 #### 4.6 · Ereignisse, historische Datumsangaben, Zeitleiste & Orte
-- **Ziel:** Komplette historische Ereignis-, Kalender-, Zeitleisten- und Ortsverwaltung.
+- **Stand:** Alle 16 Pflichtoperationen und `getPlaceName` sind produktiv umgesetzt. [Operationsmatrix und Abnahmebericht](stage-4.6-operations.md) · [Kalendergrenzen](../historical-dates.md)
 - **Abhängigkeiten:** 4.5.
 - **Domänenkonzepte:** Ereignisanker, Vorkommen (`affirmed`/`open`/`denied`), Beteiligte, historische Datumsangaben & Kalenderprojektion, historische Orte & Namensvarianten.
 - **Tabellen:** `events`, View `event_facts`, `historical_dates`, `places`, `place_names` (+ optional `place_hierarchies` in 4.6b).

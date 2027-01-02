@@ -16,42 +16,51 @@ func (s projectServer) CreatePerson(w http.ResponseWriter, r *http.Request, tree
 	}
 	s.writeResearch(w, r, tree, "createPerson", p.OperationId, p.IfProjectRevision, raw, "",
 		func(m *researchWrite) error {
-			person, err := newResearchID()
-			if err != nil {
-				return err
+			person, err := m.createPerson(body, "")
+			if err == nil {
+				m.change.Location = apiPrefix + "/trees/" + tree + "/persons/" + person
 			}
-			if err := m.q.InsertPersonRecord(m.ctx, schemagen.InsertPersonRecordParams{ProjectID: tree, ID: person, CreatedAt: m.now}); err != nil {
-				return err
-			}
-			m.created("person", person, "")
-			m.change.Location = apiPrefix + "/trees/" + tree + "/persons/" + person
-			names := make(map[string]string, len(body.Names))
-			for _, name := range body.Names {
-				if names[name.Ref] != "" {
-					return researchValidation("Namensreferenzen müssen eindeutig sein")
-				}
-				q, err := m.insertQuestion(questionFields{Kind: "name", PersonID: person, Category: string(name.Kind)})
-				if err != nil {
-					return err
-				}
-				id, err := m.addName(q, name.Name, name.Ref, string(valueOr(name.ResearchStatus, "open")), "", true)
-				if err != nil {
-					return err
-				}
-				names[name.Ref] = id
-			}
-			if body.DisplayNameRef != nil {
-				id, ok := names[*body.DisplayNameRef]
-				if !ok {
-					return researchValidation("Namensreferenz für den Anzeigenamen ist unbekannt")
-				}
-				return m.setDisplay(person, id)
-			}
-			return nil
+			return err
 		})
 }
 
-func (m *researchWrite) addName(q schemagen.Question, name PersonName, ref, status, predecessor string, prefer bool) (string, error) {
+func (m *researchWrite) createPerson(body PersonCreate, ref string) (string, error) {
+	person, err := newResearchID()
+	if err != nil {
+		return "", err
+	}
+	if err := m.q.InsertPersonRecord(m.ctx, schemagen.InsertPersonRecordParams{ProjectID: m.project, ID: person, CreatedAt: m.now}); err != nil {
+		return "", err
+	}
+	m.created("person", person, ref)
+	names := make(map[string]string, len(body.Names))
+	for _, name := range body.Names {
+		if names[name.Ref] != "" {
+			return "", researchValidation("Namensreferenzen müssen eindeutig sein")
+		}
+		q, err := m.insertQuestion(questionFields{Kind: "name", PersonID: person, Category: string(name.Kind)})
+		if err != nil {
+			return "", err
+		}
+		id, err := m.addName(q, name.Name, name.Ref, ref, string(valueOr(name.ResearchStatus, "open")), "", true)
+		if err != nil {
+			return "", err
+		}
+		names[name.Ref] = id
+	}
+	if body.DisplayNameRef != nil {
+		id, ok := names[*body.DisplayNameRef]
+		if !ok {
+			return "", researchValidation("Namensreferenz für den Anzeigenamen ist unbekannt")
+		}
+		if err := m.setDisplay(person, id); err != nil {
+			return "", err
+		}
+	}
+	return person, nil
+}
+
+func (m *researchWrite) addName(q schemagen.Question, name PersonName, ref, parentRef, status, predecessor string, prefer bool) (string, error) {
 	var value AssertionValue
 	if err := value.FromNameValue(NameValue{Kind: "name", Name: name}); err != nil {
 		return "", err
@@ -60,7 +69,7 @@ func (m *researchWrite) addName(q schemagen.Question, name PersonName, ref, stat
 	if err != nil {
 		return "", err
 	}
-	m.created("assertion", id, ref)
+	m.createdWithin("assertion", id, ref, parentRef)
 	if prefer {
 		err = m.selectOne(q.ID, id)
 	}
@@ -146,7 +155,7 @@ func (m *researchWrite) applyPersonChange(person string, change any, names *pers
 		if err != nil {
 			return err
 		}
-		id, err := m.addName(q, c.Name, c.Ref, "open", valueOr(c.SupersedesId, ""), c.Prefer)
+		id, err := m.addName(q, c.Name, c.Ref, "", "open", valueOr(c.SupersedesId, ""), c.Prefer)
 		if err != nil {
 			return err
 		}
@@ -215,23 +224,10 @@ func (m *researchWrite) recordLife(person string, c RecordLifeFact) error {
 		return err
 	}
 	m.affected("event", event.ID)
-	if c.Occurred != nil {
-		if err := m.recordLifeValue(event.ID, "occurrence", OccurrenceValue{Kind: "occurrence", Occurred: *c.Occurred}); err != nil {
-			return err
-		}
-	}
-	if c.Date != nil {
-		if err := m.recordLifeValue(event.ID, "event_date", EventDateValue{Kind: "event_date", Date: *c.Date}); err != nil {
-			return err
-		}
-	}
-	if c.Place != nil {
-		return m.recordLifeValue(event.ID, "event_place", EventPlaceValue{Kind: "event_place", Place: *c.Place})
-	}
-	return nil
+	return m.recordEventFacts(event.ID, c.Occurred, c.Date, c.Place)
 }
 
-func (m *researchWrite) recordLifeValue(event, kind string, typed any) error {
+func (m *researchWrite) recordEventValue(event, kind string, typed any) error {
 	q, err := m.q.LifeQuestion(m.ctx, schemagen.LifeQuestionParams{ProjectID: m.project, EventID: textField(event), Kind: kind})
 	if errors.Is(err, sql.ErrNoRows) {
 		q, err = m.insertQuestion(questionFields{Kind: kind, EventID: event})

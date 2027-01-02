@@ -26,11 +26,11 @@ Radix bindet nur an `127.0.0.1` und wählt standardmäßig einen freien Port. Es
 
 CLI-Flags haben Vorrang vor den Umgebungsvariablen. Verwende ein privates Datenverzeichnis auf einem lokalen Dateisystem außerhalb des Repositorys und Installationsordners. Pro Datenverzeichnis läuft eine Instanz.
 
-Vor HTTP-Bereitschaft initialisiert Radix `genealogy.db` oder migriert eine unterstützte ältere Datenbank vorwärts auf Schema 4. Der Start legt den lokalen Benutzer an und bindet neue Sitzungen bei späteren Starts an dieselbe UUIDv7. Die SQL-Migrationen liegen im Binary. Zur Freigabe muss der Datenbankstart erfolgreich sein. Bei einer beschädigten oder neueren Datenbank endet Radix mit einer Startdiagnose. Sichere vorhandene Daten vor einem Upgrade bei gestopptem Prozess mit einem SQLite-konsistenten Verfahren. [SQLite-Betrieb und Migrationen](docs/sqlite-operation.md)
+Vor HTTP-Bereitschaft initialisiert Radix `genealogy.db` oder migriert eine unterstützte ältere Datenbank vorwärts auf Schema 5. Der Start legt den lokalen Benutzer an und bindet neue Sitzungen bei späteren Starts an dieselbe UUIDv7. Die Migrationen liegen im Binary. Schema 5 ergänzt chronologische Projektionen vorhandener Datumswerte. Zur Freigabe muss der Datenbankstart erfolgreich sein. Bei einer beschädigten oder neueren Datenbank endet Radix mit einer Startdiagnose. Sichere vorhandene Daten vor einem Upgrade bei gestopptem Prozess mit einem SQLite-konsistenten Verfahren. [SQLite-Betrieb und Migrationen](docs/sqlite-operation.md)
 
-Die authentifizierte REST-API unter `/api/v1` verwaltet Projekte, Personen, Namensvarianten, Fachfragen, Aussagen und Präferenzen in SQLite. Sie unterstützt Personenlisten mit Suche, Geburtsfiltern und Cursor, kanonische Personenprofile, Geburts- und Todesangaben sowie kontrollierte Löschung. Eine neue Installation hat eine leere Projektliste. [Projekt-API und Persistenz](docs/rest-api-persistence.md#projekt-api-in-etappe-43) · [Personen- und Aussagen-API](docs/rest-api-persistence.md#personen-und-aussagen-api-in-etappe-44)
+Die authentifizierte REST-API unter `/api/v1` verwaltet Projekte, Personen, Fachfragen, Aussagen und Familien in SQLite. Sie unterstützt Familienverbände mit typisierten Mitgliedschaften, getrennten Partnerschaftsepisoden und expliziter Elternschaft. Ein Familienbündel kann Personen und Beziehungen atomar anlegen. Aus der bevorzugten Abstammung entstehen azyklische Eltern-Kind-Kanten und abgeleitete biologische Geschwister. Eine neue Installation hat eine leere Projektliste. [Projekt-API](docs/rest-api-persistence.md#projekt-api-in-etappe-43) · [Personen- und Aussagen-API](docs/rest-api-persistence.md#personen-und-aussagen-api-in-etappe-44) · [Familien-API](docs/rest-api-persistence.md#familien-api-in-etappe-45)
 
-Das eingebettete Release-Frontend zeigt den Hinweis zur Projekt-API. Die regulären Projekt- und Genealogie-Workflows der Oberfläche verwenden den eingefrorenen Prototyp-Vertrag im separaten Mock-Modus. Die produktiven Funktionen sind über die lokale HTTP-API erreichbar. Ausstehende Fachoperationen melden `503 temporarily_unavailable`.
+Das eingebettete Release-Frontend zeigt den Hinweis zur Projekt-API. Die regulären Projekt- und Genealogie-Workflows der Oberfläche verwenden den eingefrorenen Prototyp-Vertrag im separaten Mock-Modus. Die lokale HTTP-API bietet 53 produktive Operationen für Projekte, Personen, Aussagen, Familien, Ereignisse, Zeitleisten und Orte einschließlich historischer Namensformen. Die Kalendergrenzen und Sortierregeln sind dokumentiert. [Historische Datumswerte](docs/historical-dates.md) Ausstehende Fachoperationen melden `503 temporarily_unavailable`.
 
 ### Build direkt prüfen
 
@@ -41,15 +41,15 @@ npx playwright install chromium firefox webkit
 npm run test:local
 ```
 
-Die Build-Metadaten weisen `go1.26.12`, `radix_release` und `CGO_ENABLED=0` aus. Die Browser-Suite startet ausschließlich das gebaute Binary, prüft den Einmal-Link, navigiert direkt zu `/personen` und überprüft Fetch-Aufrufe, lokale Assets, Themes und den fehlenden Service Worker. Die Go-Prozesstests prüfen Projekt- und Personenworkflows mit Neustart.
+Die Build-Metadaten weisen `go1.26.12`, `radix_release` und `CGO_ENABLED=0` aus. Die Browser-Suite startet ausschließlich das gebaute Binary, prüft den Einmal-Link, navigiert direkt zu `/personen` und überprüft Fetch-Aufrufe, lokale Assets, Themes und den fehlenden Service Worker. Die Go-Prozesstests prüfen Projekt-, Personen-, Familien- und Ereignisworkflows mit Neustart.
 
 ```sh
 cd apps/api
 GOTOOLCHAIN=go1.26.12 CGO_ENABLED=0 go test -count=1 -v ./cmd/radix -run TestProjectWorkflowAcrossProcessRestart
-RADIX_RELEASE_BINARY="$PWD/../../bin/radix" GOTOOLCHAIN=go1.26.12 CGO_ENABLED=0 go test -count=1 -v ./cmd/radix -run TestPersonWorkflowAcrossProcessRestart
+RADIX_RELEASE_BINARY="$PWD/../../bin/radix" GOTOOLCHAIN=go1.26.12 CGO_ENABLED=0 go test -count=1 -v ./cmd/radix -run 'Test(Person|Family|Event)WorkflowAcrossProcessRestart'
 ```
 
-[Befehle und Ergebnisse](docs/audit/verification-report.md#etappe-44--personen-und-genealogische-aussagen)
+[Befehle und Ergebnisse](docs/audit/verification-report.md#etappe-46--ereignisse-historische-daten-und-orte)
 
 ## Mock-Prototyp lokal starten
 
@@ -137,11 +137,11 @@ go generate ./internal/httpapi
 CGO_ENABLED=0 go test -count=1 -v ./internal/httpapi
 ```
 
-Der startfähige React-Prototyp verwendet bis zur Umstellung weiterhin den [eingefrorenen Vertrag 0.4.1](openapi/legacy/prototype-0.4.1.yaml) mit seinem Demo-Arbeitsbereich und MSW. Seine versionierten Browserdaten und die bisherigen Workflows sind weiterhin prüfbar. Die [Migrationsmatrix](docs/rest-api-migration.md) dokumentiert den Wechsel. Der Go-Server bindet die generierten Chi-Routen. Die Fachoperationen antworten in Etappe 4.1 mit `503 temporarily_unavailable` und dem Hinweis auf die ausstehende Implementierung.
+Der startfähige React-Prototyp verwendet bis zur Umstellung weiterhin den [eingefrorenen Vertrag 0.4.1](openapi/legacy/prototype-0.4.1.yaml) mit seinem Demo-Arbeitsbereich und MSW. Seine versionierten Browserdaten und die bisherigen Workflows sind weiterhin prüfbar. Die [Migrationsmatrix](docs/rest-api-migration.md) dokumentiert den Wechsel. Der Go-Server bindet die generierten Chi-Routen. Ausstehende Fachoperationen antworten mit `503 temporarily_unavailable`.
 
 ## Relationales Schema prüfen
 
-In `apps/api` liegen die Goose-Migrationen (`00001_initial.sql`, `00002_audit_refinements.sql`, `00003_local_actor.sql`), der SQLite-Transaktionskern und die generierten sqlc-Abfragen. Beim normalen Release-Build stehen die generierten Go-Dateien bereits im Repository. Das Go-Modul verwendet ausschließlich fiktive Daten in temporären SQLite-Dateien.
+In `apps/api` liegen die Goose-Migrationen (SQL-Migrationen 1–4 und Go-Migration 5), der SQLite-Transaktionskern und die generierten sqlc-Abfragen. Beim normalen Release-Build stehen die generierten Go-Dateien bereits im Repository. Das Go-Modul verwendet ausschließlich fiktive Daten in temporären SQLite-Dateien.
 
 ```sh
 cd apps/api
@@ -171,8 +171,8 @@ RADIX_SCHEMA_BENCH=1 CGO_ENABLED=0 go test -count=1 -v ./internal/database -run 
 - [Threat Model, Sicherheit, Datenschutz & Betriebskonzept](docs/audit/security-and-operations.md)
 - [Konkretisierung offener GEDCOM-Architekturentscheidungen](docs/audit/gedcom-decisions.md)
 - [MVP-Abgrenzung, Implementierungspläne (Etappe 4 & 5) & Teststrategie](docs/audit/roadmap-and-testing.md)
-- [Technisches Prüfprotokoll bis Etappe 4.4](docs/audit/verification-report.md)
-- [Abschlussbericht und Operationsmatrix für Etappe 4.4](docs/audit/stage-4.4-operations.md)
+- [Technisches Prüfprotokoll bis Etappe 4.6](docs/audit/verification-report.md)
+- [Abschlussberichte und Operationsmatrizen für Etappe 4.4](docs/audit/stage-4.4-operations.md) und [Etappe 4.5](docs/audit/stage-4.5-operations.md) und [Etappe 4.6](docs/audit/stage-4.6-operations.md)
 - [Architekturentscheidungen (ADRs 0001–0012)](docs/decisions/)
 
-Etappe 4.0 ist in `main` integriert. Etappen 4.1 bis 4.3 sind abgenommen. Etappe 4.4 stellt die produktive Personen- und Aussagen-API zur Abnahme bereit. Im Repository liegt eine GPLv3-Lizenzdatei. Die endgültige Lizenzentscheidung ist offen. [Entwicklungslog](docs/development-log.md)
+Etappe 4.0 ist in `main` integriert. Etappen 4.1 bis 4.5 sind abgenommen. Etappe 4.6 stellt die produktive Ereignis-, Zeitleisten- und Orts-API zur Abnahme bereit. Im Repository liegt eine GPLv3-Lizenzdatei. Die endgültige Lizenzentscheidung ist offen. [Entwicklungslog](docs/development-log.md)
